@@ -165,38 +165,41 @@ export function unbindAll() { for (const k in anim) { anim[k].ctx = null; anim[k
 export function bindPin(name, pin, bubble) { const st = animState(name); st.pin = pin || null; st.bub = bubble || null; }
 
 /* The bank pile (pile.js): st.bank = [tokens, shells], or null when its owner hides it.
-   Drawn on its own canvas over the cup items (z 4, after the decor canvas), clipped to the
-   glass inside, tinted with the water below the surface. Each heap's hover box (.pile-hit)
-   follows its size. */
+   Drawn on its own canvas over the whole glass, border included (z 3, just before the glass
+   edge, so the edge and the round corners cover the pieces tucked under them; over the cup
+   items set behind the edge), tinted with the water below the surface. Each heap's hover
+   box (.pile-hit) follows its size. Canvas px = glass inside px + (GL, GT), the border. */
+const GL = 4, GT = 3;
 export function bindPile(name, canvas, hitT, hitS) {
   const st = animState(name);
-  st.pcv = canvas || null; st.pctx = canvas ? sizeCanvas(canvas, dims.W, dims.H) : null;
+  st.pcv = canvas || null; st.pctx = canvas ? sizeCanvas(canvas, dims.gw, dims.gh) : null;
   st.pileHits = [hitT || null, hitS || null]; st.pileBoxKey = ""; st.pileDrawn = false;
 }
 function placeHit(el, box, W, H) {
   if (!el) return;
   el.hidden = !box;
   if (!box) return;
-  const pad = 3, x0 = Math.max(0, box.x0 - pad), x1 = Math.min(W, box.x1 + pad);
-  el.style.left = (4 + x0).toFixed(1) + "px"; el.style.width = (x1 - x0).toFixed(1) + "px";   /* glass border: 4 px sides, 3 top */
-  el.style.top = (3 + box.top - pad).toFixed(1) + "px"; el.style.height = (H - box.top + pad).toFixed(1) + "px";
+  const pad = 3, x0 = Math.max(-GL, box.x0 - pad), x1 = Math.min(W + GL, box.x1 + pad);
+  el.style.left = (GL + x0).toFixed(1) + "px"; el.style.width = (x1 - x0).toFixed(1) + "px";
+  el.style.top = (GT + box.top - pad).toFixed(1) + "px"; el.style.height = (H + 4 - box.top + pad).toFixed(1) + "px";
 }
 function drawPileLayer(st) {
   const ctx = st.pctx, W = dims.W, H = dims.H, b = st.bank;
   const pile = b && (b[0] > 0 || b[1] > 0) ? pileImage(st, W, H, insideRadius(W), b[0], b[1], ctx._sx || 1) : null;
   const k = pile ? [pile.t, pile.s].map(x => x ? x.x0 + "," + x.x1 + "," + x.top : "").join("|") : "";
   if (k !== st.pileBoxKey) { st.pileBoxKey = k; placeHit(st.pileHits[0], pile && pile.t, W, H); placeHit(st.pileHits[1], pile && pile.s, W, H); }
-  if (!pile) { if (st.pileDrawn) { reset(ctx); ctx.clearRect(0, 0, W, H); st.pileDrawn = false; } return; }
+  if (!pile) { if (st.pileDrawn) { reset(ctx); ctx.clearRect(0, 0, dims.gw, dims.gh); st.pileDrawn = false; } return; }
   reset(ctx);
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, dims.gw, dims.gh);
+  ctx.translate(GL, GT);
   if (lineArt.on) ctx.filter = "grayscale(1) brightness(0.85)";
-  ctx.drawImage(pile.cv, 0, pile.y, pile.w, pile.h);
+  ctx.drawImage(pile.cv, pile.x, pile.y, pile.w, pile.h);
   ctx.filter = "none";
   const lvl = Math.min(Math.max(st.level, 0), 1);
   if (lvl > 0.002 && !lineArt.on) {                                   /* seen through the water */
     const top = H - lvl * (H - C.SURFACE_BAND) + Math.sin(st.phase) * st.amp * 0.5;
     ctx.save(); ctx.globalCompositeOperation = "source-atop"; ctx.globalAlpha = 0.22; ctx.fillStyle = st.color;
-    ctx.fillRect(0, Math.max(pile.y, top), W, H); ctx.restore();
+    ctx.fillRect(-GL, Math.max(pile.y, top), W + 2 * GL, H + GL - Math.max(pile.y, top) + GT); ctx.restore();
   }
   st.pileDrawn = true;
 }

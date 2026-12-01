@@ -1,4 +1,9 @@
 [
+  { "rev": "1.55.1", "notes": [
+    "What's new now opens from a button next to Reload.",
+    "Gold and shell piles sit on the bottom and tuck into the corners.",
+    "The winter hills and pines sit above the bottom bar."
+  ] },
   { "rev": "1.55.0", "notes": [
     "Your gold and shells now pile up in the corners of your glass, growing as you save.",
     "Hover a pile to count it. Click your name to hide them.",

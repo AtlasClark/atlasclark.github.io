@@ -194,9 +194,11 @@ function drawStage(ctx, stage, kind, side, ex, floor, u) {
 }
 
 /* The coin size and the wall-side edge for a glass W wide with bottom corner radius rb. */
+/* The wall-side edge of a stage sits `tuck` past the inner wall, so the wall-side stacks
+   go a little behind the glass edge and into the round corner, as if seen through the glass. */
 export function pileFit(W, H, rb) {
-  const d = Math.min(P.item[1], Math.max(P.item[0], W * 0.115)), inset = rb * 0.6 + 1;
-  return { d, inset, room: W / 2 - inset - 2, maxH: H * P.height };
+  const d = Math.min(P.item[1], Math.max(P.item[0], W * 0.13)), tuck = d * 0.15;
+  return { d, wall: W / 2 + tuck, room: W / 2 + tuck - 2, maxH: H * P.height };
 }
 
 /* Both stages, the glass middle at cx. Returns { t, s } boxes (px), null for an empty one. */
@@ -207,25 +209,28 @@ export function drawPile(ctx, cx, floor, W, H, rb, tokens, shells) {
     if (i < 0) continue;
     const st = STAGES[kind][i], b = stageBox(st);
     const u = f.d * Math.min(1, f.room / (b.x1 * f.d), f.maxH / (b.y1 * f.d));
-    out[kind] = drawStage(ctx, st, kind, side, cx + side * (W / 2 - f.inset), floor, u);
+    out[kind] = drawStage(ctx, st, kind, side, cx + side * f.wall, floor, u);
   }
   return out;
 }
 
-/* The stages for a glass, cached on `st` (one canvas per stage pair and size), in glass px. */
+/* The stages for a glass, cached on `st` (one canvas per stage pair and size). Glass inside
+   px: the image runs EDGE px past each side wall and the bottom, under the glass edge; the
+   floor is 1 px below the inside bottom, so the pieces sit on it. */
+const EDGE = 4;
 export function pileImage(st, W, H, rb, tokens, shells, dpr) {
   const ti = stageOf(tokens, "t"), si = stageOf(shells, "s");
   const key = ti + "|" + si + "|" + W + "|" + H + "|" + rb + "|" + dpr;
   if (st.pileKey === key) return st.pile;
   st.pileKey = key;
   if (ti < 0 && si < 0) return (st.pile = null);
-  const ch = Math.ceil(H * P.height + P.item[1]);
+  const top = Math.ceil(H * P.height + P.item[1]), w = W + 2 * EDGE, ch = top + EDGE;
   const cv = st.pileCv || (st.pileCv = document.createElement("canvas"));
-  cv.width = Math.round(W * dpr); cv.height = Math.round(ch * dpr);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(ch * dpr);
   const ctx = cv.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, W, ch);
-  const b = drawPile(ctx, W / 2, ch - C.FLOOR_GAP, W, H, rb, ti < 0 ? 0 : tokens, si < 0 ? 0 : shells), y = H - ch;
-  const at = box => box && { x0: box.x0, x1: box.x1, top: y + box.top };
-  return (st.pile = { cv, y, w: W, h: ch, t: at(b.t), s: at(b.s) });
+  ctx.clearRect(0, 0, w, ch);
+  const b = drawPile(ctx, w / 2, top + 1, W, H, rb, ti < 0 ? 0 : tokens, si < 0 ? 0 : shells), y = H - top;
+  const at = box => box && { x0: box.x0 - EDGE, x1: box.x1 - EDGE, top: y + box.top };
+  return (st.pile = { cv, x: -EDGE, y, w, h: ch, t: at(b.t), s: at(b.s) });
 }

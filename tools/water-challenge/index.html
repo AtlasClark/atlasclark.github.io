@@ -165,8 +165,8 @@
   </header>
 
   <div id="updateBanner" class="banner update" hidden><span>New version (<span id="updateRev"></span>) is out.</span>
-    <button type="button" id="updateBtn" class="btn primary small">Reload</button>
-    <ul id="updateNotes" class="update-notes" hidden></ul></div>
+    <button type="button" id="notesBtn" class="btn small" hidden>What&rsquo;s new</button>
+    <button type="button" id="updateBtn" class="btn primary small">Reload</button></div>
   <div id="banner" class="banner" hidden></div>
   <div id="staleBanner" class="banner warn" hidden></div>
   <div id="eventBanner" class="banner event" hidden></div>
@@ -437,6 +437,18 @@
       <button value="clear" id="msgClear" class="btn muted msg-clear">Take it down</button>
       <button value="cancel" class="btn muted">Cancel</button>
       <button value="post" id="msgPost" class="btn primary">Post</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- what's new: changes.json lines for every version after this page's -->
+<dialog id="notesDialog" class="dlg notes-dlg" aria-labelledby="notesTitle">
+  <form method="dialog">
+    <h3 id="notesTitle">What&rsquo;s new</h3>
+    <div id="notesBody" class="notes-body"></div>
+    <div class="dlg-actions">
+      <button value="cancel" class="btn muted">Close</button>
+      <button value="reload" id="notesReload" class="btn primary">Reload now</button>
     </div>
   </form>
 </dialog>

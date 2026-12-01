@@ -155,9 +155,9 @@ function buildGlasses() {
     const sk = Math.round(T.gw * 0.56);
     h.push('<img class="skull" id="sku_' + i + '" src="img/skull.png" alt="past the cap" hidden ' +
            'style="width:' + sk + 'px;height:' + sk + 'px;margin-left:-' + (sk / 2) + 'px;margin-top:-' + (sk / 2) + 'px">');
-    h.push('</div><div class="glass-edge" style="width:' + T.gw + 'px;height:' + T.gh + 'px;border-radius:' + radius + '"><div class="shine"></div></div>');
+    h.push('</div><canvas class="pilec" id="pc_' + i + '" aria-hidden="true" style="border-radius:' + radius + '"></canvas>');   /* the bank pile, under the edge */
+    h.push('<div class="glass-edge" style="width:' + T.gw + 'px;height:' + T.gh + 'px;border-radius:' + radius + '"><div class="shine"></div></div>');
     h.push('<canvas class="duckc" id="dc_' + i + '" style="top:-' + G.dims.head + 'px"></canvas>');
-    h.push('<canvas class="pilec" id="pc_' + i + '" aria-hidden="true" style="border-radius:0 0 ' + Math.max(0, rBot - 4) + 'px ' + Math.max(0, rBot - 4) + 'px"></canvas>');
     h.push('<div class="pile-hit" id="pt0_' + i + '" hidden></div><div class="pile-hit" id="pt1_' + i + '" hidden></div>');   /* hover boxes: tokens, shells */
     h.push('<button type="button" class="msg-pin" id="mp_' + i + '" data-act="msg" hidden></button>');
     h.push('<div class="msg-bubble" id="mb_' + i + '" data-act="msg" hidden></div>');

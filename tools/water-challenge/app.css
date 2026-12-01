@@ -1006,10 +1006,13 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 }
 .banner.update { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
   background: var(--accent-soft); border-color: var(--chip-line); color: var(--accent-ink); }
-/* what's new (rev 1.53.1): changes.json lines for every version after this page's */
-.update-notes { flex: 1 0 100%; margin: 0; padding: 0; list-style-position: inside; text-align: center; font-weight: 500; line-height: 1.5; }
 #confirmText { white-space: pre-line; }
-.update-notes li::marker { color: var(--accent); }
+/* what's new (rev 1.55.1): a button on the reload banner opens the list in a pop-up */
+.notes-body { max-height: min(60vh, 420px); overflow-y: auto; margin: 10px 0 4px; }
+.notes-ver { margin: 12px 0 4px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.notes-ver:first-child { margin-top: 0; }
+.notes-list { margin: 0; padding-left: 18px; line-height: 1.5; color: var(--ink-2); }
+.notes-list li::marker { color: var(--accent); }
 .banner.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
 .banner.warn .btn { background: var(--warn-ink); color: var(--warn-bg); }
 
@@ -1079,7 +1082,7 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 .glass-edge { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none;
   border: 4px solid var(--glass-edge); border-top-width: 3px; transition: border-color .4s; }
 /* the bank pile (rev 1.55.0): its layer and a hover box per heap; the number shows over it */
-.pilec { position: absolute; left: 4px; top: 3px; z-index: 4; pointer-events: none; }   /* over the cup items, under the pet */
+.pilec { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }   /* over the glass and back cup items, under its edge */
 .pile-hit { position: absolute; z-index: 7; cursor: default; }
 .pile-hit:hover::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
   white-space: nowrap; pointer-events: none; padding: 4px 9px; border-radius: 8px; font-size: 11px; font-weight: 700;

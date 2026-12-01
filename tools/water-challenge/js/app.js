@@ -933,6 +933,12 @@ function wire() {
     if (ui.connected) { clearTimeout(pollTimer); poll(); }
   });
   $("updateBtn").onclick = () => { $("updateBtn").disabled = true; freshReload(); };
+  if ($("notesBtn") && $("notesDialog")) {                 /* a stale cached page may lack them: skip, never stop the wiring */
+    $("notesBtn").onclick = () => { if (!$("notesDialog").open) $("notesDialog").showModal(); };
+    $("notesDialog").addEventListener("close", () => {
+      if ($("notesDialog").returnValue === "reload") { $("updateBtn").disabled = true; freshReload(); }
+    });
+  }
   /* moved to a screen with other scaling, or zoomed: canvases are rebuilt at the new pixel ratio */
   const watchDpr = () => {
     if (!window.matchMedia) return;
@@ -1046,24 +1052,28 @@ async function checkVersion(atBoot) {
   $("updateRev").textContent = rev.replace("rev ", "");
   $("updateBanner").hidden = false;
   if (ui.staleRev !== rev) {
-    ui.newNotes = await newNotes();
-    $("updateNotes").innerHTML = ui.newNotes.map(n => "<li>" + esc(n) + "</li>").join("");
-    $("updateNotes").hidden = !ui.newNotes.length;
+    ui.newVers = await newNotes();
+    ui.newNotes = ui.newVers.flatMap(v => v.notes).slice(0, CHANGE_LINES);
+    if ($("notesBody")) $("notesBody").innerHTML = ui.newVers.map(v => '<p class="notes-ver">' + esc(v.rev) + '</p><ul class="notes-list">' +
+      v.notes.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>").join("");
+    if ($("notesBtn")) $("notesBtn").hidden = !ui.newVers.length;
   }
   ui.staleRev = rev;
   return false;
 }
 
-/* What's new (rev 1.53.1): the site's changes.json lines for every version after this page's,
-   newest first, at most CHANGE_LINES. [] when the file can't be read. */
-const CHANGE_LINES = 6;
+/* What's new (rev 1.53.1; a pop-up from the banner since 1.55.1): the site's changes.json entries
+   for every version after this page's, newest first, at most CHANGE_VERS of them, as
+   [{ rev, notes }]. [] when the file can't be read. The shop's reload question lists the first
+   CHANGE_LINES lines. */
+const CHANGE_LINES = 6, CHANGE_VERS = 8;
 const revParts = r => String(r).replace(/^\D+/, "").split(".").map(Number);
 const revNewer = (a, b) => { const x = revParts(a), y = revParts(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
 async function newNotes() {
   try {
     const list = await (await fetch("changes.json?check=" + Date.now(), { cache: "no-store" })).json();
-    return (Array.isArray(list) ? list : []).filter(v => v && revNewer(v.rev, C.REV) && Array.isArray(v.notes))
-      .flatMap(v => v.notes.map(String)).slice(0, CHANGE_LINES);
+    return (Array.isArray(list) ? list : []).filter(v => v && revNewer(v.rev, C.REV) && Array.isArray(v.notes) && v.notes.length)
+      .slice(0, CHANGE_VERS).map(v => ({ rev: String(v.rev), notes: v.notes.map(String) }));
   } catch { return []; }
 }
 

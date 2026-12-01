@@ -162,7 +162,7 @@ export class Preview {
     PILE.at.t.forEach((n, i) => {
       const sh = PILE.at.s[i];
       if (x + gw > W - 8) return;
-      this.glass(x, top, gw, gh, 0.35, L => drawPile(L, x + gw / 2, top + gh - FLOOR_GAP, gw - 8, gh - 7, Math.max(0, 0.212 * gw - 4), n, sh),
+      this.glass(x, top, gw, gh, 0.35, L => drawPile(L, x + gw / 2, top + gh, gw - 8, gh - 7, Math.max(0, 0.212 * gw - 4), n, sh),
                  n + " / " + sh);
       x += gw + 10;
     });

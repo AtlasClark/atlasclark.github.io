@@ -650,11 +650,12 @@ function pineSnow(ctx, x, y, h) {
     ctx.closePath(); ctx.fill();
   }
 }
-function winterLand(w, h, sc, night) {
+function winterLand(w, h, sc, night, lift) {
   const cv = sc.land || (sc.land = document.createElement("canvas")), dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-  const top = h - Math.min(150, h * 0.18), H = h - top, ground = h - Math.min(34, h * 0.045);
+  const base = h - lift;                                              /* the land stands on the footer, not behind it */
+  const top = base - Math.min(150, h * 0.18), H = base - top, ground = base - Math.min(34, h * 0.045);
   if (night) {                                                        /* moonlit haze behind the peaks */
     const g = ctx.createLinearGradient(0, top - H * 0.6, 0, ground);
     g.addColorStop(0, "rgba(110,160,215,0)"); g.addColorStop(0.55, "rgba(110,160,215,.14)"); g.addColorStop(1, "rgba(110,160,215,.04)");
@@ -726,8 +727,9 @@ function drawWinter(ctx, w, h, t, sc, night) {
   }
   ctx.globalAlpha = 1;
   if (night) drawAurora(ctx, w, h, t);
-  const key = w + "x" + h + (night ? "n" : "d") + (window.devicePixelRatio || 1);
-  if (sc.landKey !== key) { winterLand(w, h, sc, night); sc.landKey = key; }
+  const bar = document.querySelector(".statusbar"), lift = bar && bar.getClientRects().length ? bar.offsetHeight : 0;
+  const key = w + "x" + h + (night ? "n" : "d") + (window.devicePixelRatio || 1) + "|" + lift;
+  if (sc.landKey !== key) { winterLand(w, h, sc, night, lift); sc.landKey = key; }
   ctx.drawImage(sc.land, 0, 0, w, h);
   ctx.fillStyle = "#ffffff";
   for (const f of sc.flakes) {
