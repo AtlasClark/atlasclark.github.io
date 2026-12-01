@@ -1007,7 +1007,10 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 .banner.update { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
   background: var(--accent-soft); border-color: var(--chip-line); color: var(--accent-ink); }
 #confirmText { white-space: pre-line; }
-/* what's new (rev 1.55.1): a button on the reload banner opens the list in a pop-up */
+/* what's new (rev 1.55.1): a button on the reload banner opens the list in a pop-up;
+   outlined in the banner's own ink (plain .btn text is white, lost on the pale banner) */
+.banner.update #notesBtn { background: transparent; color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--accent-ink); }
+.banner.update #notesBtn:hover { background: color-mix(in srgb, var(--accent-ink) 12%, transparent); filter: none; }
 .notes-body { max-height: min(60vh, 420px); overflow-y: auto; margin: 10px 0 4px; }
 .notes-ver { margin: 12px 0 4px; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
 .notes-ver:first-child { margin-top: 0; }

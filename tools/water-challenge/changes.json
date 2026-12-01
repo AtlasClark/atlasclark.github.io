@@ -1,4 +1,7 @@
 [
+  { "rev": "1.55.3", "notes": [
+    "The What's new button is easier to see in light mode."
+  ] },
   { "rev": "1.55.2", "notes": [
     "Monster week: reach your goal and the team lands a big hit on the monster.",
     "When someone finishes off the monster, it shows in Today's activity."
