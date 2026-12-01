@@ -1078,6 +1078,15 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 .glass canvas { position: absolute; left: 0; top: 0; display: block; }
 .glass-edge { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none;
   border: 4px solid var(--glass-edge); border-top-width: 3px; transition: border-color .4s; }
+/* the bank pile (rev 1.55.0): its layer and a hover box per heap; the number shows over it */
+.pilec { position: absolute; left: 4px; top: 3px; z-index: 4; pointer-events: none; }   /* over the cup items, under the pet */
+.pile-hit { position: absolute; z-index: 7; cursor: default; }
+.pile-hit:hover::after { content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+  white-space: nowrap; pointer-events: none; padding: 4px 9px; border-radius: 8px; font-size: 11px; font-weight: 700;
+  background: var(--solid); color: var(--ink-2); border: 1px solid var(--line-2); box-shadow: var(--shadow); }
+.pile-tog { display: block; margin: 8px auto 0; padding: 3px 10px; border-radius: 999px; font: inherit; font-size: 11px; font-weight: 700;
+  background: transparent; color: var(--muted); border: 1px solid var(--line-2); cursor: pointer; }
+.pile-tog:hover { color: var(--ink-2); border-color: var(--muted); }
 .glass-edge .shine { position: absolute; top: 10px; bottom: 30px; left: 12px; width: 9px; border-radius: 999px; background: rgba(255,255,255,.5); }
 .glass-overfill + .glass-edge { border-color: #facc15; }
 .glass-danger + .glass-edge { border-color: #8e1420; }
@@ -1342,7 +1351,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .pet-reward.won .rl { color: #7a5f16; }
 
 /* ---- overlays ---- */
-.report, .bank, .gate { position: fixed; inset: 0; z-index: 90; background: var(--scrim); backdrop-filter: blur(2px); }
+.report, .gate { position: fixed; inset: 0; z-index: 90; background: var(--scrim); backdrop-filter: blur(2px); }
 .report-box {
   position: absolute; left: 50%; top: 5%; transform: translateX(-50%); width: min(680px, calc(100vw - 24px));
   max-height: 88%; overflow: auto; background: var(--solid); border-radius: 14px; border: 1px solid var(--line-2);
@@ -1370,15 +1379,6 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .report-foot { margin-top: 14px; font-size: 11px; color: var(--fainter); }
 .trail { font: 11px/1.5 var(--mono); white-space: pre-wrap; background: var(--solid-2); padding: 10px; border-radius: 8px; color: var(--ink-2); max-height: 260px; overflow: auto; }
 
-.bank-box { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); width: 280px;
-  background: #fffdf6; border-radius: 16px; border: 1px solid #ecdcae; padding: 16px 20px 18px; text-align: center; color: #6e5212;
-  animation: pop .25s cubic-bezier(.2,.9,.3,1.2); }
-@keyframes pop { from { opacity: 0; transform: translateX(-50%) scale(.94); } to { opacity: 1; transform: translateX(-50%) scale(1); } }
-.bank-box .report-x { color: #b89a4c; }
-.bank-name { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
-.bank-count { font-size: 26px; font-weight: 800; color: #9a7414; margin-top: 2px; }
-.bank-count small { font-size: 12px; font-weight: 700; color: #b89a4c; }
-.bank-note { font-size: 11px; color: #a08a55; margin-top: 4px; }
 
 .roster { margin-top: 6px; }
 .roster-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
@@ -1704,7 +1704,6 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 #activity li.ev-grave .tag.bonus { background: var(--gold-bg); color: var(--gold-ink-2); }
 #activity li.ev-shop { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); padding-left: 6px; padding-right: 6px; border-radius: 8px; }
 #activity li.ev-shop .tag { background: var(--accent-soft); color: var(--accent-ink); }
-.bank-shop { margin-top: 10px; }
 
 /* ---- pet unlock card ---- */
 .unlock { position: fixed; inset: 0; z-index: 96; display: grid; place-items: center; pointer-events: none; padding: 16px; }

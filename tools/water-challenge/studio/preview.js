@@ -2,10 +2,11 @@
    drawCritter / drawPortrait. A swimming glass, a close-up, the drowned pose and
    the Pets-tab icon at four hues. */
 
-import { drawCritter, drawPortrait, drawHeadstone, drawCoin, drawGoldPile, drawMedal } from "../js/art.js";
-import { hats, hatSvgFrom, fxSpot, anchorY, zoneOf, restY } from "../js/petdefs.js";
+import { drawCritter, drawPortrait, drawHeadstone, drawCoin, drawMedal } from "../js/art.js";
+import { drawPile } from "../js/pile.js";
+import { defs, hats, hatSvgFrom, fxSpot, anchorY, zoneOf, restY, bodyBox } from "../js/petdefs.js";
 import { drawEffect, drawDecor, decorBehind } from "../js/cosmetics.js";
-import { UNDERWATER_TINT, SWIM_RANGE, WALL_GAP_R, FLOOR_GAP } from "../js/config.js";
+import { UNDERWATER_TINT, SWIM_RANGE, WALL_GAP_R, FLOOR_GAP, PILE } from "../js/config.js";
 import { bounds } from "./geom.js";
 
 const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -58,12 +59,27 @@ export class Preview {
     if (!edgeUnder) edge();
     this.label(label, x + w / 2, y + h + 14);
   }
-  /* A hat: worn by a few pets in glasses, then the page's icons at their real sizes. */
+  /* A hat: a close-up on one pet (moving parts are easy to see there), worn by a few
+     pets in glasses, then the page's icons at their real sizes. */
   drawHat(t, top, gh) {
     const { ctx, w: W, app } = this, hatKey = app.kind;
     const kinds = [app.tryOn ? app.tryOn.kind : 0, 11, 1, 26].filter((k, i, a) => a.indexOf(k) === i).slice(0, 3);
     const gw = Math.min(104, gh * 0.7), r = Math.min(gw * 0.26, 30);
     let x = 14;
+    /* the close-up frames the hat itself: its box fills most of the frame, the pet below is cut off */
+    const bw = Math.min(260, gh * 1.45), def = defs[kinds[0]] || defs[0], spot = def.crown || [0, -1], ks = def.crownScale || 1;
+    const shapes = hats[hatKey] && hats[hatKey].shapes || [];
+    const hb = shapes.length ? bodyBox({ swim: shapes }, false, true) : { x0: -0.5, x1: 0.5, top: -1, bottom: 0 };
+    const hw = Math.max(0.2, hb.x1 - hb.x0) * ks, hh = Math.max(0.2, hb.bottom - hb.top) * ks;
+    const R = Math.min(bw * 0.78 / hw, gh * 0.78 / hh);
+    const hx = (hb.x0 + hb.x1) / 2 * ks * R, hy = (hb.top + hb.bottom) / 2 * ks * R;   /* hat middle, from the crown spot */
+    ctx.save();
+    ctx.fillStyle = css("--panel-2"); ctx.strokeStyle = css("--line");
+    ctx.beginPath(); ctx.roundRect(x, top, bw, gh, 12); ctx.fill(); ctx.stroke(); ctx.clip();
+    drawCritter(ctx, x + bw / 2 - hx - spot[0] * R, top + gh / 2 - hy - spot[1] * R, R, 0, true, false, kinds[0], app.hue % 360, hatKey);
+    ctx.restore();
+    this.label("close-up", x + bw / 2, top + gh + 14);
+    x += bw + 18;
     kinds.forEach((k, i) => {
       this.glass(x, top, gw, gh, 0.5, (L, s) => {
         drawCritter(L, x + gw / 2, s + Math.sin(t * 2.1 + i) * r * 0.05, r, Math.sin(t * 1.3 + i) * 0.06, true, false, k, (app.hue + i * 97) % 360, hatKey);
@@ -84,8 +100,8 @@ export class Preview {
       this.label("page icons, real sizes", x + boxW / 2, top + gh + 14);
     }
   }
-  /* The headstone in drained glasses and as the Pets-tab mark; the coin in the bank's
-     pile and as the small icons. */
+  /* The headstone in drained glasses and as the Pets-tab mark; the coin in the bank
+     pile on a glass floor and as the small icons. */
   drawProp(top, gh) {
     const { ctx, w: W, app } = this;
     let x = 14;
@@ -142,17 +158,14 @@ export class Preview {
       this.label("Pets tab", x + size / 2, top + gh + 14);
       return;
     }
-    const pile = this.pile || (this.pile = document.createElement("canvas"));
-    for (const n of [3, 24, 160]) {
-      const pw = Math.min(200, (gh - 6) * 1.6), ph = pw * 150 / 240;
-      if (x + pw > W - 8) break;
-      pile.width = 480; pile.height = 300;
-      const pc = pile.getContext("2d"); pc.setTransform(2, 0, 0, 2, 0, 0);
-      drawGoldPile(pc, 240, 150, n);
-      ctx.drawImage(pile, x, top + (gh - ph) / 2, pw, ph);
-      this.label(n + " tokens", x + pw / 2, top + gh + 14);
-      x += pw + 14;
-    }
+    const gw = Math.min(110, gh * 0.53);                              /* bank pile stages on a glass floor */
+    PILE.at.t.forEach((n, i) => {
+      const sh = PILE.at.s[i];
+      if (x + gw > W - 8) return;
+      this.glass(x, top, gw, gh, 0.35, L => drawPile(L, x + gw / 2, top + gh - FLOOR_GAP, gw - 8, gh - 7, Math.max(0, 0.212 * gw - 4), n, sh),
+                 n + " / " + sh);
+      x += gw + 10;
+    });
     const cy = top + gh / 2;
     for (const d of [56, 16, 11]) {
       if (x + d > W - 8) break;

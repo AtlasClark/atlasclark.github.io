@@ -1,4 +1,10 @@
 [
+  { "rev": "1.55.0", "notes": [
+    "Your gold and shells now pile up in the corners of your glass, growing as you save.",
+    "Hover a pile to count it. Click your name to hide them.",
+    "Clicking a glass no longer opens the gold dish.",
+    "Winter has pine trees now, and a soft aurora at night."
+  ] },
   { "rev": "1.54.0", "notes": [
     "A dragon's aura lifts all your pets in the races while it stays.",
     "You'll see a warm glow round your racer when it's working.",

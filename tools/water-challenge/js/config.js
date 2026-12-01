@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.54.0";
-export const APP_VERSION = "web 1.54.0";   /* stamped as writerVersion */
+export const REV         = "rev 1.55.0";
+export const APP_VERSION = "web 1.55.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -138,7 +138,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */
@@ -374,6 +374,12 @@ export const WALL_GAP_R     = 0.06;
    which is the Pet Studio's floor line. The Studio draws these. */
 /* The glass floor sits this far above the inside bottom (px): pets stand and rest on it. */
 export const FLOOR_GAP = 2;
+/* The bank pile (rev 1.55.0, pile.js): tokens in the left bottom corner, shells in the right.
+   Each balance shows the stage of the last `at[t / s]` value it reaches (pile.js STAGES); a stage is
+   at most `height` of the glass tall; a coin is `item` px across (by glass width). Off when
+   p.pile is false. */
+export const PILE = { at: { t: [1, 2, 3, 4, 5, 10, 20, 35, 60, 100], s: [1, 2, 3, 5, 10, 25, 50, 100, 250, 500] },
+                      height: 0.22, item: [9, 15] };
 export function narrowCup() {
   const W = Math.round(CARD_MIN * GLASS_W_RATIO) - 8, r = Math.min(W * PET_R_SHARE, PET_R_MAX), wr = W / r;
   const H = Math.round(CARD_MIN * GLASS_H_RATIO) - 7;

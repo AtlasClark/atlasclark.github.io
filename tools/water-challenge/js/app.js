@@ -26,7 +26,7 @@ import { isHydrationDay } from "./hydration.js";
 import { goalWave } from "./hydfx.js";
 import { holidayGoal, seasonsOn, setSeasonsOn, seasonOf } from "./themefx.js";
 import { ui, render, setTab, setMsg, showBanner, tickMasks, relayout, forceRebuild, resetIcons,
-         toggleSwatches, openBank, auditStreak, showDiag, closeOverlays, fillSettings, renderRoster,
+         toggleSwatches, auditStreak, showDiag, closeOverlays, fillSettings, renderRoster,
          renderActivityNow, showUnlock, uiHooks, htaDismiss, togglePetFold, renderSync } from "./ui.js";
 import { $, esc, bus, todayKey, localStamp, fmt, fmtOz, trim, parseKey, shiftKey, clockStamp, monthDayOk } from "./util.js";
 import { EVENTS, eventDefault } from "./art.js";
@@ -619,6 +619,21 @@ async function setColor(name, hex) {
   });
 }
 
+/* The bank pile in your own glass, on or off (rev 1.55.0). Kept in your file, so every
+   screen shows it the same. */
+async function setPile(name) {
+  if (name !== S.mine || !guard()) return;
+  await store.serial(async () => {
+    const p = findParticipant(name);
+    if (!p) return;
+    const old = p.pile;
+    p.pile = p.pile === false;
+    if (!(await store.saveParticipant(p, null))) { p.pile = old; setMsg("Could not save the change.", false); return; }
+    setMsg(p.pile ? "Bank pile on." : "Bank pile off.", true);
+    await settle();
+  });
+}
+
 async function setAway(name, away) {
   if (!guard()) return;
   await store.serial(async () => {
@@ -777,7 +792,6 @@ function wire() {
   $("tab-pets").onclick = () => tab("pets");
   $("tab-shop").onclick = () => tab("shop");
   $("tab-casino").onclick = () => tab("casino");
-  $("bankShop").onclick = () => { closeOverlays(); tab("shop"); };
   uiHooks.renderShop = renderShop;
   uiHooks.renderCasino = () => { renderPlinko(); renderCasino(); renderBJ(); };
   uiHooks.duels = watchDuels;
@@ -865,7 +879,7 @@ function wire() {
     const name = card.dataset.name;
     switch (t.dataset.act) {
       case "remove": removeParticipant(name); break;
-      case "bank": openBank(name); break;
+      case "pile": setPile(name); break;
       case "swatches": toggleSwatches(card); break;
       case "audit": auditStreak(name); break;
       case "color": setColor(name, t.dataset.color); break;
@@ -896,7 +910,7 @@ function wire() {
     const b = e.target.closest("[data-act=away]"), row = e.target.closest(".roster-row");
     if (b && row) setAway(row.dataset.name, b.dataset.away === "1");
   };
-  for (const id of ["report", "bank"]) {
+  for (const id of ["report"]) {
     $(id).addEventListener("click", e => { if (e.target.id === id || e.target.closest(".report-x")) closeOverlays(); });
   }
   document.addEventListener("keydown", e => {

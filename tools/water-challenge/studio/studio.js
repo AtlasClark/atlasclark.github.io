@@ -17,7 +17,7 @@ import * as G from "./geom.js";
 import { CloudDir, hello } from "../js/cloud.js";
 import { kvGet } from "../js/store.js";
 
-const REV = "studio 1.22.0";
+const REV = "studio 1.22.1";
 /* parts are dragged while they move: measure their pivots every frame (art.js, cosmetics.js) */
 hatClock.live = true; decorLive.on = true;
 const PETS_URL = "../pets/pets.json";

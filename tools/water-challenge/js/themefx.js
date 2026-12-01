@@ -622,15 +622,101 @@ function drawAutumn(ctx, w, h, t, sc, night) {
   ctx.globalAlpha = 1;
 }
 
-/* Winter: light snow over snow-capped mountains. */
+/* Winter (rev 1.55.0): light snow over snow-capped mountains, a row of snowy pines on the
+   horizon and, at night, a soft aurora. The night ranges are lighter than the sky with a
+   moonlit ridge and a haze behind them, so they no longer sink into the dark. The land is
+   drawn once per size and light (sc.land); the aurora and snow move. */
 function winterScene() {
   const rnd = seeded(1221);
+  const pines = [];
+  for (let x = -0.01; x < 1.02; ) {                                   /* clumps with gaps between */
+    const n = 2 + Math.floor(rnd() * 5);
+    for (let k = 0; k < n; k++) { pines.push({ x, h: 0.45 + rnd() * 0.55, dy: rnd() }); x += 0.006 + rnd() * 0.012; }
+    x += 0.02 + rnd() * 0.07;
+  }
   return {
     stars: Array.from({ length: 60 }, () => ({ x: rnd(), y: rnd() * 0.55, r: 0.5 + rnd(), p: rnd() * 6.28, s: 0.5 + rnd() * 1.4 })),
     flakes: Array.from({ length: 90 }, () => ({ x: rnd(), y: rnd(), r: 0.7 + rnd() * 1.8, v: 0.015 + rnd() * 0.03, ph: rnd() * 6.28, sw: 5 + rnd() * 10 })),
     peaks: [[0, 0.55], [0.14, 0.2], [0.3, 0.5], [0.46, 0.1], [0.62, 0.45], [0.78, 0.18], [0.92, 0.5], [1, 0.35]],
-    prev: 0
+    pines, land: null, landKey: "", prev: 0
   };
+}
+/* Snow on a pine's tiers (pine() above draws the tree). */
+function pineSnow(ctx, x, y, h) {
+  const w = h * 0.5;
+  for (let i = 0; i < 3; i++) {
+    const top = y - h + i * h * 0.24, ww = w * (0.55 + i * 0.22) * 0.38;
+    ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x + ww / 2, top + h * 0.09); ctx.quadraticCurveTo(x, top + h * 0.06, x - ww / 2, top + h * 0.09);
+    ctx.closePath(); ctx.fill();
+  }
+}
+function winterLand(w, h, sc, night) {
+  const cv = sc.land || (sc.land = document.createElement("canvas")), dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  const top = h - Math.min(150, h * 0.18), H = h - top, ground = h - Math.min(34, h * 0.045);
+  if (night) {                                                        /* moonlit haze behind the peaks */
+    const g = ctx.createLinearGradient(0, top - H * 0.6, 0, ground);
+    g.addColorStop(0, "rgba(110,160,215,0)"); g.addColorStop(0.55, "rgba(110,160,215,.14)"); g.addColorStop(1, "rgba(110,160,215,.04)");
+    ctx.fillStyle = g; ctx.fillRect(0, top - H * 0.6, w, ground - top + H * 0.6);
+  }
+  /* two ranges: the far one higher and paler, the near one lower and shifted */
+  [[0, 0, night ? "#2a4062" : "rgba(130,160,200,.24)", night ? "rgba(170,205,245,.55)" : ""],
+   [0.09, 0.3, night ? "#1d3050" : "rgba(150,180,215,.32)", night ? "rgba(150,190,235,.4)" : ""]].forEach(([dx, dy, col, rim]) => {
+    const pts = sc.peaks.map(([x, y]) => [(x - dx) * w * 1.1, top + (dy + y * (1 - dy)) * H]);
+    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-10, h);
+    for (const [x, y] of pts) ctx.lineTo(x, y);
+    ctx.lineTo(w + 10, h); ctx.closePath(); ctx.fill();
+    if (rim) {                                                        /* the moonlit ridge line */
+      ctx.strokeStyle = rim; ctx.lineWidth = 1.2; ctx.beginPath();
+      pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+    }
+    ctx.fillStyle = night ? "rgba(225,238,252,.7)" : "rgba(255,255,255,.9)";            /* snow caps */
+    for (let i = 1; i < pts.length - 1; i++) {
+      const [x, y] = pts[i], [lx, ly] = pts[i - 1], [rx, ry] = pts[i + 1];
+      if (y > ly || y > ry) continue;
+      const k = 0.26;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (lx - x) * k, y + (ly - y) * k); ctx.lineTo(x, y + Math.min(ly - y, ry - y) * k * 0.6);
+      ctx.lineTo(x + (rx - x) * k, y + (ry - y) * k); ctx.closePath(); ctx.fill();
+    }
+  });
+  /* the pines on the horizon, then the snowy ground they stand in */
+  const ph = Math.min(52, h * 0.065), gy = x => ground + Math.sin(x * 0.011) * 3 + Math.sin(x * 0.031 + 1) * 2;
+  const tree = night ? "#0b1828" : "#2c5547", snow = night ? "rgba(214,230,250,.75)" : "rgba(255,255,255,.95)";
+  for (const p of sc.pines) {
+    const x = p.x * w, y = gy(x) + 2 + p.dy * 5, th = ph * p.h;
+    ctx.fillStyle = tree; pine(ctx, x, y, th);
+    ctx.fillStyle = snow; pineSnow(ctx, x, y, th);
+  }
+  ctx.fillStyle = night ? "#2b4163" : "#f4f8fc";
+  ctx.beginPath(); ctx.moveTo(-10, h);
+  for (let x = -10; x <= w + 10; x += 12) ctx.lineTo(x, gy(x) + 4);
+  ctx.lineTo(w + 10, h); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = night ? "rgba(190,215,245,.45)" : "rgba(160,185,210,.5)"; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = -10; x <= w + 10; x += 12) x === -10 ? ctx.moveTo(x, gy(x) + 4) : ctx.lineTo(x, gy(x) + 4);
+  ctx.stroke();
+}
+/* The aurora: two soft curtains that drift and breathe; vertical strips along a slow wave. */
+function drawAurora(ctx, w, h, t) {
+  const tt = reduce() ? 0 : t;
+  const bands = [
+    { y: 0.13, amp: 0.045, len: 0.2, k: 0.0042, sp: 0.07, c: "92,240,170", a: 0.26 },
+    { y: 0.2, amp: 0.035, len: 0.14, k: 0.0063, sp: -0.05, c: "150,120,240", a: 0.15 }
+  ];
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  for (const b of bands) {
+    const len = b.len * h, g = ctx.createLinearGradient(0, 0, 0, len);
+    g.addColorStop(0, "rgba(" + b.c + ",0)"); g.addColorStop(0.35, "rgba(" + b.c + ",1)"); g.addColorStop(1, "rgba(" + b.c + ",0)");
+    ctx.fillStyle = g;
+    for (let x = 0; x < w; x += 5) {
+      const y = h * (b.y + b.amp * Math.sin(x * b.k + tt * b.sp * 6) + 0.015 * Math.sin(x * b.k * 3.1 - tt * 0.4));
+      const fade = Math.min(1, x / (w * 0.15), (w - x) / (w * 0.15));
+      ctx.globalAlpha = b.a * fade * (0.55 + 0.45 * Math.sin(x * b.k * 1.7 + tt * 0.25 + b.y * 9));
+      if (ctx.globalAlpha <= 0.01) continue;
+      ctx.save(); ctx.translate(x, y); ctx.fillRect(0, 0, 5.5, len); ctx.restore();
+    }
+  }
+  ctx.restore();
 }
 function drawWinter(ctx, w, h, t, sc, night) {
   const dt = Math.min(0.1, Math.max(0, t - (sc.prev || t))); sc.prev = t;
@@ -639,22 +725,10 @@ function drawWinter(ctx, w, h, t, sc, night) {
     ctx.fillStyle = "#eaf3ff"; ctx.beginPath(); ctx.arc(s.x * w, s.y * h, s.r, 0, 6.2832); ctx.fill();
   }
   ctx.globalAlpha = 1;
-  const top = h - Math.min(150, h * 0.18), H = h - top;
-  /* two ranges: the far one higher and paler, the near one lower and shifted */
-  [[0, 0, night ? "#0b1628" : "rgba(130,160,200,.20)"], [0.09, 0.3, night ? "#0e1c32" : "rgba(150,180,215,.26)"]].forEach(([dx, dy, col]) => {
-    const pts = sc.peaks.map(([x, y]) => [(x - dx) * w * 1.1, top + (dy + y * (1 - dy)) * H]);
-    ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(-10, h);
-    for (const [x, y] of pts) ctx.lineTo(x, y);
-    ctx.lineTo(w + 10, h); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = night ? "rgba(225,238,252,.45)" : "rgba(255,255,255,.85)";            /* snow caps */
-    for (let i = 1; i < pts.length - 1; i++) {
-      const [x, y] = pts[i], [lx, ly] = pts[i - 1], [rx, ry] = pts[i + 1];
-      if (y > ly || y > ry) continue;
-      const k = 0.22;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (lx - x) * k, y + (ly - y) * k); ctx.lineTo(x, y + Math.min(ly - y, ry - y) * k * 0.6);
-      ctx.lineTo(x + (rx - x) * k, y + (ry - y) * k); ctx.closePath(); ctx.fill();
-    }
-  });
+  if (night) drawAurora(ctx, w, h, t);
+  const key = w + "x" + h + (night ? "n" : "d") + (window.devicePixelRatio || 1);
+  if (sc.landKey !== key) { winterLand(w, h, sc, night); sc.landKey = key; }
+  ctx.drawImage(sc.land, 0, 0, w, h);
   ctx.fillStyle = "#ffffff";
   for (const f of sc.flakes) {
     f.y += f.v * dt; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); }
@@ -667,7 +741,7 @@ function drawWinter(ctx, w, h, t, sc, night) {
 
 /* ---- Season visitors (rev 1.38.6): now and then something crosses the sky. Autumn:
    one or two ravens. By day, spring: two butterflies; summer: gulls; winter: a cardinal.
-   On a dark page those three send a shooting star instead. None under reduced motion. */
+   On a dark page spring and summer send a shooting star instead; winter has its aurora. None under reduced motion. */
 const VISIT_FIRST = [20, 60], VISIT_GAP = [60, 150];   /* seconds */
 const rr = (a, b) => a + Math.random() * (b - a);
 const across = (v, u, pad) => v.dir > 0 ? -pad + u * (innerWidth + pad * 2) : innerWidth + pad - u * (innerWidth + pad * 2);
@@ -812,7 +886,7 @@ const VISITORS = {
   spring: (w, h, t, night) => night ? shootingStar(w, h, t) : butterflies(w, h, t),
   summer: (w, h, t, night) => night ? shootingStar(w, h, t) : gulls(w, h, t),
   autumn: ravens,
-  winter: (w, h, t, night) => night ? shootingStar(w, h, t) : cardinal(w, h, t)
+  winter: (w, h, t, night) => night ? [] : cardinal(w, h, t)            /* the aurora has the night sky */
 };
 const withVisitors = (draw, season) => (ctx, w, h, t, sc, night) => { draw(ctx, w, h, t, sc, night); visitors(ctx, w, h, t, sc, night, VISITORS[season]); };
 

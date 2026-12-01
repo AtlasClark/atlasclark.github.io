@@ -7,18 +7,18 @@ import { S, personalGoal, capFor, totalOn, metGoal, pastCap, atCap, dayScoreFor,
          standingsFor, winnerOf, orderedBy, activeParticipants, isActive, findParticipant,
          currentGoal, currentGoalFor, currentAnnualGoal, currentIdleMax, goalTunables, legacyFlat,
          challengeStart, challengeEnd, yearElapsed, teamYearTotal, yearTargets, seasonStats,
-         recentDays, topOf, dayRec, dayLeaders, dayResult, wonDay, satOut, tokensEarned,
+         recentDays, topOf, dayRec, dayLeaders, dayResult, wonDay, satOut,
          duplicateNames, isAway, openAwaySince, goalForDate, petEventTimes, allDateKeys, dayWinners, wearsMedal } from "./model.js";
 import { petKindFor, isGrave, gravesOf,
          graveLine, petLabel, petName, petRarityOf, petBinIndex, petGridOrder, penFound,
          penOf, penKinds, pensOf, penAlive, penBuried, pen3Earned, pen3Open, PEN3_CLOSED,
          hashHue, hueOf, rarityLabel, undoEffect, rollOdds, isReward, rewardPen, dragonInfo } from "./pets.js";
-import { crownSvg, jesterSvg, hatSvg, drawPortrait, drawCritter, drawHeadstone, drawGoldPile, drawCoin, hatKeyFor, drawMedal, holidayOn, glassHatSvg, EVENTS, eventRange, eventDefault, setEventRanges } from "./art.js";
+import { crownSvg, jesterSvg, hatSvg, drawPortrait, drawCritter, drawHeadstone, drawCoin, hatKeyFor, drawMedal, holidayOn, glassHatSvg, EVENTS, eventRange, eventDefault, setEventRanges } from "./art.js";
 import * as G from "./glass.js";
 import { diag, dir, cloud, sourceName } from "./store.js";
 import { defs as petDefs, hats as petHats, petSource, setLineArt, lineArt } from "./petdefs.js";
-import { shownKind, hiddenPets, shownBalance, hiddenIds, rollHoldLeft, rollCardDone } from "./reveal.js";
-import { balance, spentTotal, spendsOn, earnedTotal, chestWinnings, shopDay, lookOf, winShare, casinoOn, addCasino } from "./shop.js";
+import { shownKind, hiddenPets, shownBalance, shownShells, hiddenIds, rollHoldLeft, rollCardDone } from "./reveal.js";
+import { spendsOn, shopDay, lookOf, winShare, casinoOn, addCasino } from "./shop.js";
 import { COSMETICS, drawShell } from "./cosmetics.js";
 import { applyPrices, priceList, cleanPrices } from "./prices.js";
 import { isHydrationDay, teamSplash } from "./hydration.js";
@@ -146,8 +146,8 @@ function buildGlasses() {
     h.push('<button type="button" class="trash-button" title="Remove ' + n + '" data-act="remove">&times;</button>');
     h.push('<canvas class="decorc" id="de_' + i + '" hidden aria-hidden="true"></canvas>');      /* the cup decoration (glass.js) */
     h.push('<div class="crown-wrap" id="cr_' + i + '">' + glassHatSvg(false) + '</div>');
-    h.push('<div class="gwrap" style="width:' + T.gw + 'px;height:' + T.gh + 'px" data-act="bank" tabindex="0" role="button"' +
-           ' aria-label="' + n + ': Enter to log water, click for gold" title="Right-click to log water &middot; click for ' + n + '&rsquo;s gold">');
+    h.push('<div class="gwrap" style="width:' + T.gw + 'px;height:' + T.gh + 'px" tabindex="0" role="button"' +
+           ' aria-label="' + n + ': Enter to log water" title="Right-click to log water">');
     h.push('<div class="halo" id="ha_' + i + '" style="border-radius:' + radius + '"></div>');
     h.push('<div class="glass" id="gl_' + i + '" style="width:' + T.gw + 'px;height:' + T.gh + 'px;border-radius:' + radius + '">');
     h.push('<canvas id="cv_' + i + '"></canvas>');
@@ -157,6 +157,8 @@ function buildGlasses() {
            'style="width:' + sk + 'px;height:' + sk + 'px;margin-left:-' + (sk / 2) + 'px;margin-top:-' + (sk / 2) + 'px">');
     h.push('</div><div class="glass-edge" style="width:' + T.gw + 'px;height:' + T.gh + 'px;border-radius:' + radius + '"><div class="shine"></div></div>');
     h.push('<canvas class="duckc" id="dc_' + i + '" style="top:-' + G.dims.head + 'px"></canvas>');
+    h.push('<canvas class="pilec" id="pc_' + i + '" aria-hidden="true" style="border-radius:0 0 ' + Math.max(0, rBot - 4) + 'px ' + Math.max(0, rBot - 4) + 'px"></canvas>');
+    h.push('<div class="pile-hit" id="pt0_' + i + '" hidden></div><div class="pile-hit" id="pt1_' + i + '" hidden></div>');   /* hover boxes: tokens, shells */
     h.push('<button type="button" class="msg-pin" id="mp_' + i + '" data-act="msg" hidden></button>');
     h.push('<div class="msg-bubble" id="mb_' + i + '" data-act="msg" hidden></div>');
     h.push('</div>');
@@ -169,6 +171,7 @@ function buildGlasses() {
       h.push('<span class="swatch' + (String(p.color).toLowerCase() === col ? " on" : "") +
              '" style="background:' + col + '" title="' + col + '" data-act="color" data-color="' + col + '"></span>');
     }
+    if (p.name === S.mine) h.push('<button type="button" class="pile-tog" id="pt_' + i + '" data-act="pile"></button>');
     h.push('</div></div>');
   });
   $("glasses").innerHTML = h.join("");
@@ -176,6 +179,7 @@ function buildGlasses() {
   ordered.forEach((p, i) => {
     G.bindCanvases(p.name, $("cv_" + i), $("dc_" + i), T.gw, T.gh, $("de_" + i));
     G.bindPin(p.name, $("mp_" + i), $("mb_" + i));
+    G.bindPile(p.name, $("pc_" + i), $("pt0_" + i), $("pt1_" + i));
     G.animState(p.name).hatIs = "";
   });
   G.startAnim();
@@ -283,6 +287,11 @@ function updateGlasses() {
     const s = streaks(p);
     setEl("sk_" + i, streakPips(s, false), (s.win || s.goal) ? "streak pick" : "streak pick none");
     msgView(p, i);
+    const pileOn = p.pile !== false, t = Math.max(0, shownBalance(p)), sh = Math.max(0, shownShells(p));
+    st.bank = pileOn ? [t, sh] : null;
+    const tips = [t + " token" + (t === 1 ? "" : "s"), sh + " shell" + (sh === 1 ? "" : "s")];
+    tips.forEach((tip, j) => { const hit = $("pt" + j + "_" + i); if (hit && hit.dataset.tip !== tip) hit.dataset.tip = tip; });
+    if (p.name === S.mine) setEl("pt_" + i, pileOn ? "Hide my bank pile" : "Show my bank pile", "pile-tog");
   });
 }
 
@@ -1428,31 +1437,9 @@ export function showReport(title, sub, html) {
   $("report").hidden = false;
   $("report").querySelector(".report-x").focus();
 }
-export function closeOverlays() { $("report").hidden = true; $("bank").hidden = true; }
+export function closeOverlays() { $("report").hidden = true; }
 
 const rRow = (label, value, cls) => '<tr><td class="k">' + esc(label) + '</td><td class="' + (cls || "wrap") + '">' + value + '</td></tr>';
-
-export function openBank(name) {
-  const p = findParticipant(name);
-  if (!p) return;
-  const spent = spentTotal(p), bal = shownBalance(p), chest = chestWinnings(p) - (balance(p) - bal);
-  $("bankShop").hidden = p.name !== S.mine;        /* only your own tokens */
-  $("bankShop").dataset.name = p.name;
-  $("bankName").innerHTML = esc(p.name) + "&rsquo;s gold";
-  $("bankCount").innerHTML = bal + ' <small>token' + (bal === 1 ? '' : 's') + '</small>';
-  const bonus = earnedTotal(p) - tokensEarned(p) - chestWinnings(p);
-  $("bankNote").innerHTML = "one for every goal day" + (bonus ? " &middot; " + bonus + " cap bonus" : "") +
-                            (chest ? " &middot; " + chest + " from the chest" : "") +
-                            (spent ? " &middot; " + spent + " spent" : "") +
-                            (bal > 160 ? "<br>the pile has stopped fitting in the dish" : "");
-  $("bank").hidden = false;
-  const cv = $("bankPile"), dpr = Math.min(window.devicePixelRatio || 1, 3);
-  cv.width = 240 * dpr; cv.height = 150 * dpr;
-  const ctx = cv.getContext("2d");
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  try { drawGoldPile(ctx, 240, 150, bal); } catch { }
-  $("bank").querySelector(".report-x").focus();
-}
 
 /* Day by day, exactly what the streak walks saw. Away days are skipped here too,
    the same as in the live count. */
