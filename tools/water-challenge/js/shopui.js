@@ -6,13 +6,13 @@ import * as C from "./config.js";
 import { S, findParticipant, tokensEarned, capBonus } from "./model.js";
 import * as store from "./store.js";
 import { balance, spentTotal, rerollBlock, reroll, plinkoBlock, plinkoPlay, plinkoOdds, chestOdds, chestWinnings, splinkoBlock, splinkoPlay,
-         fuseBlock, fuse, pickBlock, pickPet, shardCost, shardsText, tierOf } from "./shop.js";
+         fuseBlock, fuse, pickBlock, pickPet, shardCost, shardsText, tierOf, shellRun, shellAward, pouredOn } from "./shop.js";
 import { landed as landedIds, setFlying, HOLD_MS, hiddenPets, shownBalance, shownChest, anyPending, rollHoldLeft, shownShards, shownShells } from "./reveal.js";
 import { onLive, emit } from "./live.js";
 import { petLabel, petGridOrder, rarityLabel, petBinIndex, isGrave, announce, penOf, pensOf, penAlive, rewardMsg, rewardPen } from "./pets.js";
 import { PlinkoBoard } from "./plinko.js";
 import { $, esc, has, todayKey, prettyTime, localStamp, bus } from "./util.js";
-import { setMsg, ensureIcons, ui, render, setHtml } from "./ui.js";
+import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
 import { initStyle, renderStyle } from "./styleui.js";
 import { initHats, renderHats } from "./hatui.js";
 import { live } from "./prices.js";
@@ -92,19 +92,21 @@ export function shopFor() {
 export function renderShop() {
   ensureIcons();
   const p = shopFor();
-  $("shopGrid").hidden = $("shopReroll").hidden = !p;
+  $("shopGrid").hidden = !p;
   renderStyle();
   renderHats();
-  if (!p) {
-    setHtml("shopBalance", S.participants.length
-      ? 'Set <b>your glass</b> to shop: tokens are spent only from your own. <button type="button" class="btn primary small" data-act="whoami">Pick your glass</button>'
-      : "Nobody on the roster yet.");
-    return;
-  }
+  setHtml("shopBalance", purseHtml(p));
+  if (!p) { setHtml("shopPurseNote", ""); return; }
+  /* under the purse: where the tokens came from, and the run of pour days that earns shells */
   const bonus = capBonus(p), bal = shownBalance(p), fromChest = chestWinnings(p) - (balance(p) - bal);
-  setHtml("shopBalance", '<span class="coin"></span><b>' + bal + '</b> token' + (bal === 1 ? '' : 's') +
-    ' <span class="dim">&middot; ' + tokensEarned(p) + ' for goal days' + (bonus ? ' + ' + bonus + ' cap bonus' : '') +
-    (fromChest ? ' + ' + fromChest + ' from the chest' : '') + ' &middot; ' + spentTotal(p) + ' spent</span>');
+  const run = shellRun(p), today = pouredOn(p);
+  const shells = n => n + (n === 1 ? ' shell' : ' shells');
+  setHtml("shopPurseNote", '<span><span class="coin sm"></span>' + tokensEarned(p) + ' for goal days' + (bonus ? ' + ' + bonus + ' cap bonus' : '') +
+    (fromChest ? ' + ' + fromChest + ' from the chest' : '') + ' &middot; ' + spentTotal(p) + ' spent</span>' +
+    '<span><span class="run" title="' + run + ' day' + (run === 1 ? '' : 's') + ' in a row">' +
+    [1, 2, 3, 4, 5].map(i => '<i' + (i <= Math.min(run, C.SHELL_MAX) ? ' class="on"' : '') + '></i>').join("") + '</span>' +
+    (today ? 'Poured today (+' + shells(shellAward(run)) + '). Pour tomorrow for +' + shellAward(run + 1) + '.'
+           : 'Your first pour today earns +' + shells(shellAward(run + 1)) + (run ? ' (' + (run + 1) + ' days in a row)' : '') + ', up to +' + C.SHELL_MAX + ' a day.') + '</span>');
   $("rerollEyebrow").innerHTML = live.reroll + " token" + (live.reroll === 1 ? "" : "s") + " &middot; once a day";
   const rb = rerollBlock(p), k = Number(p.rollKind), rolledToday = p.petRollDay === todayKey() && k >= 0, held = rollHoldLeft(p);
   setHtml("rerollBox", (rolledToday

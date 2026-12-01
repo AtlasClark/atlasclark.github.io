@@ -8,13 +8,13 @@ import * as C from "./config.js";
 import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey } from "./util.js";
-import { raceSetup, raceBlock, racePlay, racePayFor, racesLeft, asksBy, asksFor, duelAskBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord } from "./shop.js";
-import { statsOf, runRace, rating, FRAME_SECS, canRace } from "./race.js";
-import { raceDone, racesHeld, shownBalance, shownShells } from "./reveal.js";
+import { raceSetup, raceBlock, racePlay, racePayFor, racesLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord } from "./shop.js";
+import { statsOf, runRace, rating, FRAME_SECS, canRace, levelGuess } from "./race.js";
+import { raceDone, racesHeld } from "./reveal.js";
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
 import { drawPortrait } from "./art.js";
 import { lineArt } from "./petdefs.js";
-import { setMsg, ensureIcons, ui, render, setHtml } from "./ui.js";
+import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
 import { shopFor } from "./shopui.js";
 import { emit } from "./live.js";
 
@@ -81,15 +81,8 @@ export function renderCasino() {
   ensureIcons();
   const p = shopFor();
   $("casinoGrid").hidden = !p;
-  if (!p) {
-    setHtml("casinoBalance", S.participants.length
-      ? 'Set <b>your glass</b> to play. <button type="button" class="btn primary small" data-act="whoami">Pick your glass</button>'
-      : "Nobody on the roster yet.");
-    return;
-  }
-  const tok = shownBalance(p), sh = shownShells(p);
-  setHtml("casinoBalance", '<span class="coin"></span><b>' + tok + '</b> token' + (tok === 1 ? '' : 's') +
-    ' <span class="dim">&middot;</span> <span class="shellico"></span><b>' + sh + '</b> shell' + (sh === 1 ? '' : 's'));
+  setHtml("casinoBalance", purseHtml(p));
+  if (!p) return;
   renderRace(p);
 }
 
@@ -142,11 +135,12 @@ function renderRace(p) {
     return '<button type="button" class="rf-bet' + (on ? ' on' : '') + '" data-on="' + i + '" data-type="' + type + '"' + (pay && !cur ? '' : ' disabled') +
            ' title="' + (pay ? money(bet.stake, bet.cur) + ' pays ' + pay : 'No payout on this one') + '"><span>' + label + '</span><b>' + (pay || '&ndash;') + '</b></button>';
   };
+  const lvOf = f => f.me && me ? me.level : levelGuess(f.kind, f.st);
   setHtml("raceField", '<div class="rf-head"><span></span><span></span><span>Racer</span><span title="The average of its five stats">Rating</span><span>' +
     money(bet.stake, bet.cur) + ' pays</span></div>' + setup.field.map((f, i) =>
     '<div class="rf-row' + (f.me ? ' me' : '') + (bet.on === i ? ' sel' : '') + '" title="' + C.RACE_STATS.map((n, j) => n + ' ' + f.st[j]).join(' &middot; ') + '">' +
     '<span class="rf-no" style="background:' + LANE_COL[i] + '">' + (done ? ORD[done[i] - 1] : i + 1) + '</span>' +
-    '<i class="pi pi-' + f.kind + '"></i><span class="rf-name">' + esc(petLabel(f.kind)) + (f.me ? ' <span class="pill">yours</span>' : '') + '</span>' +
+    '<i class="pi pi-' + f.kind + '"></i><span class="rf-name">' + esc(petLabel(f.kind)) + ' <span class="rf-lv">L' + lvOf(f) + '</span>' + (f.me ? ' <span class="pill">yours</span>' : '') + '</span>' +
     '<span class="rf-ovr">' + rating(f.st) + '</span>' +
     '<span class="rf-bets">' + cell(i, "win", "Win") + (token ? '' : cell(i, "top3", "Top 3")) + '</span></div>').join(""));
 
@@ -431,7 +425,7 @@ function drawTrack(r, x, f, sp, rt, clock, word, target) {
 let duel = null;                    /* the race in the overlay: { take, field, res, start, done, setup, out } */
 const duelSeen = new Set();
 const askPick = { id: "", pet: -1 };
-const whoOf = f => esc(f.who) + "&rsquo;s " + esc(petLabel(f.kind));
+const whoOf = f => esc(f.who) + "&rsquo;s " + esc(petLabel(f.kind)) + (f.lv ? ' <span class="lvx">L' + f.lv + '</span>' : '');
 /* On a shared folder the other pages poll every few seconds; this tells them to look now. */
 const nudge = () => { if (!store.cloud) emit("duel", {}); };
 
@@ -460,9 +454,11 @@ function renderDuelRow(p, k, off) {
     return;
   }
   if (!others.some(x => x.name === pick.who)) pick.who = others[0].name;
+  const left = duelsLeft(p, k), lv = statsOf(p, k).level, D = C.DUEL.perDay;
   setHtml("duelRow", '<span class="tag1">1V1</span><label for="duelWho">Race</label><select id="duelWho">' +
     others.map(x => '<option value="' + esc(x.name) + '"' + (x.name === pick.who ? ' selected' : '') + '>' + esc(x.name) + '</option>').join("") + '</select>' +
-    '<button type="button" class="btn primary small" data-act="ask">Challenge with the ' + esc(petLabel(k)) + '</button>');
+    '<button type="button" class="btn primary small" data-act="ask"' + (left ? '' : ' disabled') + '>Challenge with the ' + esc(petLabel(k)) +
+    ' <span class="lvx">L' + lv + '</span></button><span class="dim">' + (left ? left + ' of ' + D + ' 1v1 races left today' : 'No 1v1 races left today') + '</span>');
 }
 
 /* The prompt a challenged player gets, on any tab: pick a pet, race or decline. */
@@ -472,17 +468,25 @@ function renderAsk() {
   if (!first) return;
   ensureIcons();
   const kinds = Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k)).sort((a, b) => a - b);
-  if (askPick.id !== first.ask.id || !kinds.includes(askPick.pet)) {
+  const rested = kinds.filter(k => duelsLeft(p, k) > 0);
+  if (askPick.id !== first.ask.id || !rested.includes(askPick.pet)) {
     const worn = store.petKindFor(p);
-    askPick.id = first.ask.id; askPick.pet = kinds.includes(worn) ? worn : kinds.length ? kinds[0] : -1;
+    askPick.id = first.ask.id; askPick.pet = rested.includes(worn) ? worn : rested.length ? rested[0] : -1;
   }
-  const theirs = Number(first.ask.pet), st = statsOf(first.from, theirs);
+  const theirs = Number(first.ask.pet), st = statsOf(first.from, theirs), why = askPick.pet >= 0 ? duelTakeBlock(p, first.from, first.ask, askPick.pet) : "";
+  const petBtn = x => {
+    const s = statsOf(p, x), left = duelsLeft(p, x), D = C.DUEL.perDay;
+    return '<button type="button" class="race-pet' + (x === askPick.pet ? ' on' : '') + (left ? '' : ' tired') + '" data-apet="' + x + '"' + (left ? '' : ' disabled') +
+      ' title="' + esc(petLabel(x)) + ' &middot; level ' + s.level + ' &middot; rating ' + rating(s.st) + ' &middot; ' + (left ? left + ' of ' + D + ' 1v1 races left today' : 'no 1v1 races left today') + '">' +
+      '<i class="pi pi-' + x + '"></i><span class="rl">L' + s.level + '</span>' +
+      '<span class="pips">' + Array.from({ length: D }, (_, i) => '<i' + (i < left ? ' class="on"' : '') + '></i>').join("") + '</span></button>';
+  };
   setHtml("duelAsk", '<p><i class="dot" style="background:' + first.from.color + '"></i><b>' + esc(first.from.name) + '</b> wants a race. Their ' +
     '<b>' + esc(petLabel(theirs)) + '</b> <span class="dim">level ' + st.level + ' &middot; rating ' + rating(st.st) + '</span></p>' +
-    (kinds.length ? '<div class="race-pets">' + kinds.map(x => '<button type="button" class="race-pet' + (x === askPick.pet ? ' on' : '') + '" data-apet="' + x +
-        '" title="' + esc(petLabel(x)) + ' &middot; rating ' + rating(statsOf(p, x).st) + '"><i class="pi pi-' + x + '"></i><span class="rl">' + rating(statsOf(p, x).st) + '</span></button>').join("") + '</div>'
-      : '<p class="dim">You have no pet to race yet.</p>') +
-    '<div class="acts">' + (kinds.length ? '<button type="button" class="btn primary small" data-act="take">Race with the ' + esc(petLabel(askPick.pet)) + '</button>' : '') +
+    (kinds.length ? '<div class="race-pets">' + kinds.map(petBtn).join("") + '</div>' : '<p class="dim">You have no pet to race yet.</p>') +
+    (why ? '<p class="dim">' + esc(why) + '</p>' : '') +
+    '<div class="acts">' + (askPick.pet >= 0 ? '<button type="button" class="btn primary small" data-act="take"' + (why ? ' disabled' : '') + '>Race with the ' + esc(petLabel(askPick.pet)) + '</button>'
+                                             : kinds.length ? '<span class="dim">All your pets have run their 1v1 races today.</span>' : '') +
     '<button type="button" class="btn muted small" data-act="pass">Decline</button></div>');
 }
 
@@ -505,7 +509,8 @@ async function duelAct(act) {
       } else {
         const first = asksFor(q.name)[0];
         if (!first) return;
-        ok = !!(await (act === "take" ? duelTake(q, first.from, first.ask, askPick.pet) : duelPass(q, first.ask, first.from)));
+        if (act === "take") why = duelTakeBlock(q, first.from, first.ask, askPick.pet);
+        ok = !why && !!(await (act === "take" ? duelTake(q, first.from, first.ask, askPick.pet) : duelPass(q, first.ask, first.from)));
       }
       if (ok) { nudge(); await hooks.settle(); }
     });
@@ -555,7 +560,8 @@ function duelTick() {
   if (duel.done) return;
   duel.done = true;
   const w = duel.field[duel.res.place[0] === 1 ? 0 : 1], id = duel.take.id;
-  $("duelResult").innerHTML = whoOf(w) + " wins.";
+  const g = Number(duel.take.g);
+  $("duelResult").innerHTML = whoOf(w) + " wins." + (g >= 0 ? ' <span class="up">+1 ' + esc(C.RACE_STATS[g]) + '</span>' : '');
   setMsg(w.who + "'s " + petLabel(w.kind) + " won the race.", true);
   render();                                                           /* the activity line and the records show now */
   setTimeout(() => { if (duel && duel.take.id === id) closeDuel(); }, C.DUEL.endSecs * 1000);

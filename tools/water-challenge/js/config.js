@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.55.3";
-export const APP_VERSION = "web 1.55.3";   /* stamped as writerVersion */
+export const REV         = "rev 1.56.0";
+export const APP_VERSION = "web 1.56.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -43,13 +43,13 @@ export const PLINKO_SLOTS = [4, 3, 2, 1, 0, CHEST, 0, 1, 2, 3, 4];
 export const CHEST_CHANCE = 0.05;
 /* Shell Plinko (rev 1.45.0): the same board, dropped with shells. The cup multiplies the
    stake: SPLINKO_MULT by rarity (Common .. ???), SPLINKO_CENTRE for the middle cup; the
-   payout is rounded up to whole shells. A "splinko" spend keeps { bet, won } and costs 0
-   (so a page from before this rev counts nothing for it). About 79-85% comes back on
-   average; the most one drop can win is 10 x 10 = 100 shells (1 drop in 512). */
+   payout is rounded to the nearest shell (rev 1.56.0; it was rounded up). A "splinko" spend keeps { bet, won } and costs 0
+   (so a page from before this rev counts nothing for it). About 88-95% comes back on
+   average (rev 1.56.0; 79-85% before); the most one drop can win is 10 x 10 = 100 shells (1 drop in 512). */
 export const SPLINKO_KIND   = "splinko";
 export const SPLINKO_BETS   = [2, 5, 10];
-export const SPLINKO_MULT   = [0.5, 1, 2, 4, 10];
-export const SPLINKO_CENTRE = 0.3;
+export const SPLINKO_MULT   = [0.6, 1.2, 2.5, 4, 10];   /* rev 1.56.0 (was 0.5, 1, 2, 4, 10 / centre 0.3): about 88% / 95% / 94% back at 2 / 5 / 10 */
+export const SPLINKO_CENTRE = 0.4;
 export const splinkoMult = bin => bin === CHEST ? SPLINKO_CENTRE : (SPLINKO_MULT[bin] ?? 0);
 export const PLINKO_ROW_SECS = 0.26;
 /* Shell toss (rev 1.51.0; its card was taken off the Casino tab in 1.52.0, the rules stay so
@@ -89,7 +89,7 @@ export const RACE = { lanes: 6, perPet: 3, shellBets: [2, 5, 10], tokenBet: 1, t
    vs, st, vst, hue, vhue, seed, win, secs, t } (accepted: the race, replayed from its seed
    by every open page). lead: seconds from the accept to the start, so every page has the
    record by then; endSecs: how long the result stays up. */
-export const DUEL = { kind: "duel", lead: 7, endSecs: 6 };
+export const DUEL = { kind: "duel", lead: 7, endSecs: 6, perDay: 3 };   /* perDay: 1v1 races a pet may run a day, apart from its normal 3 (rev 1.56.0) */
 export const LIVE_SUBDIR  = "_live";       /* drops shared with every open shop */
 export const LIVE_POLL_MS = 1000;
 export const LIVE_KEEP_MS = 120000;        /* drop files older than this are cleared */
@@ -138,7 +138,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */
@@ -292,6 +292,20 @@ export const PET_NO_PET       = -1;
    everyone who hit it. regrow: the kraken's overnight heal (share of its health); feed:
    the heal a drowned pet gives it; soak: what a drowner's pours do after that. */
 export const MONSTER = { since: "2026-12-01", hpShare: 0.75, shells: 20, tokens: 5, regrow: 0.1, feed: 0.1, soak: 0.5 };
+/* ---- the Wet Street Exchange: a stock market of the players' pets (js/market.js rules,
+   js/marketui.js page; rev 1.56.0) ----
+   An owner lists a pet; anyone else invests shells in it. A pet's price comes from its own
+   races: form = its places over the last `form` races (1st = 1 .. 6th = 0), blended with an
+   average pet's `prior` worth `priorWeight` races, so a new pet starts in the middle and its
+   record counts more with every race; price = (base + span x form) x activity, where
+   activity runs from idleFloor (no races in `week` days) up to 1 at `busy` races that week.
+   A buy pays `fee` of its amount into the pet's kickback pot; each race the pet runs pays the
+   owner `payout` of the pot. A sale pays the shares' worth rounded to the nearest shell. An
+   owner lists up to `maxListed` pets; a pet taken off keeps the price it had at that moment. */
+export const MARKET = {
+  kind: "stock", maxTrade: 999, maxListed: 3, fee: 0.05, payout: 0.25,
+  base: 5, span: 40, form: 20, prior: 0.5, priorWeight: 6, week: 7, busy: 10, idleFloor: 0.8
+};
 export const JOKE_KIND        = 5;
 export const GRAVE_LINES = [
   "You did this to me.",

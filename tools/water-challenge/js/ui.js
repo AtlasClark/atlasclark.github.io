@@ -18,7 +18,7 @@ import * as G from "./glass.js";
 import { diag, dir, cloud, sourceName } from "./store.js";
 import { defs as petDefs, hats as petHats, petSource, setLineArt, lineArt } from "./petdefs.js";
 import { shownKind, hiddenPets, shownBalance, shownShells, hiddenIds, rollHoldLeft, rollCardDone } from "./reveal.js";
-import { spendsOn, shopDay, lookOf, winShare, casinoOn, addCasino } from "./shop.js";
+import { spendsOn, shopDay, lookOf, winShare, casinoOn, addCasino, petRanking } from "./shop.js";
 import { COSMETICS, drawShell } from "./cosmetics.js";
 import { applyPrices, priceList, cleanPrices } from "./prices.js";
 import { isHydrationDay, teamSplash } from "./hydration.js";
@@ -27,11 +27,13 @@ import { setHolidayTheme, seasonsOn, seasonOf } from "./themefx.js";
 import { setWaterDither } from "./dither.js";
 import { MONSTERS, devBoss, setMonsterHp } from "./monsterfx.js";
 import { monsterNow } from "./monster.js";
+import { holdsDragon } from "./dragon.js";
+
 import { msgOf, isNew, openMsgs, whenText } from "./msg.js";
 import { $, esc, fmt, fmtOz, fmtGal, todayKey, dateKey, prettyTime, clockStamp, has, parseKey, shiftKey, aAn } from "./util.js";
 
 /* Set by app.js: the Shop tab renders from shopui.js, which imports this module. */
-export const uiHooks = { renderShop: null, renderCasino: null, duels: null, bottle: null };
+export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, duels: null, bottle: null };
 
 export const ui = { tab: "today", amount: C.DEFAULT_AMOUNT, connected: false, lastSync: "", petPen: {}, shopPen: 0,
                     armed: "",     /* eid of the pour whose undo is waiting for a second click */
@@ -347,7 +349,7 @@ function renderActivity() {
     if (p.graveDay === key && Number(p.deadKind) >= 0) pets.push({ kind: "grave", p, pet: Number(p.deadKind), ts: t.grave });
     /* buys and rerolls one row each; Plinko folded to one row per person (a ball
        still falling stays out until it lands) */
-    const hid = hiddenIds(p), drops = [], sdrops = [], races = [], tosses = [], hands = [];
+    const hid = hiddenIds(p), drops = [], sdrops = [], races = [], tosses = [], hands = [], trades = [];
     for (const s of spendsOn(p, key)) {
       if (hid.has(s.id)) continue;
       if (held && s.kind === "reroll" && Number(s.pet) === Number(p.rollKind)) continue;   /* its card is still turning */
@@ -356,6 +358,7 @@ function renderActivity() {
       else if (s.kind === C.RACE_KIND) races.push(s);
       else if (s.kind === C.TOSS.kind) tosses.push(s);
       else if (s.kind === C.BJ.kind) hands.push(s);
+      else if (s.kind === C.MARKET.kind) trades.push(s);
       else if (s.kind === C.DUEL.kind) { if (s.role === "take") pets.push({ kind: "spend", p, s, ts: s.at }); }   /* only a race that was run */
       else pets.push({ kind: "spend", p, s, ts: s.at });
     }
@@ -366,6 +369,10 @@ function renderActivity() {
     if (hands.length) {                                              /* blackjack: one row per person */
       hands.sort((a, b) => atOf(a.at) - atOf(b.at));
       pets.push({ kind: "bj", p, hands, ts: hands[hands.length - 1].at, from: hands[0].at });
+    }
+    if (trades.length) {                                             /* the exchange: one row per person */
+      trades.sort((a, b) => atOf(a.at) - atOf(b.at));
+      pets.push({ kind: "stocks", p, trades, ts: trades[trades.length - 1].at });
     }
     if (tosses.length) {                                             /* shell tosses: one row per person */
       tosses.sort((a, b) => atOf(a.at) - atOf(b.at));
@@ -401,6 +408,7 @@ function renderActivity() {
     if (a.kind === "races") return '<li class="ev-shop">' + raceLine(a.p, a.races, when) + '</li>';
     if (a.kind === "bj") return '<li class="ev-shop">' + bjLine(a.p, a.hands, when) + '</li>';
     if (a.kind === "tosses") return '<li class="ev-shop">' + tossLine(a.p, a.tosses, when) + '</li>';
+    if (a.kind === "stocks") return '<li class="ev-shop">' + stockLine(a.p, a.trades, when) + '</li>';
     if (a.kind === "boss") return '<li class="ev-boss"><span class="tag">beaten</span>' + when + '<strong>' + esc(a.f.beaten.name) +
                                   '</strong> finished off ' + esc(MONSTERS[a.f.ev.key].name.replace(/^The /, "the ")) + '. +' + C.MONSTER.shells +
                                   ' shells and ' + C.MONSTER.tokens + ' tokens for everyone who fought.</li>';
@@ -472,12 +480,15 @@ export function htaDismiss() {
 /* National Hydration Day: the water background and the banner with the rules and
    the team goal (hydration.js, hydfx.js). */
 let evHtml = "", evTimer = 0;
-/* The theme this page wears (rev 1.39.0): one being tried in the Style shop, else the one
-   this browser's glass wears. A holiday still wins (renderEventBanner). */
+/* The theme this page wears (rev 1.39.0): one being tried in the Style shop, else, while a
+   dragon stays with this browser's glass, its surprise Dragon's hoard theme (rev 1.56.0: put on
+   by itself, never in the shop), else the one this glass wears. A holiday still wins
+   (renderEventBanner). */
 function wornTheme() {
   const t = COSMETICS[ui.styleTry];
   if (t && t.slot === "theme" && ui.tab === "shop") return t.key;
   const p = S.mine && findParticipant(S.mine);
+  if (p && holdsDragon(p)) return "hoard";
   return p ? lookOf(p).theme || "" : "";
 }
 
@@ -732,7 +743,7 @@ const SEASON_COLS = [
   { key: "capDays", label: "Cap days" }, { key: "bestWinStreak", label: "Longest win run" },
   { key: "bestGoalStreak", label: "Longest goal run" }, { key: "best", label: "Best day" },
   { key: "total", label: "Total" }, { key: "avg", label: "Avg per day" },
-  { key: "raceWins", label: "Races won" }, { key: "duelWins", label: "1v1 wins" }];
+  { key: "raceWins", label: "Races won" }, { key: "duelWins", label: "1v1 wins" }, { key: "satOut", label: "Sat out", low: true }];   /* low: fewest first, no medals */
 let seasonSort = { key: "wins", dir: -1 };
 try { const s = JSON.parse(localStorage.getItem("awc-season-sort")); if (s && SEASON_COLS.some(c => c.key === s.key)) seasonSort = { key: s.key, dir: s.dir === 1 ? 1 : -1 }; } catch { }
 const seasonVal = (st, key) => key === "avg" ? (st.logged ? st.total / st.logged : 0) : st[key];
@@ -749,7 +760,7 @@ function onHistoryClick(e) {
   const b = e.target.closest("[data-sort]");
   if (!b) return;
   const key = b.dataset.sort;
-  seasonSort = seasonSort.key === key ? { key, dir: -seasonSort.dir } : { key, dir: key === "name" ? 1 : -1 };
+  seasonSort = seasonSort.key === key ? { key, dir: -seasonSort.dir } : { key, dir: key === "name" || (SEASON_COLS.find(c => c.key === key) || {}).low ? 1 : -1 };
   try { localStorage.setItem("awc-season-sort", JSON.stringify(seasonSort)); } catch { }
   historyKey = "";
   renderHistory();
@@ -824,7 +835,7 @@ function renderHistory() {
            '<button type="button" class="th-sort' + (on ? ' on' : '') + '" data-sort="' + c.key + '">' + c.label +
            '<i aria-hidden="true">' + (on ? (seasonSort.dir < 0 ? "&#9660;" : "&#9650;") : "&#9662;") + '</i></button></th>';
   }).join("") + '</tr>');
-  const order = seasonOrder(stats), ranks = seasonSort.key !== "name" && seasonSort.dir < 0;
+  const order = seasonOrder(stats), ranks = seasonSort.key !== "name" && seasonSort.key !== "satOut" && seasonSort.dir < 0;
   order.forEach((name, i) => {
     const st = stats.people[name];
     const medal = (ranks && seasonVal(st, seasonSort.key) > 0 && i < 3) ? '<span class="medal m' + (i + 1) + '">' + (i + 1) + '</span>' : '';
@@ -833,7 +844,9 @@ function renderHistory() {
            (st.overDays ? ' <span class="warn-mini" title="' + st.overDays + ' day(s) past the cap">&#9760;' + st.overDays + '</span>' : '') +
            '</td><td>' + st.bestWinStreak + '</td><td>' + st.bestGoalStreak + '</td><td title="' + esc(st.bestDay) + '">' +
            fmt(Math.round(st.best * 10) / 10) + '</td><td>' + fmtOz(st.total) + '</td><td>' +
-           (st.logged ? fmt(Math.round(st.total / st.logged * 10) / 10) : "0") + '</td><td>' + st.raceWins + '</td><td>' + st.duelWins + '</td></tr>');
+           (st.logged ? fmt(Math.round(st.total / st.logged * 10) / 10) : "0") + '</td><td>' + st.raceWins + '</td><td>' + st.duelWins + '</td>' +
+           '<td title="Weekdays with no pour, out of the weekdays ' + esc(st.name) + ' could play (away days and weekends left out). ' + st.logged + ' days played in all.">' +
+           st.satOut + ' <span class="dim">/ ' + st.could + '</span></td></tr>');
   });
   h.push('</table></div>');
 
@@ -846,6 +859,7 @@ function renderHistory() {
   if (best) h.push('<div class="rec"><div class="rec-t">Biggest single day</div><div class="rec-v">' + fmt(Math.round(best.best * 10) / 10) +
                    '<span class="u">fl oz</span></div><div class="rec-w">' + esc(best.name) + ' &middot; ' + esc(best.bestDay) + '</div></div>');
   h.push(recordCard("Most poured overall", topOf(stats, "total"), "total", "fl oz"));
+  h.push(recordCard("Most days played", topOf(stats, "logged"), "logged", "days"));
   const racer = topOf(stats, "raceWins");
   if (racer && racer.raceWins > 0) h.push(recordCard("Most races won", racer, "raceWins", "races"));
   const duel = topOf(stats, "duelWins");
@@ -930,6 +944,17 @@ function tossLine(p, tosses, when) {
 /* A person's blackjack as one line: one hand says how it ended, more are summed. A deal with
    no end (still on the table, or left unfinished) counts its stake as in. */
 const BJ_RES = { bj: "blackjack", win: "won", push: "push", lose: "lost", bust: "bust" };
+/* The exchange (rev 1.56.0): "Ada listed the Otter, put 10 shells in Ben's Crab, cashed out of Cy's Seal for 14". */
+function stockLine(p, trades, when) {
+  const pet = s => esc(String(s.owner)) + "&rsquo;s " + esc(petLabel(Number(s.pet)));
+  const bit = s => s.role === "list" ? "listed the " + esc(petLabel(Number(s.pet)))
+    : s.role === "unlist" ? "took the " + esc(petLabel(Number(s.pet))) + " off the board"
+    : s.role === "buy" ? "put " + plural(Number(s.amt) || 0, "shell") + " in " + pet(s)
+    : "cashed out of " + pet(s) + " for " + plural(Number(s.got) || 0, "shell");
+  const shown = trades.slice(-3).map(bit), more = trades.length - shown.length;
+  return '<span class="tag">exchange</span>' + when + '<strong>' + esc(p.name) + '</strong> ' + shown.join(", ") +
+         (more > 0 ? ' <span class="dim">and ' + more + ' more</span>' : '');
+}
 function bjLine(p, hands, when) {
   const head = '<span class="tag">blackjack</span>' + when + '<strong>' + esc(p.name) + '</strong> ';
   const deals = hands.filter(s => s.role === "deal"), ends = hands.filter(s => s.role === "end");
@@ -982,6 +1007,7 @@ function spendLine(p, s, when) {
   if (s.kind === C.RACE_KIND) return raceLine(p, [s], when);
   if (s.kind === C.TOSS.kind) return tossLine(p, [s], when);
   if (s.kind === C.BJ.kind) return bjLine(p, [s], when);
+  if (s.kind === C.MARKET.kind) return stockLine(p, [s], when);
   if (s.kind === C.DUEL.kind) return '<span class="tag">1v1</span>' + when + '<strong>' + esc(p.name) + '</strong>&rsquo;s ' + esc(petLabel(k)) + (s.win ? ' beat ' : ' lost to ') +
                                      '<strong>' + esc(String(s.from || "?")) + '</strong>&rsquo;s ' + esc(petLabel(Number(s.vs)));
   if (s.kind === "cosmetic") return '<span class="tag">style</span>' + when + name + 'bought ' + esc((COSMETICS[s.item] || { name: "a look" }).name) +
@@ -1078,6 +1104,7 @@ function recapHtml() {
   h.push('<div><h4>Sat out</h4>' + (satOut.length ? satOut.map(r => '<span class="rc-chip dim"><i class="dot" style="background:' + r.color +
          '"></i>' + esc(r.name) + '</span>').join("") : '<p class="dim">Everyone played.</p>') + '</div>');
   h.push('</div>');
+  h.push(recapRanking(day, shiftKey(day, -1), "the day before"));
   if (shop.length) h.push(recapShop(shop));
   if (casino.length) h.push(recapCasino(casino));
   h.push('</section>');
@@ -1216,12 +1243,43 @@ function weekRecapHtml() {
   h.push('<div><h4>Sat out</h4>' + (out.length ? out.map(r => '<span class="rc-chip dim"><i class="dot" style="background:' + r.color +
          '"></i>' + esc(r.name) + '</span>').join("") : '<p class="dim">Everyone played.</p>') + '</div>');
   h.push('</div>');
+  h.push(recapRanking(w.end, shiftKey(w.start, -1), "last week"));
   const shop = w.rows.filter(r => r.shop).map(r => ({ p: r.p, d: r.shop }));
   if (shop.length) h.push(recapShop(shop));
   const casino = w.rows.filter(r => r.casino).map(r => ({ p: r.p, c: r.casino }));
   if (casino.length) h.push(recapCasino(casino));
   h.push('</section>');
   return h.join("");
+}
+
+/* The purse on the Shop, Casino and Exchange tabs (rev 1.56.0): your tokens and shells as
+   they show now (a ball still falling or a race still running is held back), or a way to
+   pick your glass. */
+export function purseHtml(p) {
+  if (!p) return S.participants.length ? 'Set <b>your glass</b> to play. <button type="button" class="btn primary small" data-act="whoami">Pick your glass</button>'
+                                       : "Nobody on the roster yet.";
+  const t = shownBalance(p), s = shownShells(p);
+  return '<span class="purse-chip" title="Tokens: rerolls, Plinko, races"><span class="coin"></span><b>' + t + '</b>token' + (t === 1 ? '' : 's') + '</span>' +
+         '<span class="purse-chip" title="Shells: the Style and Hat shops, the casino, the exchange"><span class="shellico"></span><b>' + s + '</b>shell' + (s === 1 ? '' : 's') + '</span>';
+}
+
+/* Pet power ranking (rev 1.56.0): the team's strongest racing pets at the end of `day`,
+   with how far each moved since `prev` ("new" when it was not ranked then). */
+const RANK_TOP = 5;
+function recapRanking(day, prev, since) {
+  const now = petRanking(day).slice(0, RANK_TOP);
+  if (!now.length) return "";
+  const before = petRanking(prev), at = new Map(before.map((r, i) => [r.p.name + "|" + r.k, i + 1]));
+  const rows = now.map((r, i) => {
+    const was = at.get(r.p.name + "|" + r.k), move = was === undefined ? '<span class="rk-mv new">new</span>'
+      : was > i + 1 ? '<span class="rk-mv up">&#9650;' + (was - i - 1) + '</span>'
+      : was < i + 1 ? '<span class="rk-mv down">&#9660;' + (i + 1 - was) + '</span>' : '<span class="rk-mv">&ndash;</span>';
+    return '<li><span class="rk-n">' + (i + 1) + '</span>' + (penOf(r.k) > 0 ? '<i class="pi pi-' + r.k + '"></i>' : '') +
+           '<span class="rk-who"><strong>' + esc(r.p.name) + '&rsquo;s ' + esc(petLabel(r.k)) + '</strong>' +
+           '<span class="rk-sub">Lv ' + r.level + ' &middot; ' + plural(r.wins, "win") + '</span></span>' +
+           '<span class="rk-pw" title="Power: the average of its five race stats">' + r.power + '</span>' + move + '</li>';
+  });
+  return '<div class="recap-rank"><h4>Pet power ranking <span class="dim">&middot; moves since ' + since + '</span></h4><ol class="rk-list">' + rows.join("") + '</ol></div>';
 }
 
 /* The casino on the recap day or week: totals, then one line per person (what they
@@ -1312,6 +1370,7 @@ export function render() {
   } else if (ui.tab === "pets") renderPets();
   else if (ui.tab === "shop") { if (uiHooks.renderShop) uiHooks.renderShop(); }
   else if (ui.tab === "casino") { if (uiHooks.renderCasino) uiHooks.renderCasino(); }
+  else if (ui.tab === "market") { if (uiHooks.renderMarket) uiHooks.renderMarket(); }
   else renderHistory();
   renderTeamBar();
   renderStaleWarning();
@@ -1322,7 +1381,7 @@ export function render() {
 
 export function setTab(name) {
   ui.tab = name;
-  for (const t of ["today", "history", "pets", "shop", "casino"]) {
+  for (const t of ["today", "history", "pets", "shop", "casino", "market"]) {
     $("view-" + t).hidden = t !== name;
     $("tab-" + t).setAttribute("aria-selected", String(t === name));
   }

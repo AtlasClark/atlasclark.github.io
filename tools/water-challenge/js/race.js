@@ -66,6 +66,11 @@ export const xpForLevel = lv => R.levelXp * lv * (lv - 1) / 2;
 /* How far a stat may move from the species' own value. */
 const lowOf = b => b - R.drop, highOf = b => Math.min(R.statMax, b + R.grow);
 
+/* The roster, for 1v1 wins kept in another player's file (shop.js sets it; race.js stays free
+   of page state). */
+let people = () => [];
+export const setPeople = fn => { people = fn; };
+
 /* Full-pen rewards (the Homunculus, the Automaton) stay out of the races. */
 export const canRace = k => !C.PEN_REWARDS.some(r => r && r.kind === k);
 /* p's pet of kind k as a racer: stats now, experience, level, races and wins. skip: spend
@@ -84,11 +89,26 @@ export function statsOf(p, k, skip) {
     if (Number(s.place) === 1) wins++;
     if (Array.isArray(s.d)) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.d[i]) || 0;
   }
+  /* 1v1 wins (rev 1.56.0): +1 to the stat the race drew (g). The record is in the accepter's
+     file; a loss changes nothing. */
+  for (const q of people()) for (const s of spendsBy(q, C.DUEL.kind)) {
+    if (s.role !== "take" || !(Number(s.g) >= 0) || (skip && skip.has(s.id)) || (since && String(s.at).slice(0, 10) < since)) continue;
+    const won = q.name === p.name ? Number(s.pet) === k && !!s.win : s.from === p.name && Number(s.vs) === k && !s.win;
+    if (won) d[Number(s.g)] = (d[Number(s.g)] || 0) + 1;
+  }
   const level = levelOf(xp);
   return { kind: k, base, st: base.map((b, i) => clamp(b + d[i], lowOf(b), highOf(b))), xp, level, races, wins,
            into: xp - xpForLevel(level), need: level >= R.maxLevel ? 0 : xpForLevel(level + 1) - xpForLevel(level) };
 }
 export const rating = st => Math.round(sum(st) / N_STATS);
+/* The stat a 1v1 win raises: one that can still grow, drawn from the race's seed; -1 if none. */
+export function pickGain(k, st, seed) {
+  const base = baseStats(k), open = st.map((v, i) => v < highOf(base[i]) ? i : -1).filter(i => i >= 0);
+  return open.length ? open[Math.floor(rng((seed ^ 0x51ed270b) >>> 0)() * open.length)] : -1;
+}
+/* A stranger's level, guessed from how far its stats sit above its species' (about 3 points
+   a level, as a trained pet grows). */
+export const levelGuess = (k, st) => Math.max(1, Math.min(R.maxLevel, 1 + Math.round(Math.max(0, sum(st) - sum(baseStats(k))) / 3)));
 export function racesOn(p, k, day) {
   let n = 0;
   for (const s of spendsBy(p, C.RACE_KIND)) if (Number(s.pet) === k && String(s.at).slice(0, 10) === day) n++;

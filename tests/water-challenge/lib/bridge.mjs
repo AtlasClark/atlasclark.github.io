@@ -22,6 +22,11 @@ class TestDate extends RealDate {
 }
 globalThis.Date = TestDate;
 
+/* The clock reads this exact moment (ms), whatever the machine's time zone. */
+export function setNow(ms) { offset = ms - RealDate.now(); }
+/* The real clock again. */
+export function realNow() { offset = 0; }
+
 /* The clock reads noon on the given day. */
 export function setToday(key) {
   const [y, m, d] = key.split("-").map(Number);

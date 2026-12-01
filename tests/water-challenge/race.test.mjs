@@ -10,6 +10,7 @@ import { web, loadWeb } from "./lib/bridge.mjs";
 const JS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tools/water-challenge/js/");
 const shop = await import(pathToFileURL(path.join(JS, "shop.js")));
 const race = await import(pathToFileURL(path.join(JS, "race.js")));
+const pets = await import(pathToFileURL(path.join(JS, "pets.js")));
 const { C, model } = web;
 const R = C.RACE, sum = a => a.reduce((x, y) => x + y, 0);
 
@@ -249,9 +250,45 @@ test("a 1v1 race: a challenge waits in the challenger's file, the accept writes 
   for (const p of [a, b]) {
     assert.equal(shop.balance(p), 0); assert.equal(shop.shellBalance(p), 0); assert.equal(shop.spentTotal(p), 0);
   }
-  assert.deepEqual(race.statsOf(a, 7).st, [...race.baseStats(7)], "no experience from a 1v1");
-  assert.equal(race.statsOf(b, 12).xp, 0);
-  assert.equal(shop.racesLeft(b, 12), R.perPet, "and it uses none of the day's races");
+  /* rev 1.56.0: the winner gains +1 to the stat the race drew, the loser nothing; no experience */
+  const [winP, winK, loseP, loseK] = take.win ? [b, 12, a, 7] : [a, 7, b, 12];
+  const gain = race.baseStats(winK).map((v, i) => i === take.g ? v + 1 : v);
+  assert.ok(take.g >= 0 && take.g < 5, "a stat was drawn for the winner");
+  assert.deepEqual(race.statsOf(winP, winK).st, gain, "+1 for the winner, also when the record sits in the other player's file");
+  assert.deepEqual(race.statsOf(loseP, loseK).st, [...race.baseStats(loseK)], "a loss changes nothing");
+  assert.equal(race.statsOf(b, 12).xp, 0, "no experience from a 1v1");
+  assert.deepEqual([take.lv, take.vlv], [1, 1], "both levels kept for the replay");
+  assert.equal(shop.racesLeft(b, 12), R.perPet, "a 1v1 leaves the normal races alone");
+  assert.deepEqual([shop.duelsLeft(b, 12), shop.duelsLeft(a, 7)], [C.DUEL.perDay - 1, C.DUEL.perDay - 1], "and counts toward each pet's own 1v1 limit");
+});
+
+test("1v1 races: their own limit a day per pet; normal races don't use it up (rev 1.56.0)", async () => {
+  const { S } = await loadWeb([]);
+  const mk = (name, pets) => ({ name, color: "#60a5fa", created: "2026-11-01", away: [], pets, graves: {}, spends: [], entries: [] });
+  const a = mk("Ada Test", { 3: 10 }), b = mk("Ben Test", { 12: 30, 13: 30 });
+  S.participants = [a, b]; model.dataChanged();
+  const util = await import(pathToFileURL(path.join(JS, "util.js")));
+  const now = util.localStamp(new Date());
+  for (let i = 0; i < R.perPet; i++) a.spends.push({ id: "r" + i, kind: C.RACE_KIND, at: now, pet: 3, cur: "shell", bet: 0, won: 0, place: 3, xp: 0, d: [0, 0, 0, 0, 0] });
+  model.dataChanged();
+  assert.equal(shop.racesLeft(a, 3), 0);
+  assert.equal(shop.duelAskBlock(a, "Ben Test", 3), "", "out of normal races, still free for a 1v1");
+  for (let i = 0; i < C.DUEL.perDay; i++) {
+    const ask = await shop.duelAsk(a, "Ben Test", 3);
+    assert.ok(ask, "challenge " + (i + 1));
+    assert.ok(await shop.duelTake(b, a, ask, 12, 100 + i));
+  }
+  assert.equal(shop.duelsLeft(a, 3), 0);
+  assert.equal(shop.duelAskBlock(a, "Ben Test", 3), "Your " + pets.petLabel(3) + " has run its " + C.DUEL.perDay + " 1v1 races today.");
+  assert.equal(shop.duelsLeft(b, 12), 0, "the accepter's pet too");
+  assert.equal(shop.duelsLeft(b, 13), C.DUEL.perDay, "per pet");
+});
+
+test("the field: strangers get a level from how far their stats sit above their species'", () => {
+  const base = race.baseStats(4);
+  assert.equal(race.levelGuess(4, base), 1);
+  assert.equal(race.levelGuess(4, base.map(v => v + 3)), 6, "+15 points: level 6");
+  assert.equal(race.levelGuess(4, base.map(v => v - 5)), 1, "never under 1");
 });
 
 test("pen rewards stay out of the races; lookups by kind follow the spends as they grow", async () => {

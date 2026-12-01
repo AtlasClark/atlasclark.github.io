@@ -1,4 +1,16 @@
 [
+  { "rev": "1.56.0", "notes": [
+    "New Exchange tab: list your pets and invest shells in other people's racers.",
+    "A pet's price rises and falls with its race results and how often it races.",
+    "Owners get a kickback from every investment, paid out each time the pet races.",
+    "A 1v1 win adds +1 to a stat. Each pet gets 3 1v1 races a day, on top of its 3 normal races.",
+    "Race fields and 1v1 races show each pet's level.",
+    "Shell Plinko pays better: bigger cups, rounded to the nearest shell.",
+    "Season standings show days sat out, and Records has Most days played.",
+    "A visiting dragon now brings a surprise look with it.",
+    "Recaps now rank the team's strongest racing pets.",
+    "Shop, Casino and Exchange show your tokens and shells in one slim bar up top."
+  ] },
   { "rev": "1.55.3", "notes": [
     "The What's new button is easier to see in light mode."
   ] },

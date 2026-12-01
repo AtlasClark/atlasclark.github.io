@@ -9,10 +9,9 @@ import { SLOTS, COSMETICS, itemsIn, drawDecor, drawEffect, decorBehind, decorDry
 import { CUP_H } from "./styleart.js";
 import { waterDither, ditherWater } from "./dither.js";
 import { defs, fxSpot, anchorY, zoneOf, lineArt } from "./petdefs.js";
-import { ownsCosmetic, cosmeticBlock, buyCosmetic, wearCosmetic, lookOf, paintBlock, paintPet, shellRun, shellAward, shellsEarned, pouredOn } from "./shop.js";
+import { ownsCosmetic, cosmeticBlock, buyCosmetic, wearCosmetic, lookOf, paintBlock, paintPet } from "./shop.js";
 import { hueOf, petLabel } from "./pets.js";
 import { drawCritter } from "./art.js";
-import { shownShells } from "./reveal.js";
 import { live } from "./prices.js";
 import { $, esc } from "./util.js";
 import { setMsg, ui, setHtml, render } from "./ui.js";
@@ -62,14 +61,6 @@ export function renderStyle() {
   $("styleShop").hidden = !p;
   if (!p) return;
   const tab = TABS.find(t => t.key === ui.styleTab) || TABS[1], look = lookOf(p);
-  /* the shell purse: balance, the run of days in a row, and what tomorrow brings */
-  const run = shellRun(p), today = pouredOn(p), bal = shownShells(p);
-  setHtml("styleBal", '<span class="shellico"></span><b>' + bal + '</b> shell' + (bal === 1 ? '' : 's') +
-    ' <span class="dim">&middot; ' + shellsEarned(p) + ' earned</span><span class="run" title="' + run + ' day' + (run === 1 ? '' : 's') + ' in a row">' +
-    [1, 2, 3, 4, 5].map(i => '<i' + (i <= Math.min(run, C.SHELL_MAX) ? ' class="on"' : '') + '></i>').join("") + '</span>' +
-    '<br><span class="dim">' + (today ? 'Poured today (+' + shellAward(run) + '). Pour tomorrow for +' + shellAward(run + 1) + '.'
-                                      : 'Your first pour each day earns shells: +' + shellAward(run + 1) + ' today' +
-                                        (run ? ' (' + (run + 1) + ' days in a row)' : '') + ', up to +' + C.SHELL_MAX + ' a day.') + '</span>');
   setHtml("styleTabs", TABS.map(t => {
     const n = t.key === "colour" ? 0 : itemsIn(t.key).filter(i => ownsCosmetic(p, i.id)).length;
     return '<button type="button" class="pen-tab' + (t.key === tab.key ? ' on' : '') + '" data-tab="' + t.key + '">' + esc(t.name) +

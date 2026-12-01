@@ -67,9 +67,10 @@ const ITEMS = [
 ];
 export const COSMETICS = Object.fromEntries(ITEMS.map(([slot, key, name, price, blurb]) =>
   [slot + ":" + key, { id: slot + ":" + key, slot, key, name, price, blurb }]));
-/* Not sold (rev 1.53.0): held while a dragon stays with the player (shop.js ownsCosmetic). */
+/* Not sold (rev 1.53.0). Since rev 1.56.0 a surprise: never listed in the shop and never "worn";
+   the page puts it on by itself while a dragon stays with its glass (ui.js wornTheme). */
 for (const id of ["theme:hoard"]) COSMETICS[id].dragon = true;
-export const itemsIn = slot => Object.values(COSMETICS).filter(i => i.slot === slot);
+export const itemsIn = slot => Object.values(COSMETICS).filter(i => i.slot === slot && !i.dragon);
 export const PAINT_COST = 1;
 
 /* The shell icon: a scallop, d across, centred on x, y. */
