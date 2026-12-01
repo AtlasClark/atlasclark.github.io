@@ -2,14 +2,14 @@
    data, and a clock that can be set to any day.
 
    Input (gitignored, local only):
-     AWC_DATA  default AtlasWaterTracker/data                                    */
+     AWC_DATA  default AtlasWaterTracker/gitio_data                                 */
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-export const DATA_DIR = process.env.AWC_DATA || path.join(ROOT, "AtlasWaterTracker/data");
+export const DATA_DIR = process.env.AWC_DATA || path.join(ROOT, "AtlasWaterTracker/gitio_data");
 export const available = fs.existsSync(DATA_DIR);
 export const skipReason = available ? false : "data folder not found (set AWC_DATA)";
 

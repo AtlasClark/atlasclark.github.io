@@ -1226,7 +1226,10 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 #activity li.ev-pet .t, #activity li.ev-grave .t { font-weight: 800; letter-spacing: .04em; }
 #activity li.ev-pet .rar { color: var(--gold-ink); font-size: 10.5px; font-weight: 700; }
 #activity li.ev-grave { background: color-mix(in srgb, var(--silver-bg) 70%, transparent); }
-#activity li.ev-pet, #activity li.ev-grave { padding-left: 6px; padding-right: 6px; border-radius: 8px; }
+#activity li.ev-pet, #activity li.ev-grave, #activity li.ev-boss { padding-left: 6px; padding-right: 6px; border-radius: 8px; }
+#activity li.ev-boss { background: color-mix(in srgb, var(--gold-bg) 85%, transparent); font-weight: 600; }   /* monster week: the last hit */
+#activity li.ev-boss .t { font-weight: 800; letter-spacing: .04em; }
+.ev-boss .tag { background: var(--gold-ink-2); color: var(--gold-bg); }
 .activity-list .tag { float: right; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 10.5px;
   font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
 .ev-pet .tag { background: var(--gold-bg); color: var(--gold-ink-2); }

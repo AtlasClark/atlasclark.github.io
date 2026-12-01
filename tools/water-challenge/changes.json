@@ -1,4 +1,8 @@
 [
+  { "rev": "1.55.2", "notes": [
+    "Monster week: reach your goal and the team lands a big hit on the monster.",
+    "When someone finishes off the monster, it shows in Today's activity."
+  ] },
   { "rev": "1.55.1", "notes": [
     "What's new now opens from a button next to Reload.",
     "Gold and shell piles sit on the bottom and tuck into the corners.",

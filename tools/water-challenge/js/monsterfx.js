@@ -571,12 +571,174 @@ function drawAI(ctx, w, h, t, sc) {
   ctx.textAlign = "left";
 }
 
+/* ---- goal effects (rev 1.55.2): someone reaches their goal and the team lands a hit.
+   Played over the whole page by themefx.js holidayGoal; each one aims at where its
+   monster is drawn now and makes it flinch. None once the monster is beaten. -------- */
+const hitMonster = () => { monster.hitAt = performance.now() / 1000; };
+const ease = u => 1 - (1 - u) * (1 - u);
+const bez = (a, c, b, u) => [(1 - u) * (1 - u) * a[0] + 2 * (1 - u) * u * c[0] + u * u * b[0],
+                             (1 - u) * (1 - u) * a[1] + 2 * (1 - u) * u * c[1] + u * u * b[1]];
+/* A burst of drops at (x, y) from time t0 (s): they fly out, fall and fade. */
+function splash(x, y, t0, n, spread, up) {
+  return { t0, x, y, d: Array.from({ length: n }, () => {
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * spread, v = 140 + Math.random() * 260;
+    return { vx: Math.cos(a) * v, vy: Math.sin(a) * v * up, r: 1.5 + Math.random() * 3.5 };
+  }) };
+}
+function drawSplash(ctx, sp, t, rgb) {
+  const a = t - sp.t0;
+  if (a < 0 || a > 1.1) return;
+  const k = 1 - a / 1.1;
+  ctx.strokeStyle = "rgba(" + rgb + "," + (0.7 * k).toFixed(3) + ")"; ctx.lineWidth = 3 * k + 0.5;   /* the ring */
+  ctx.beginPath(); ctx.ellipse(sp.x, sp.y, 20 + a * 150, 8 + a * 60, 0, 0, TAU); ctx.stroke();
+  ctx.fillStyle = "rgba(" + rgb + "," + (0.9 * k).toFixed(3) + ")";
+  for (const q of sp.d) { ctx.beginPath(); ctx.arc(sp.x + q.vx * a, sp.y + q.vy * a + 420 * a * a, q.r * (0.5 + k * 0.5), 0, TAU); ctx.fill(); }
+}
+/* Where each monster's face is now, in page px (the same sums as its scene); s = its size. */
+function aim(key, w, h) {
+  const hp = monster.hp;
+  if (key === "kraken") { const mw = clamp(w * 0.5, 380, 940); return { x: w / 2, y: h * (0.03 + (1 - hp) * 0.24) + mw * 0.62, s: mw }; }
+  if (key === "leviathan") { const S = Math.min(w, h * 1.4); return { x: w * 0.8 - S * 0.19, y: h * 0.3 + (1 - hp) * h * 0.12 - S * 0.11, s: S }; }
+  if (key === "pirate") { const SS = clamp(w * 0.0005, 0.4, 0.8); return { x: w * 0.24, y: h * 0.74 - 120 * SS, s: SS, cx: w * 0.87, cy: h * 0.36 }; }
+  const S = clamp(Math.min(w * 0.42, h * 0.62), 260, 600);                 /* the AI's eye */
+  return { x: w / 2, y: h * (0.41 + (1 - hp) * 0.06), s: S };
+}
+
+/* Kraken: three jets of water arc up from the glasses into its face. */
+function krakenGoal(w, h) {
+  if (monster.hp <= 0) return null;
+  const A = aim("kraken", w, h), secs = 2.6, FLY = 0.65, splashes = [];
+  const J = [-1, 0, 1].map((k, i) => {
+    const from = [w * (0.5 + k * 0.32), h + 10], to = [A.x + k * A.s * 0.22, A.y + (k ? 0 : A.s * 0.12)];
+    return { from, to, c: [(from[0] + to[0]) / 2 + k * w * 0.08, Math.min(from[1], to[1]) - h * 0.1], t0: 0.15 + i * 0.28, hit: false };
+  });
+  return { secs, draw(ctx, u) {
+    const t = u * secs;
+    ctx.lineCap = "round";
+    for (const j of J) {
+      const a = (t - j.t0) / FLY;
+      if (a <= 0) continue;
+      const head = Math.min(1, a), tail = clamp(a - 0.45, 0, 1), fade = clamp(1.8 - a, 0, 1);
+      if (a >= 1 && !j.hit) { j.hit = true; hitMonster(); splashes.push(splash(j.to[0], j.to[1], t, 22, 2.6, 1)); }
+      if (tail >= 1) continue;
+      for (const [wd, col] of [[22, "rgba(60,180,230,"], [12, "rgba(150,225,255,"], [4, "rgba(255,255,255,"]]) {
+        ctx.strokeStyle = col + (0.85 * fade).toFixed(3) + ")"; ctx.lineWidth = wd;
+        ctx.beginPath();
+        for (let i = 0; i <= 24; i++) { const p = bez(j.from, j.c, j.to, tail + (head - tail) * i / 24); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+        ctx.stroke();
+      }
+    }
+    for (const sp of splashes) drawSplash(ctx, sp, t, "180,235,255");
+  } };
+}
+
+/* Leviathan: a wave rolls in from the left, rears up and breaks over its head. */
+function leviathanGoal(w, h) {
+  if (monster.hp <= 0) return null;
+  const A = aim("leviathan", w, h), secs = 2.8, RUN = 1.3, splashes = [];
+  let hit = false;
+  return { secs, draw(ctx, u) {
+    const t = u * secs, r = clamp(t / RUN, 0, 1), F = -w * 0.1 + (A.x + w * 0.1) * ease(r);
+    const top = h - (h - A.y + 30) * (0.25 + 0.75 * r);                     /* the crest climbs as it runs */
+    const fall = clamp((t - RUN) / (secs - RUN), 0, 1), crest = top + (h - top) * ease(fall) * 0.9;
+    if (r >= 1 && !hit) { hit = true; hitMonster(); splashes.push(splash(A.x, A.y, t, 40, 2.2, 1.2)); }
+    const alpha = 1 - fall * fall, lip = Math.min(140, w * 0.09) * (1 - fall);
+    const pts = [];
+    for (let i = 0; i <= 40; i++) {                                         /* a broad swell rising to the crest */
+      const x = -10 + (F + 10) * i / 40, s = i / 40, k = clamp((s - 0.15) / 0.85, 0, 1), sm = k * k * (3 - 2 * k);
+      pts.push([x, h - (h - crest) * (0.12 + 0.88 * Math.pow(sm, 1.4)) + Math.sin(x * 0.03 + t * 6) * 6 * s]);
+    }
+    const g = ctx.createLinearGradient(0, crest, 0, h);
+    g.addColorStop(0, "rgba(120,230,250," + (0.75 * alpha).toFixed(3) + ")"); g.addColorStop(1, "rgba(10,70,110," + (0.55 * alpha).toFixed(3) + ")");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(-10, h + 10);
+    for (const p of pts) ctx.lineTo(p[0], p[1]);
+    ctx.quadraticCurveTo(F + lip, crest - lip * 0.2, F + lip * 0.6, crest + lip * 0.7);   /* the curl at the front */
+    ctx.lineTo(F + lip * 0.3, h + 10); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255," + (0.8 * alpha).toFixed(3) + ")"; ctx.lineWidth = 3;   /* foam */
+    ctx.beginPath(); pts.slice(20).forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]));
+    ctx.quadraticCurveTo(F + lip, crest - lip * 0.2, F + lip * 0.6, crest + lip * 0.7); ctx.stroke();
+    for (const sp of splashes) drawSplash(ctx, sp, t, "200,245,255");
+  } };
+}
+
+/* Captain Saltbeard: fresh-water balloons lobbed at the ship and at him. */
+function pirateGoal(w, h) {
+  if (monster.hp <= 0) return null;
+  const A = aim("pirate", w, h), secs = 2.9, FLY = 0.9, splashes = [];
+  const B = Array.from({ length: 6 }, (_, i) => {
+    const capt = i % 2 === 1, from = [w * (0.15 + Math.random() * 0.7), h + 20];
+    const to = capt ? [A.cx + (Math.random() - 0.5) * 80, A.cy + (Math.random() - 0.5) * 60]
+                    : [A.x + (Math.random() - 0.5) * 300 * A.s, A.y + (Math.random() - 0.3) * 120 * A.s];
+    return { from, to, c: [(from[0] + to[0]) / 2, Math.min(from[1], to[1]) - h * 0.3], t0: i * 0.22, hit: false,
+             hue: ["#4fb6ff", "#6fd3ff", "#3d8bff"][i % 3], spin: (Math.random() - 0.5) * 6 };
+  });
+  return { secs, draw(ctx, u) {
+    const t = u * secs;
+    for (const b of B) {
+      const a = (t - b.t0) / FLY;
+      if (a <= 0) continue;
+      if (a >= 1) { if (!b.hit) { b.hit = true; hitMonster(); splashes.push(splash(b.to[0], b.to[1], t, 18, 3, 1)); } continue; }
+      const [x, y] = bez(b.from, b.c, b.to, a), r = 13 + 4 * Math.sin(a * 3);
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a * b.spin);
+      ctx.fillStyle = b.hue; ctx.beginPath(); ctx.ellipse(0, 0, r, r * 1.15, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-3, r * 1.1); ctx.lineTo(3, r * 1.1); ctx.lineTo(0, r * 1.45); ctx.closePath(); ctx.fill();   /* the knot */
+      ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 0.4, r * 0.28, r * 0.18, -0.6, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    for (const sp of splashes) drawSplash(ctx, sp, t, "150,215,255");
+  } };
+}
+
+/* DRY_RUN: a bucket's worth of water over its eye; it shorts out and says so. */
+function aiGoal(w, h) {
+  if (monster.hp <= 0) return null;
+  const A = aim("ai", w, h), secs = 2.8, FALL = 0.55, wd = A.s * 0.32, splashes = [], MSG = "ERR: LIQUID IN CHASSIS";
+  const sparks = Array.from({ length: 26 }, () => ({ x: (Math.random() - 0.5) * A.s * 0.9, y: (Math.random() - 0.3) * A.s * 0.8,
+                                                     t: FALL + Math.random() * 1.4, a: Math.random() * TAU }));
+  let hit = false;
+  return { secs, draw(ctx, u) {
+    const t = u * secs, a = clamp(t / FALL, 0, 1), end = clamp((t - FALL) / 0.6, 0, 1);
+    if (a >= 1 && !hit) { hit = true; hitMonster(); splashes.push(splash(A.x, A.y - wd * 0.3, t, 40, 3.4, 0.8)); }
+    if (end < 1) {                                                           /* the falling sheet of water */
+      const y0 = -h * 0.1 + (A.y + h * 0.1) * end, y1 = -h * 0.1 + (A.y + h * 0.1) * ease(a);
+      const g = ctx.createLinearGradient(0, y0, 0, y1 + 1);
+      g.addColorStop(0, "rgba(120,210,255,.15)"); g.addColorStop(1, "rgba(170,235,255,.75)");
+      ctx.fillStyle = g; ctx.beginPath();
+      ctx.moveTo(A.x - wd * 0.35, y0); ctx.lineTo(A.x + wd * 0.35, y0);
+      ctx.lineTo(A.x + wd / 2 + Math.sin(t * 20) * 4, y1); ctx.lineTo(A.x - wd / 2 - Math.sin(t * 17) * 4, y1); ctx.closePath(); ctx.fill();
+    }
+    if (hit) {
+      const g2 = clamp(1 - (t - FALL) / (secs - FALL), 0, 1);
+      for (let i = 0; i < 7; i++) if (Math.random() < 0.55 * g2) {           /* glitch bars */
+        const y = A.y + (Math.random() - 0.5) * A.s, bh = 3 + Math.random() * 14, x = A.x - A.s * 0.6 + (Math.random() - 0.5) * 60;
+        ctx.fillStyle = Math.random() < 0.5 ? "rgba(255,52,64,.35)" : "rgba(60,230,255,.3)"; ctx.fillRect(x, y, A.s * 1.2, bh);
+      }
+      ctx.strokeStyle = "#fff3a0"; ctx.lineWidth = 2; ctx.lineCap = "round";   /* sparks */
+      for (const s of sparks) {
+        const k = (t - s.t) / 0.25;
+        if (k < 0 || k > 1) continue;
+        const x = A.x + s.x, y = A.y + s.y, L = 8 + 18 * k;
+        ctx.globalAlpha = 1 - k; ctx.beginPath();
+        for (let j = 0; j < 4; j++) { const an = s.a + j * TAU / 4; ctx.moveTo(x + Math.cos(an) * L * 0.3, y + Math.sin(an) * L * 0.3); ctx.lineTo(x + Math.cos(an) * L, y + Math.sin(an) * L); }
+        ctx.stroke();
+      }
+      ctx.globalAlpha = Math.min(1, g2 * 3);
+      const n = Math.floor(clamp((t - FALL - 0.2) / 0.9, 0, 1) * MSG.length);  /* it types its own error */
+      ctx.font = "700 " + Math.round(clamp(A.s * 0.055, 14, 24)) + "px ui-monospace, Consolas, monospace";
+      ctx.textAlign = "center"; ctx.fillStyle = "#ff3440";
+      ctx.fillText(MSG.slice(0, n) + (Math.floor(t * 4) % 2 ? "_" : ""), A.x, A.y + A.s * 0.68);
+      ctx.textAlign = "left"; ctx.globalAlpha = 1;
+    }
+    for (const sp of splashes) drawSplash(ctx, sp, t, "170,235,255");
+  } };
+}
+
 /* Scenes as themefx.js wants them (data-holiday "m-<key>"). */
 export const MONSTER_THEMES = {
-  "m-kraken":    { scene: krakenScene,    draw: shaken(drawKraken) },
-  "m-leviathan": { scene: leviathanScene, draw: shaken(drawLeviathan) },
-  "m-pirate":    { scene: pirateScene,    draw: shaken(drawPirate) },
-  "m-ai":        { scene: aiScene,        draw: shaken(drawAI) }
+  "m-kraken":    { scene: krakenScene,    draw: shaken(drawKraken), goal: krakenGoal },
+  "m-leviathan": { scene: leviathanScene, draw: shaken(drawLeviathan), goal: leviathanGoal },
+  "m-pirate":    { scene: pirateScene,    draw: shaken(drawPirate), goal: pirateGoal },
+  "m-ai":        { scene: aiScene,        draw: shaken(drawAI), goal: aiGoal }
 };
 
 /* Dev only: ?boss=<key>&hp=<0..100> on localhost. */

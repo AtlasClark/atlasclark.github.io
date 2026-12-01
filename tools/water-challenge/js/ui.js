@@ -381,6 +381,8 @@ function renderActivity() {
       pets.push({ kind: "plinko", p, drops, ts: drops[drops.length - 1].at, from: drops[0].at });
     }
   }
+  const fightNow = monsterNow(key);                                 /* monster week: the last hit, on its day */
+  if (fightNow && fightNow.beaten && fightNow.beaten.day === key) pets.push({ kind: "boss", f: fightNow, ts: fightNow.beaten.ts });
   clearTimeout(rollTimer);
   if (holdFor !== Infinity) rollTimer = setTimeout(render, holdFor + 50);
   pets.sort((a, b) => (a.kind === "medal") - (b.kind === "medal") || atOf(b.ts) - atOf(a.ts));   /* medals last */
@@ -399,6 +401,9 @@ function renderActivity() {
     if (a.kind === "races") return '<li class="ev-shop">' + raceLine(a.p, a.races, when) + '</li>';
     if (a.kind === "bj") return '<li class="ev-shop">' + bjLine(a.p, a.hands, when) + '</li>';
     if (a.kind === "tosses") return '<li class="ev-shop">' + tossLine(a.p, a.tosses, when) + '</li>';
+    if (a.kind === "boss") return '<li class="ev-boss"><span class="tag">beaten</span>' + when + '<strong>' + esc(a.f.beaten.name) +
+                                  '</strong> finished off ' + esc(MONSTERS[a.f.ev.key].name.replace(/^The /, "the ")) + '. +' + C.MONSTER.shells +
+                                  ' shells and ' + C.MONSTER.tokens + ' tokens for everyone who fought.</li>';
     if (a.kind === "roll") {
       return '<li class="ev-pet">' + '<span class="tag">' + (a.fresh ? "new pet" : "pet") + '</span>' + when +
              '<strong>' + esc(a.p.name) + '</strong> ' + rollVerb(a.fresh) + esc(petLabel(a.pet)) +

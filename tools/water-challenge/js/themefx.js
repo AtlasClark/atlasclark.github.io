@@ -61,12 +61,14 @@ export function holidayGoal() {
 function nextFx() {
   if (!fxQueue || !theme) { fxOn = false; fxQueue = 0; return; }
   fxQueue--; fxOn = true;
-  const T = THEMES[theme], cv = document.createElement("canvas");
+  const T = THEMES[theme], w = innerWidth, h = innerHeight, run = T.goal(w, h);
+  if (!run) { nextFx(); return; }                                         /* none now (a beaten monster) */
+  const cv = document.createElement("canvas");
   cv.className = "holiday-fx"; cv.setAttribute("aria-hidden", "true"); cv.style.cssText = LAYER + "z-index:45;";
   document.body.append(cv);
-  const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
-  const ctx = cv.getContext("2d"), run = T.goal(w, h), t0 = performance.now();
+  const ctx = cv.getContext("2d"), t0 = performance.now();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const step = now => {
     const u = (now - t0) / 1000 / run.secs;
