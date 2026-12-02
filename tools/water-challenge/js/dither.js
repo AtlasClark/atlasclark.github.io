@@ -3,14 +3,18 @@
    pattern, sparse near the surface and denser toward the floor. ui.js turns it on and
    off with the theme; glass.js and the Style shop's fitting room draw it. */
 
+import { canvasEpoch } from "./util.js";
+
 export const waterDither = { on: false };
 export function setWaterDither(on) { waterDither.on = !!on; }
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 const CELL = 2;                                         /* one dot = 2 x 2 canvas units */
 const tiles = new Map();
+let tileEpoch = 0;
 /* An 8 x 8 tile: dots of colour where the Bayer value is under level (of 16). */
 function tile(level, color) {
+  if (tileEpoch !== canvasEpoch()) { tileEpoch = canvasEpoch(); tiles.clear(); }
   const key = level + "|" + color;
   let c = tiles.get(key);
   if (c) return c;
@@ -25,7 +29,7 @@ const patterns = new WeakMap();
 function pattern(ctx, level, color) {
   let m = patterns.get(ctx);
   if (!m) patterns.set(ctx, m = new Map());
-  const key = level + "|" + color;
+  const key = level + "|" + color + "|" + canvasEpoch();
   if (!m.has(key)) m.set(key, ctx.createPattern(tile(level, color), "repeat"));
   return m.get(key);
 }

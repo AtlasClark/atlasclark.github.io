@@ -21,6 +21,7 @@ export class PlinkoBoard {
     this.running = false;
     this.mode = "token";  /* which line of a cup is lit for this player: "token" | "shell" */
     this.resize(canvas.parentElement.clientWidth || 360);
+    canvas.addEventListener("contextrestored", () => this.draw(performance.now()));   /* a GPU reset blanked it */
   }
 
   resize(width) {

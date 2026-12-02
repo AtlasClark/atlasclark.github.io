@@ -11,6 +11,7 @@
 import * as C from "./config.js";
 import { drawCoin } from "./art.js";
 import { drawShell } from "./cosmetics.js";
+import { canvasEpoch } from "./util.js";
 
 const P = C.PILE;
 const STEP = 0.16;                      /* one coin's thickness in a stack */
@@ -220,7 +221,7 @@ export function drawPile(ctx, cx, floor, W, H, rb, tokens, shells) {
 const EDGE = 4;
 export function pileImage(st, W, H, rb, tokens, shells, dpr) {
   const ti = stageOf(tokens, "t"), si = stageOf(shells, "s");
-  const key = ti + "|" + si + "|" + W + "|" + H + "|" + rb + "|" + dpr;
+  const key = ti + "|" + si + "|" + W + "|" + H + "|" + rb + "|" + dpr + "|" + canvasEpoch();
   if (st.pileKey === key) return st.pile;
   st.pileKey = key;
   if (ti < 0 && si < 0) return (st.pile = null);

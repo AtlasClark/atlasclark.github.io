@@ -5,6 +5,7 @@
    who prefers reduced motion. National Hydration Day has its own (hydfx.js). */
 
 import { MONSTER_THEMES } from "./monsterfx.js";
+import { canvasEpoch } from "./util.js";
 
 const LAYER = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;";
 const FPS = 24;
@@ -183,6 +184,7 @@ function drawHalloween(ctx, w, h, t, sc, night) {
   branch(tx, ty, -Math.PI / 2 - 0.05, Math.min(60, h * 0.07), 7, 4);
 
   /* fog drifting along the bottom */
+  if (sc.fogEpoch !== canvasEpoch()) { sc.fogEpoch = canvasEpoch(); sc.fogDark = puff("150,120,190"); sc.fogLight = puff("255,255,255"); }
   const sprite = night ? sc.fogDark : sc.fogLight;
   ctx.globalAlpha = night ? 0.2 : 0.5;
   for (const f of sc.fog) {
@@ -730,7 +732,7 @@ function drawWinter(ctx, w, h, t, sc, night) {
   ctx.globalAlpha = 1;
   if (night) drawAurora(ctx, w, h, t);
   const bar = document.querySelector(".statusbar"), lift = bar && bar.getClientRects().length ? bar.offsetHeight : 0;
-  const key = w + "x" + h + (night ? "n" : "d") + (window.devicePixelRatio || 1) + "|" + lift;
+  const key = w + "x" + h + (night ? "n" : "d") + (window.devicePixelRatio || 1) + "|" + lift + "|" + canvasEpoch();
   if (sc.landKey !== key) { winterLand(w, h, sc, night, lift); sc.landKey = key; }
   ctx.drawImage(sc.land, 0, 0, w, h);
   ctx.fillStyle = "#ffffff";
@@ -1281,7 +1283,7 @@ function drawHoard(ctx, w, h, t, sc, night) {
     }
   }
 
-  const key = w + "x" + h + (night ? "n" : "d");
+  const key = w + "x" + h + (night ? "n" : "d") + "|" + canvasEpoch();
   if (sc.key !== key) { sc.heaps = drawHeaps(w, h, sc, night); sc.key = key; }
   ctx.drawImage(sc.heaps, 0, 0, w, h);
 

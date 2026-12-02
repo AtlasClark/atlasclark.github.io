@@ -20,6 +20,24 @@
 
 export const $ = id => document.getElementById(id);
 
+/* Pictures drawn once and kept on a canvas (the winter hills, the bank piles, the race track)
+   live on the graphics card. A GPU reset (sleep, a locked or remote screen, a driver update)
+   hands the canvases back blank, and Chrome says so with "contextlost" / "contextrestored" on
+   the canvases in the page. canvasEpoch() goes up then, and when the page comes back after
+   CANVAS_STALE_MS hidden, so every cache that keys on it draws its picture again (rev 1.56.3). */
+let epoch = 0, hiddenAt = 0;
+const CANVAS_STALE_MS = 60000;
+export const canvasEpoch = () => epoch;
+export const bumpCanvasEpoch = () => { epoch++; };
+if (typeof window !== "undefined" && typeof document !== "undefined" && window.addEventListener) {
+  window.addEventListener("contextlost", bumpCanvasEpoch, true);
+  window.addEventListener("contextrestored", bumpCanvasEpoch, true);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt > CANVAS_STALE_MS) bumpCanvasEpoch();
+  });
+}
+
 export function pad2(n) { return (n < 10 ? "0" : "") + n; }
 
 export function dateKey(d) {

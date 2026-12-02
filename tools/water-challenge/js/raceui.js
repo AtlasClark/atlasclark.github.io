@@ -7,7 +7,7 @@ import { holdsDragon } from "./dragon.js";
 import * as C from "./config.js";
 import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
-import { $, esc, has, prettyTime, spendsBy, todayKey } from "./util.js";
+import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
 import { raceSetup, raceBlock, racePlay, racePayFor, racesLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord } from "./shop.js";
 import { statsOf, runRace, rating, FRAME_SECS, canRace, levelGuess } from "./race.js";
 import { raceDone, racesHeld } from "./reveal.js";
@@ -74,6 +74,7 @@ export function initCasino(h) {
   const again = () => requestAnimationFrame(() => { if (ui.tab === "casino") paint(); if (duel && duel.done) drawDuel(); });
   new MutationObserver(again).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-holiday"] });
   if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", again);
+  window.addEventListener("contextrestored", again, true);              /* the GPU gave the canvases back blank */
 }
 
 /* ---- rendering -------------------------------------------------------------- */
@@ -208,7 +209,7 @@ const boards = new Map();
 const CROWD = ["#e4572e", "#f2a541", "#4f6fd8", "#a05cc5", "#17bebb", "#e9e4d4", "#d9534f", "#3f8a4c", "#f7d6a8"];
 const SKIN = ["#f1c9a5", "#d9a57c", "#a8744f", "#7a4f33", "#f6dcc2"];
 function backdrop(dark, x0, x1, n) {
-  const key = [W, H, DPR, dark, n].join("|");
+  const key = [W, H, DPR, dark, n, canvasEpoch()].join("|");
   if (boards.has(key)) return boards.get(key);
   const board = offscreen(W, H);
   if (boards.size > 5) boards.clear();
@@ -278,7 +279,7 @@ function backdrop(dark, x0, x1, n) {
    right. Made once per pet and size. */
 const cuts = new Map();
 function cutout(f, pr) {
-  const key = [f.kind, f.hue, pr, DPR, lineArt.on, lineArt.style, lineArt.dark].join("|");
+  const key = [f.kind, f.hue, pr, DPR, lineArt.on, lineArt.style, lineArt.dark, canvasEpoch()].join("|");
   let s = cuts.get(key);
   if (s) return s;
   const size = Math.ceil(pr * 3.5), edge = Math.max(2, pr * 0.11);

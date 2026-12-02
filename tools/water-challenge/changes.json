@@ -1,4 +1,7 @@
 [
+  { "rev": "1.56.3", "notes": [
+    "The background and the coin and shell piles come back by themselves after your PC sleeps or locks."
+  ] },
   { "rev": "1.56.2", "notes": [
     "An empty glass has no pet. It drops in with your first pour of the day.",
     "A drowned pet's message sits over it at the bottom of the glass."
