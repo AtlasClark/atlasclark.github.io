@@ -203,7 +203,7 @@ function renderGlasses() {
 
 export function forceRebuild() { renderedSig = ""; }
 
-function petVisual(p, st, danger, key) {
+function petVisual(p, st, danger, key, total) {
   let ds = st.duckState;
   const worn = shownKind(p);                     /* a Plinko win shows once its ball lands */
   if (st.shownKind !== worn) {
@@ -226,6 +226,9 @@ function petVisual(p, st, danger, key) {
     st.critterKind = worn;
     st.critterHue = hueOf(p, worn);
   }
+  /* an empty glass has no pet in it; the first water of the day drops it in */
+  if (ds === 1 && !(total > 0)) { ds = 0; st.dry = true; }
+  else if (ds === 1 && st.dry) { st.dry = false; st.wantDrop = true; }
   st.duckState = ds;
   st.look = lookOf(p);
   if (st.wantDrop) {                                 /* a newly worn pet falls into the glass */
@@ -255,7 +258,7 @@ function updateGlasses() {
   ordered.forEach((p, i) => {
     const st = G.animState(p.name), total = totalOn(p, key), goal = personalGoal(p, key);
     const over = metGoal(total, goal), danger = pastCap(total, p, key);
-    petVisual(p, st, danger, key);
+    petVisual(p, st, danger, key, total);
     st.target = Math.min(Math.max(total / goal * 100, 0), 100) / 100;
     const fx = over && !danger && gfx ? gfx : null;
     st.color = danger ? C.DANGER_COLOR : (over ? (fx ? fx.color : C.OVERFILL_COLOR) : p.color);

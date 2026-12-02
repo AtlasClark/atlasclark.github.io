@@ -617,6 +617,8 @@ function drawSinking(ctx, st, W, H, top, offX, offY, r) {
   const py = from + (to - from) * (t * t), dy = py;
   drawTurned(ctx, dx + offX, py - mid + offY, mid, ang, (x, y) =>
     drawCritter(ctx, x, y, r, ang, st.duckCrown, true, st.critterKind || 0, st.critterHue || 0, st.duckJester, lookOf(st).finish));
+  const b = bodyBox(defOf(st), true);                                 /* the message pin goes down with it */
+  st.pinAt = [dx + offX, py + offY - (b.bottom - b.top) / 2 * r];
   for (let i = 0; i < 3; i++) {
     const bt = t - i * 0.12;
     if (bt <= 0) continue;
@@ -728,8 +730,10 @@ function drawPetLayer(st) {
   else if (st.duckState === 1 && st.visit.pose && st.visit.pose.where === st.name && st.visit.stage !== "there") drawTrip(ctx, st, st.visit.pose, offX, offY, r);
   else if (st.duckState === 2) drawSinking(ctx, st, W, H, top, offX, offY, r);
   else if (st.duckState === 3) {
-    drawCritter(ctx, W / 2 + offX, duckRestY(st, r) + offY, r, Math.PI, st.duckCrown, true,
+    const y = duckRestY(st, r), b = bodyBox(defOf(st), true);
+    drawCritter(ctx, W / 2 + offX, y + offY, r, Math.PI, st.duckCrown, true,
                 st.critterKind || 0, st.critterHue || 0, st.duckJester, lookOf(st).finish);
+    st.pinAt = [W / 2 + offX - (b.x0 + b.x1) / 2 * r, y + offY - b.bottom * r];   /* over the body, upside down */
   }
   const g = st.guest && anim[st.guest], v = g && g.visit;
   if (v && v.stage === "there") drawFloating(ctx, st, v.sw, W, H, top, offX, offY, r);

@@ -1,4 +1,8 @@
 [
+  { "rev": "1.56.2", "notes": [
+    "An empty glass has no pet. It drops in with your first pour of the day.",
+    "A drowned pet's message sits over it at the bottom of the glass."
+  ] },
   { "rev": "1.56.1", "notes": [
     "Season standings show days played out of your active days, in place of days sat out."
   ] },
