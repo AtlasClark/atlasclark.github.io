@@ -1,4 +1,7 @@
 [
+  { "rev": "1.56.1", "notes": [
+    "Season standings show days played out of your active days, in place of days sat out."
+  ] },
   { "rev": "1.56.0", "notes": [
     "New Exchange tab: list your pets and invest shells in other people's racers.",
     "A pet's price rises and falls with its race results and how often it races.",

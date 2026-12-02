@@ -454,7 +454,7 @@ export function seasonStats() {
     out.order.push(p.name);
     out.people[p.name] = { name: p.name, color: p.color, wins: 0, goalDays: 0, capDays: 0, overDays: 0,
                            logged: 0, total: 0, best: 0, bestDay: "", winStreak: 0, bestWinStreak: 0,
-                           goalStreak: 0, bestGoalStreak: 0, firstDay: "", lastDay: "", satOut: 0, could: 0 };
+                           goalStreak: 0, bestGoalStreak: 0, firstDay: "", lastDay: "", active: 0, weekdays: 0, weekdaysPlayed: 0 };
     idleRun[p.name] = 0;
   }
   for (const key of keys) {
@@ -466,9 +466,12 @@ export function seasonStats() {
     const leaders = dayLeaders(key), wd = parseKey(key).getDay(), weekday = wd !== 0 && wd !== 6;
     for (const name of out.order) {
       const st = out.people[name], tot = rec.by[name] || 0, pp = findParticipant(name);
-      /* attendance (rev 1.56.0): weekdays on the board while on the roster and not away; a
-         weekday with no pour is a day sat out (weekends never count against anyone) */
-      if (weekday && pp && !(pp.created && pp.created > key) && !isAway(pp, key)) { st.could++; if (tot <= 0) st.satOut++; }
+      /* attendance (rev 1.56.1): active days = weekdays on the board while on the roster and
+         not away, plus any other day with a pour (a weekend, an away day); days played (logged)
+         are the days with a pour, so they never exceed the active days */
+      const due = weekday && pp && !(pp.created && pp.created > key) && !isAway(pp, key);
+      if (due || tot > 0) st.active++;
+      if (due) { st.weekdays++; if (tot > 0) st.weekdaysPlayed++; }
       if (tot > 0) {
         st.logged++; st.total += tot; out.totalOz += tot;
         if (!st.firstDay) st.firstDay = key;

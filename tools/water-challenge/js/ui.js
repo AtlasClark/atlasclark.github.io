@@ -743,10 +743,11 @@ const SEASON_COLS = [
   { key: "capDays", label: "Cap days" }, { key: "bestWinStreak", label: "Longest win run" },
   { key: "bestGoalStreak", label: "Longest goal run" }, { key: "best", label: "Best day" },
   { key: "total", label: "Total" }, { key: "avg", label: "Avg per day" },
-  { key: "raceWins", label: "Races won" }, { key: "duelWins", label: "1v1 wins" }, { key: "satOut", label: "Sat out", low: true }];   /* low: fewest first, no medals */
+  { key: "raceWins", label: "Races won" }, { key: "duelWins", label: "1v1 wins" }, { key: "played", label: "Days played" }];
 let seasonSort = { key: "wins", dir: -1 };
 try { const s = JSON.parse(localStorage.getItem("awc-season-sort")); if (s && SEASON_COLS.some(c => c.key === s.key)) seasonSort = { key: s.key, dir: s.dir === 1 ? 1 : -1 }; } catch { }
-const seasonVal = (st, key) => key === "avg" ? (st.logged ? st.total / st.logged : 0) : st[key];
+/* "played" sorts by the share of active days played, then by days played */
+const seasonVal = (st, key) => key === "avg" ? (st.logged ? st.total / st.logged : 0) : key === "played" ? (st.active ? st.logged / st.active : 0) + st.logged * 1e-6 : st[key];
 function seasonOrder(stats) {
   const { key, dir } = seasonSort, P = stats.people;
   return stats.order.slice().sort((x, y) => {
@@ -760,7 +761,7 @@ function onHistoryClick(e) {
   const b = e.target.closest("[data-sort]");
   if (!b) return;
   const key = b.dataset.sort;
-  seasonSort = seasonSort.key === key ? { key, dir: -seasonSort.dir } : { key, dir: key === "name" || (SEASON_COLS.find(c => c.key === key) || {}).low ? 1 : -1 };
+  seasonSort = seasonSort.key === key ? { key, dir: -seasonSort.dir } : { key, dir: key === "name" ? 1 : -1 };
   try { localStorage.setItem("awc-season-sort", JSON.stringify(seasonSort)); } catch { }
   historyKey = "";
   renderHistory();
@@ -835,7 +836,7 @@ function renderHistory() {
            '<button type="button" class="th-sort' + (on ? ' on' : '') + '" data-sort="' + c.key + '">' + c.label +
            '<i aria-hidden="true">' + (on ? (seasonSort.dir < 0 ? "&#9660;" : "&#9650;") : "&#9662;") + '</i></button></th>';
   }).join("") + '</tr>');
-  const order = seasonOrder(stats), ranks = seasonSort.key !== "name" && seasonSort.key !== "satOut" && seasonSort.dir < 0;
+  const order = seasonOrder(stats), ranks = seasonSort.key !== "name" && seasonSort.dir < 0;
   order.forEach((name, i) => {
     const st = stats.people[name];
     const medal = (ranks && seasonVal(st, seasonSort.key) > 0 && i < 3) ? '<span class="medal m' + (i + 1) + '">' + (i + 1) + '</span>' : '';
@@ -845,8 +846,9 @@ function renderHistory() {
            '</td><td>' + st.bestWinStreak + '</td><td>' + st.bestGoalStreak + '</td><td title="' + esc(st.bestDay) + '">' +
            fmt(Math.round(st.best * 10) / 10) + '</td><td>' + fmtOz(st.total) + '</td><td>' +
            (st.logged ? fmt(Math.round(st.total / st.logged * 10) / 10) : "0") + '</td><td>' + st.raceWins + '</td><td>' + st.duelWins + '</td>' +
-           '<td title="Weekdays with no pour, out of the weekdays ' + esc(st.name) + ' could play (away days and weekends left out). ' + st.logged + ' days played in all.">' +
-           st.satOut + ' <span class="dim">/ ' + st.could + '</span></td></tr>');
+           '<td title="' + st.logged + ' days with a pour out of ' + st.active + ' active days: ' + st.weekdaysPlayed + ' of ' + st.weekdays +
+           ' weekdays on the roster (away days left out), plus ' + (st.logged - st.weekdaysPlayed) + ' other day' + (st.logged - st.weekdaysPlayed === 1 ? '' : 's') + ' with a pour">' +
+           st.logged + ' <span class="dim">/ ' + st.active + '</span></td></tr>');
   });
   h.push('</table></div>');
 
