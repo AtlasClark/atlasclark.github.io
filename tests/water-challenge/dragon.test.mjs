@@ -50,13 +50,11 @@ test("it comes at level 3 to 8 with stats raised to match", () => {
     seen.add(st.level);
     assert.ok(st.level >= D.lv[0] && st.level <= D.lv[1]);
     assert.equal(st.d.reduce((a, b) => a + b), (st.level - 1) * D.perLevel);
-    assert.equal(race.levelOf(st.xp), st.level);
   }
   assert.equal(seen.size, D.lv[1] - D.lv[0] + 1, "every level turns up");
   const p = { name: "Cleo", pets: { 26: 0 }, rollLog: { "2026-12-01": { k: 26, n: 1 } }, spends: [
     { id: "s:old", at: "2026-11-01T10:00:00", kind: C.RACE_KIND, pet: 26, xp: 999, place: 1, d: [9, 9, 9, 9, 9] } ] };
   const start = dragon.dragonStart("Cleo", "2026-12-01"), st = race.statsOf(p, 26);
-  assert.equal(st.level, start.level);
   assert.equal(st.races, 0, "an earlier visit's races don't count");
   assert.deepEqual(st.st, st.base.map((b, i) => Math.min(b + start.d[i], b + C.RACE.grow, C.RACE.statMax)));
 });

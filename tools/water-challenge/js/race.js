@@ -1,8 +1,9 @@
 /* Pet races (rev 1.46.0): the rules, with no page and no saving in them.
    Every pet species has five racing stats baked in (baseStats: a fixed draw per kind,
-   more points for rarer pets). A person's pet grows from its own races: each "race"
-   spend keeps the experience and the stat changes it gave, so stats are summed from the
-   spends and merge across PCs like everything else (statsOf).
+   more points for rarer pets). A person's pet grows by training (rev 1.57.0): each
+   "train" spend keeps the points it gave, so stats are summed from the spends and merge
+   across PCs like everything else (statsOf). Races before TRAIN.since keep the points
+   they gave then; races now pay purses only.
    A race is a small simulation (runRace): the same field and seed always run the same
    race, on any screen. Odds are that simulation run many times (raceOdds). */
 
@@ -61,54 +62,68 @@ export function baseStats(k) {
   return st;
 }
 
-export const levelOf = xp => clamp(Math.floor((1 + Math.sqrt(1 + 8 * Math.max(0, xp) / R.levelXp)) / 2), 1, R.maxLevel);
-export const xpForLevel = lv => R.levelXp * lv * (lv - 1) / 2;
 /* How far a stat may move from the species' own value. */
 const lowOf = b => b - R.drop, highOf = b => Math.min(R.statMax, b + R.grow);
 
-/* The roster, for 1v1 wins kept in another player's file (shop.js sets it; race.js stays free
-   of page state). */
+/* The roster, for 1v1 wins kept in another player's file before training came in (shop.js
+   sets it; race.js stays free of page state). */
 let people = () => [];
 export const setPeople = fn => { people = fn; };
 
 /* Full-pen rewards (the Homunculus, the Automaton) stay out of the races. */
 export const canRace = k => !C.PEN_REWARDS.some(r => r && r.kind === k);
-/* p's pet of kind k as a racer: stats now, experience, level, races and wins. skip: spend
-   ids left out (a race still running on this page). */
+const dayOf = s => String(s.at).slice(0, 10);
+/* The tricks p's pet k knows: [slot 0, slot 1], "" for an empty slot. The newest learn per slot wins. */
+export function tricksOf(p, k, since = "") {
+  const out = ["", ""];
+  for (const s of spendsBy(p, C.TRICK_KIND)) {
+    if (Number(s.pet) !== k || (since && dayOf(s) < since)) continue;
+    const slot = Number(s.slot) === 1 ? 1 : 0;
+    if (C.TRICKS.some(t => t.key === s.trick)) out[slot] = s.trick;
+  }
+  return out;
+}
+/* p's pet k as a racer: stats now, races and wins (purse races and old races alike), and its
+   tricks. skip: spend ids left out (a race still running on this page).
+   Points come from training; old races (before TRAIN.since) and old 1v1 wins keep theirs. */
 export function statsOf(p, k, skip) {
-  const base = baseStats(k), d = base.map(() => 0);
-  let xp = 0, races = 0, wins = 0, since = "";
-  if (k === C.MYSTERY_KIND) {                                     /* the dragon (rev 1.53.0): this visit's start and races only */
+  const base = baseStats(k), d = base.map(() => 0), cut = C.TRAIN.since;
+  let races = 0, wins = 0, sessions = 0, since = "";
+  if (k === C.MYSTERY_KIND) {                                     /* the dragon (rev 1.53.0): this visit's start and records only */
     since = dragonArrival(p);
-    if (since) { const st = dragonStart(p.name, since); xp = st.xp; st.d.forEach((v, i) => { d[i] += v; }); }
+    if (since) dragonStart(p.name, since).d.forEach((v, i) => { d[i] += v; });
   }
+  const skipped = s => (skip && skip.has(s.id)) || (since && dayOf(s) < since);
   for (const s of spendsBy(p, C.RACE_KIND)) {
-    if (Number(s.pet) !== k || (skip && skip.has(s.id)) || (since && String(s.at).slice(0, 10) < since)) continue;
+    if (Number(s.pet) !== k || skipped(s)) continue;
     races++;
-    xp += Number(s.xp) || 0;
     if (Number(s.place) === 1) wins++;
-    if (Array.isArray(s.d)) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.d[i]) || 0;
+    if (Array.isArray(s.d) && dayOf(s) < cut) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.d[i]) || 0;
   }
-  /* 1v1 wins (rev 1.56.0): +1 to the stat the race drew (g). The record is in the accepter's
-     file; a loss changes nothing. */
+  for (const s of spendsBy(p, C.TRAIN.kind)) {
+    if (Number(s.pet) !== k || skipped(s)) continue;
+    sessions++;
+    if (Array.isArray(s.gain)) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.gain[i]) || 0;
+  }
+  /* 1v1 wins before training (rev 1.56.0): +1 to the stat the race drew (g). */
   for (const q of people()) for (const s of spendsBy(q, C.DUEL.kind)) {
-    if (s.role !== "take" || !(Number(s.g) >= 0) || (skip && skip.has(s.id)) || (since && String(s.at).slice(0, 10) < since)) continue;
+    if (s.role !== "take" || !(Number(s.g) >= 0) || dayOf(s) >= cut || skipped(s)) continue;
     const won = q.name === p.name ? Number(s.pet) === k && !!s.win : s.from === p.name && Number(s.vs) === k && !s.win;
     if (won) d[Number(s.g)] = (d[Number(s.g)] || 0) + 1;
   }
-  const level = levelOf(xp);
-  return { kind: k, base, st: base.map((b, i) => clamp(b + d[i], lowOf(b), highOf(b))), xp, level, races, wins,
-           into: xp - xpForLevel(level), need: level >= R.maxLevel ? 0 : xpForLevel(level + 1) - xpForLevel(level) };
+  const st = base.map((b, i) => clamp(b + d[i], lowOf(b), highOf(b)));
+  return { kind: k, base, st, cap: base.map(highOf), races, wins, sessions, tricks: tricksOf(p, k, since), since };
 }
 export const rating = st => Math.round(sum(st) / N_STATS);
-/* The stat a 1v1 win raises: one that can still grow, drawn from the race's seed; -1 if none. */
-export function pickGain(k, st, seed) {
-  const base = baseStats(k), open = st.map((v, i) => v < highOf(base[i]) ? i : -1).filter(i => i >= 0);
-  return open.length ? open[Math.floor(rng((seed ^ 0x51ed270b) >>> 0)() * open.length)] : -1;
-}
-/* A stranger's level, guessed from how far its stats sit above its species' (about 3 points
-   a level, as a trained pet grows). */
-export const levelGuess = (k, st) => Math.max(1, Math.min(R.maxLevel, 1 + Math.round(Math.max(0, sum(st) - sum(baseStats(k))) / 3)));
+/* The rank letter for a rating, and its index in C.RANKS. */
+export const rankIndex = v => { let i = 0; while (i + 1 < C.RANKS.length && v >= C.RANKS[i + 1][1]) i++; return i; };
+export const rankOf = st => C.RANKS[rankIndex(Array.isArray(st) ? rating(st) : st)][0];
+/* How well the stats suit a distance: a weighted rating, as a rank letter. Weights from how
+   much each stat moved the win chance at that distance (measured, rev 1.57.0). */
+export const DIST_WEIGHTS = { sprint: [0.4, 0.3, 0, 0.22, 0.08], mile: [0.22, 0.31, 0.19, 0.18, 0.1], long: [0.11, 0.25, 0.41, 0.14, 0.09] };
+export const fitScore = (st, dist) => (DIST_WEIGHTS[dist] || DIST_WEIGHTS.mile).reduce((a, w, i) => a + w * st[i], 0);
+export const aptitude = (st, dist) => C.RANKS[rankIndex(Math.round(fitScore(st, dist)))][0];
+export const highCap = (k, i) => highOf(baseStats(k)[i]);
 export function racesOn(p, k, day) {
   let n = 0;
   for (const s of spendsBy(p, C.RACE_KIND)) if (Number(s.pet) === k && String(s.at).slice(0, 10) === day) n++;
@@ -134,39 +149,79 @@ export function makeField(me, seed) {
   return out;
 }
 
+/* A purse race (rev 1.57.0): five strangers for my pet = { kind, hue, st, tricks } in class
+   cls (C.RACE_CLASSES), each with a rating drawn from cls.lo..cls.hi and its species' shape
+   of stats, so the field does not follow my pet's own stats. Strangers know a trick with
+   the class's chance. */
+export function makeClassField(cls, me, seed) {
+  const r = rng(seed), pool = [];
+  for (let k = 0; k < C.PET_MAX; k++) if (k !== me.kind && canRace(k) && !(k >= C.PEN3_FIRST && k < C.PEN3_FIRST + C.PET_COUNT)) pool.push(k);
+  const out = [];
+  for (let i = 0; i < R.lanes - 1; i++) {
+    const k = pool.splice(Math.floor(r() * pool.length), 1)[0], base = baseStats(k);
+    const want = (cls.lo + r() * (cls.hi - cls.lo)) * N_STATS, f = want / sum(base);
+    const st = base.map(b => clamp(Math.round(b * f + (r() - 0.5) * 6), 10, R.statMax));
+    let off = Math.round(want) - sum(st);                                    /* keep the drawn rating after the clamps */
+    for (let j = 0; off !== 0 && j < 60; j++) {
+      const q = j % N_STATS, dd = Math.sign(off);
+      if (st[q] + dd >= 10 && st[q] + dd <= R.statMax) { st[q] += dd; off -= dd; }
+    }
+    const tricks = [];
+    if (r() < cls.tricks) tricks.push(C.TRICKS[Math.floor(r() * C.TRICKS.length)].key);
+    if (cls.tricks > 0.7 && r() < cls.tricks - 0.55) { const t = C.TRICKS[Math.floor(r() * C.TRICKS.length)].key; if (!tricks.includes(t)) tricks.push(t); }
+    out.push({ kind: k, hue: k === C.JOKE_KIND ? 28 : Math.floor(r() * 360), st, tricks });
+  }
+  out.splice(Math.floor(r() * R.lanes), 0, { kind: me.kind, hue: me.hue, st: me.st.slice(), tricks: (me.tricks || []).filter(Boolean), mood: me.mood || 0, me: true });
+  return out;
+}
+
 /* ---- the race ------------------------------------------------------------------- */
 const DT = 0.05, FRAME = 2;                    /* seconds per step; steps per recorded frame */
 export const FRAME_SECS = DT * FRAME;
-/* Runs field ([{ st }]) from seed. Returns { place: [1-based, by lane], time: [s], order:
-   [lanes, first home first], info: [{ early, mid, bursts, stumbles }], secs } and, with rec,
-   frames: [{ x: [0..track], f: [0 swim | 1 burst | 2 stumble] }] every FRAME_SECS. */
-export function runRace(field, seed, rec) {
-  const r = rng(seed), n = field.length, D = R.track;
+/* Runs field ([{ st, tricks? }]) from seed over len (the house race's 100 by default).
+   Returns { place: [1-based, by lane], time: [s], order: [lanes, first home first], info:
+   [{ early, mid, bursts, stumbles }], secs, track: len } and, with rec, frames: [{ x:
+   [0..len], f: [0 swim | 1 burst | 2 stumble] }] every FRAME_SECS.
+   Stamina's reach is in track units (50 + 0.4 x Stamina): a sprint barely fades, a long
+   race fades hard (rev 1.57.0). At 100 with no tricks it runs as before. */
+export function runRace(field, seed, rec, len = R.track) {
+  const r = rng(seed), n = field.length, D = len;
   const q = field.map(f => {
-    const st = f.st;
-    return { vtop: (5.6 + 0.006 * st[SPEED]) * (1 + (r() - 0.5) * 0.1),          /* how it feels today: 5% either way */
-             delay: (0.1 + r() * 0.5) * (1.4 - st[START] / 100), acc: 1.2 + 0.05 * st[START],
-             fadeAt: D * (0.5 + 0.004 * st[STAMINA]), fadeTo: 0.72 + 0.0026 * st[STAMINA],
+    const st = f.st, tr = f.tricks || [], has = t => tr.includes(t);
+    const fadeAt = Math.min(D, 50 + 0.4 * st[STAMINA]), fadeTo = 0.72 + 0.0026 * st[STAMINA];
+    const depth = (1 - fadeTo) * (D > 100 ? Math.sqrt((D - fadeAt) / Math.max(1, 100 - fadeAt)) : 1);
+    return { vtop: (5.6 + 0.006 * st[SPEED]) * (1 + (r() - 0.5) * 0.1) * (1 + 0.012 * (Number(f.mood) || 0)),   /* how it feels today; mood (rev 1.57.0) */
+             delay: (0.1 + r() * 0.5) * (1.4 - st[START] / 100) * (has("quick") ? 0.7 : 1), acc: (1.2 + 0.05 * st[START]) * (has("quick") ? 1.1 : 1),
+             fadeAt, depth: Math.min(0.6, depth),
              pb: 0.04 + 0.004 * st[BURST], kick: 1.15 + 0.002 * st[BURST],
-             ps: Math.max(0.01, 0.14 - 0.0013 * st[FOCUS]), trip: 0.9 - 0.004 * st[FOCUS],
-             wf: 0.8 + r() * 1.4, ph: r() * 6.28,
+             ps: Math.max(0.01, 0.14 - 0.0013 * st[FOCUS]) * (has("calm") ? 0.4 : 1), trip: 0.9 - 0.004 * st[FOCUS],
+             wf: 0.8 + r() * 1.4, ph: r() * 6.28, tr: tr.length ? tr : null, wind: has("wind"), kickAt: has("kick") ? D * 0.85 : -1,
              x: 0, v: 0, burst: 0, cool: 1.5, stum: 0, done: -1, bursts: 0, stumbles: 0, t20: -1, t70: -1 };
   });
-  const frames = rec ? [] : null;
+  const tricky = q.some(a => a.tr), frames = rec ? [] : null;
   let t = 0, left = n;
-  for (let step = 0; left > 0 && step < 2400; step++) {
+  for (let step = 0; left > 0 && step < 4800; step++) {
     if (frames && step % FRAME === 0) frames.push({ x: q.map(a => Math.min(D, a.x)), f: q.map(a => a.done >= 0 ? 0 : a.stum > 0 ? 2 : a.burst > 0 ? 1 : 0) });
     t += DT;
+    const front = tricky ? Math.max(...q.map(a => a.done >= 0 ? -1 : a.x)) : 0;
     for (const a of q) {
       if (a.done >= 0 || t < a.delay) continue;
       let target = a.vtop;
-      if (a.x > a.fadeAt) target *= 1 - (1 - a.fadeTo) * (a.x - a.fadeAt) / (D - a.fadeAt);
+      if (a.wind && a.x >= D * 0.67) { a.depth *= 0.8; a.wind = false; }
+      if (a.x > a.fadeAt) target *= 1 - a.depth * (a.x - a.fadeAt) / Math.max(1, D - a.fadeAt);
+      if (a.tr) {
+        const lead = a.x >= front - 0.01, part = a.x / D;
+        if (a.tr.includes("draft") && !lead && part > 0.33 && part < 0.8) target *= 1.04;
+        if (a.tr.includes("lead") && lead && part < 0.6) target *= 1.05;
+      }
+      const late = a.tr && a.tr.includes("calm") && a.x > D * 0.67;
+      if (a.kickAt >= 0 && a.x >= a.kickAt && a.stum <= 0) { a.kickAt = -1; if (a.burst <= 0) { a.burst = 1.2; a.cool = 2; a.bursts++; } }
       if (a.stum > 0) { target *= 0.55; a.stum -= DT; }
       else if (a.burst > 0) { target *= a.kick; a.burst -= DT; }
       else {
         a.cool -= DT;
         if (a.cool <= 0 && r() < a.pb * DT) { a.burst = 1.2; a.cool = 2; a.bursts++; }
-        else if (a.x > 4 && r() < a.ps * DT) { a.stum = a.trip; a.stumbles++; }
+        else if (a.x > 4 && r() < a.ps * DT && !late) { a.stum = a.trip; a.stumbles++; }
       }
       target *= 1 + 0.025 * Math.sin(t * a.wf + a.ph);
       a.v += clamp(target - a.v, -a.acc * 2 * DT, a.acc * DT);
@@ -186,14 +241,14 @@ export function runRace(field, seed, rec) {
   const place = rank("done"), early = rank("t20"), mid = rank("t70");
   return { place, time: q.map(a => a.done), order: q.map((a, i) => i).sort((i, j) => place[i] - place[j]),
            info: q.map((a, i) => ({ early: early[i], mid: mid[i], bursts: a.bursts, stumbles: a.stumbles })),
-           secs: Math.max(...q.map(a => a.done)), frames };
+           secs: Math.max(...q.map(a => a.done)), track: D, frames };
 }
 
 /* Each lane's chance to win and to finish in the first three: the race run `runs` times. */
-export function raceOdds(field, seed, runs = R.oddsRuns) {
+export function raceOdds(field, seed, runs = R.oddsRuns, len = R.track) {
   const n = field.length, win = Array(n).fill(0), top3 = Array(n).fill(0), base = typeof seed === "string" ? hash(seed) : seed >>> 0;
   for (let i = 0; i < runs; i++) {
-    const res = runRace(field, (base + Math.imul(i + 1, 2654435761)) >>> 0);
+    const res = runRace(field, (base + Math.imul(i + 1, 2654435761)) >>> 0, false, len);
     for (let lane = 0; lane < n; lane++) { if (res.place[lane] === 1) win[lane]++; if (res.place[lane] <= 3) top3[lane]++; }
   }
   return { win: win.map(c => Math.max(c, 1) / runs), top3: top3.map(c => Math.max(c, 1) / runs) };
@@ -212,34 +267,3 @@ export function racePay(cur, type, chance, bet) {
   return pay > bet ? pay : 0;
 }
 export const betHit = (type, place) => type === "top3" ? place <= 3 : place === 1;
-
-/* ---- what a race teaches ---------------------------------------------------------- */
-/* By place (rev 1.52.1, user: every place raises two stats, so a pet still grows against a strong field):
-   1st +2 and +1, 2nd and 3rd +1 and +1, 4th no change, 5th and 6th -1. */
-const GAINS = [[2, 1], [1, 1], [1, 1], [], [-1], [-1]];
-/* The stat changes for finishing in `place` (1-based) with this race's info, drawn from
-   rnd: good places add points to what went well, bad ones take a point from what went
-   badly; a new level adds one more. Changes stop at the stat's limits. */
-export function raceGrowth(st, base, info, place, levelUp, rnd, n = R.lanes) {
-  const d = st.map(() => 0);
-  const up = [1 + 2 * (n - info.early) / (n - 1), 2, 1 + Math.max(0, info.mid - place), 1 + info.bursts, info.stumbles ? 0.5 : 2.5];
-  const down = [1 + 2 * (info.early - 1) / (n - 1), 1.5, 1 + Math.max(0, place - info.mid), info.bursts ? 0.5 : 2.5, 0.5 + 1.5 * info.stumbles];
-  const gains = GAINS[Math.min(place, GAINS.length) - 1] || [], moves = gains.concat(levelUp ? [1] : []);
-  for (const [j, m] of moves.entries()) {
-    let w = (m > 0 ? up : down).map((v, i) => {
-      const now = st[i] + d[i];
-      return (m > 0 ? now + m <= highOf(base[i]) : now + m >= lowOf(base[i])) ? v : 0;
-    });
-    if (m > 0 && j < gains.length) {                                  /* a place's gains go to different stats */
-      const fresh = w.map((v, i) => d[i] > 0 ? 0 : v);
-      if (sum(fresh) > 0) w = fresh;
-    }
-    const total = sum(w);
-    if (!(total > 0)) continue;
-    let pick = rnd() * total, i = 0;
-    while (i < N_STATS - 1 && (pick -= w[i]) >= 0) i++;
-    d[i] += m;
-  }
-  return d;
-}
-export const raceXp = place => R.xp[Math.min(place, R.xp.length) - 1] || 0;

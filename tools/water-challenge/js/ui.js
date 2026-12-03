@@ -28,12 +28,13 @@ import { setWaterDither } from "./dither.js";
 import { MONSTERS, devBoss, setMonsterHp } from "./monsterfx.js";
 import { monsterNow } from "./monster.js";
 import { holdsDragon } from "./dragon.js";
+import { rankOf } from "./race.js";
 
 import { msgOf, isNew, openMsgs, whenText } from "./msg.js";
 import { $, esc, fmt, fmtOz, fmtGal, todayKey, dateKey, prettyTime, clockStamp, has, parseKey, shiftKey, aAn } from "./util.js";
 
 /* Set by app.js: the Shop tab renders from shopui.js, which imports this module. */
-export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, duels: null, bottle: null };
+export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null };
 
 export const ui = { tab: "today", amount: C.DEFAULT_AMOUNT, connected: false, lastSync: "", petPen: {}, shopPen: 0,
                     armed: "",     /* eid of the pour whose undo is waiting for a second click */
@@ -352,7 +353,7 @@ function renderActivity() {
     if (p.graveDay === key && Number(p.deadKind) >= 0) pets.push({ kind: "grave", p, pet: Number(p.deadKind), ts: t.grave });
     /* buys and rerolls one row each; Plinko folded to one row per person (a ball
        still falling stays out until it lands) */
-    const hid = hiddenIds(p), drops = [], sdrops = [], races = [], tosses = [], hands = [], trades = [];
+    const hid = hiddenIds(p), drops = [], sdrops = [], races = [], tosses = [], hands = [], trades = [], trains = [];
     for (const s of spendsOn(p, key)) {
       if (hid.has(s.id)) continue;
       if (held && s.kind === "reroll" && Number(s.pet) === Number(p.rollKind)) continue;   /* its card is still turning */
@@ -362,12 +363,18 @@ function renderActivity() {
       else if (s.kind === C.TOSS.kind) tosses.push(s);
       else if (s.kind === C.BJ.kind) hands.push(s);
       else if (s.kind === C.MARKET.kind) trades.push(s);
+      else if (s.kind === C.TRAIN.kind) trains.push(s);
+      else if (s.kind === C.TRAIN.crewKind) continue;                /* a crew change says nothing to the others */
       else if (s.kind === C.DUEL.kind) { if (s.role === "take") pets.push({ kind: "spend", p, s, ts: s.at }); }   /* only a race that was run */
       else pets.push({ kind: "spend", p, s, ts: s.at });
     }
     if (races.length) {                                              /* races: one row per person as well */
       races.sort((a, b) => atOf(a.at) - atOf(b.at));
       pets.push({ kind: "races", p, races, ts: races[races.length - 1].at, from: races[0].at });
+    }
+    if (trains.length) {                                             /* training (rev 1.57.0): one row per person */
+      trains.sort((a, b) => atOf(a.at) - atOf(b.at));
+      pets.push({ kind: "train", p, trains, ts: trains[trains.length - 1].at });
     }
     if (hands.length) {                                              /* blackjack: one row per person */
       hands.sort((a, b) => atOf(a.at) - atOf(b.at));
@@ -410,6 +417,7 @@ function renderActivity() {
                                      esc(prettyTime(a.from)) + ' to ' + esc(prettyTime(a.ts)) + '">' + splinkoLine(a.p, a.drops, when) + '</li>';
     if (a.kind === "races") return '<li class="ev-shop">' + raceLine(a.p, a.races, when) + '</li>';
     if (a.kind === "bj") return '<li class="ev-shop">' + bjLine(a.p, a.hands, when) + '</li>';
+    if (a.kind === "train") return '<li class="ev-shop">' + trainLine(a.p, a.trains, when) + '</li>';
     if (a.kind === "tosses") return '<li class="ev-shop">' + tossLine(a.p, a.tosses, when) + '</li>';
     if (a.kind === "stocks") return '<li class="ev-shop">' + stockLine(a.p, a.trades, when) + '</li>';
     if (a.kind === "boss") return '<li class="ev-boss"><span class="tag">beaten</span>' + when + '<strong>' + esc(a.f.beaten.name) +
@@ -972,6 +980,14 @@ function bjLine(p, hands, when) {
   const wins = ends.filter(s => s.res === "bj" || s.res === "win").length;
   return head + 'played ' + plural(deals.length || ends.length, "hand") + ' of blackjack, won ' + wins + ' <span class="dim">&middot; ' + coins(bet, "shell") + ' in, ' + won + ' back</span>';
 }
+/* A person's training today as one line (rev 1.57.0): sessions, points gained, great ones. */
+function trainLine(p, trains, when) {
+  const gain = trains.reduce((a, s) => a + (Array.isArray(s.gain) ? s.gain.reduce((x, v) => x + (Number(v) > 0 ? Number(v) : 0), 0) : 0), 0);
+  const pets = [...new Set(trains.map(s => Number(s.pet)))], great = trains.filter(s => s.hit).length;
+  return '<span class="tag">training</span>' + when + '<strong>' + esc(p.name) + '</strong> trained ' +
+         (pets.length === 1 ? 'the ' + esc(petLabel(pets[0])) : plural(pets.length, "pet")) + ' ' + (trains.length === 1 ? 'once' : plural(trains.length, "time")) +
+         ' <span class="pill good">+' + gain + ' stat point' + (gain === 1 ? '' : 's') + '</span>' + (great ? ' <span class="dim">&middot; ' + plural(great, "great session") + '</span>' : '');
+}
 /* A person's races as one line: one race says how it went, more are summed. */
 const PLACES = ["1st", "2nd", "3rd", "4th", "5th", "6th"];
 const coins = (n, cur) => n + ' ' + (cur === "token" ? 'token' : 'shell') + (n === 1 ? '' : 's');
@@ -980,7 +996,7 @@ function raceLine(p, races, when) {
   if (races.length === 1) {
     const s = races[0], won = Number(s.won) || 0;
     return head + (s.house ? ' backed the ' + esc(petLabel(Number(s.on))) + ', which' : '&rsquo;s ' + esc(petLabel(Number(s.pet)))) +
-           ' finished ' + (PLACES[Number(s.place) - 1] || '?') +
+           ' finished ' + (PLACES[Number(s.place) - 1] || '?') + (s.cls ? ' in the ' + esc((C.RACE_CLASSES.find(c => c.key === s.cls) || { name: "race" }).name) : '') +
            (won ? ' <span class="pill good">+' + coins(won, s.cur) + '</span>' : ' <span class="dim">&middot; lost ' + coins(Number(s.bet) || 0, s.cur) + '</span>');
   }
   const wins = races.filter(s => !s.house && Number(s.place) === 1).length, bits = [];
@@ -1017,6 +1033,9 @@ function spendLine(p, s, when) {
                                      '<strong>' + esc(String(s.from || "?")) + '</strong>&rsquo;s ' + esc(petLabel(Number(s.vs)));
   if (s.kind === "cosmetic") return '<span class="tag">style</span>' + when + name + 'bought ' + esc((COSMETICS[s.item] || { name: "a look" }).name) +
                                     ' <span class="rar">' + s.cost + ' shells</span>';
+  if (s.kind === C.TRAIN.treatKind) return '<span class="tag">training</span>' + when + name + 'gave the ' + esc(petLabel(k)) + ' a treat';
+  if (s.kind === C.TRICK_KIND) return '<span class="tag">training</span>' + when + name + 'taught the ' + esc(petLabel(k)) + ' ' +
+                                      esc((C.TRICKS.find(t => t.key === s.trick) || { name: "a trick" }).name);
   if (s.kind === "paint") return '<span class="tag">style</span>' + when + name + 'recoloured the ' + esc(petLabel(k)) +
                                  ' <i class="dot" style="background:hsl(' + Number(s.hue) + ',62%,58%)"></i>';
   return '<span class="tag">shop</span>' + when + name + 'spent ' + s.cost;
@@ -1281,7 +1300,7 @@ function recapRanking(day, prev, since) {
       : was < i + 1 ? '<span class="rk-mv down">&#9660;' + (i + 1 - was) + '</span>' : '<span class="rk-mv">&ndash;</span>';
     return '<li><span class="rk-n">' + (i + 1) + '</span>' + (penOf(r.k) > 0 ? '<i class="pi pi-' + r.k + '"></i>' : '') +
            '<span class="rk-who"><strong>' + esc(r.p.name) + '&rsquo;s ' + esc(petLabel(r.k)) + '</strong>' +
-           '<span class="rk-sub">Lv ' + r.level + ' &middot; ' + plural(r.wins, "win") + '</span></span>' +
+           '<span class="rk-sub">Rank ' + rankOf(r.power) + ' &middot; ' + plural(r.wins, "win") + '</span></span>' +
            '<span class="rk-pw" title="Power: the average of its five race stats">' + r.power + '</span>' + move + '</li>';
   });
   return '<div class="recap-rank"><h4>Pet power ranking <span class="dim">&middot; moves since ' + since + '</span></h4><ol class="rk-list">' + rows.join("") + '</ol></div>';
@@ -1376,6 +1395,7 @@ export function render() {
   else if (ui.tab === "shop") { if (uiHooks.renderShop) uiHooks.renderShop(); }
   else if (ui.tab === "casino") { if (uiHooks.renderCasino) uiHooks.renderCasino(); }
   else if (ui.tab === "market") { if (uiHooks.renderMarket) uiHooks.renderMarket(); }
+  else if (ui.tab === "train") { if (uiHooks.renderTrain) uiHooks.renderTrain(); }
   else renderHistory();
   renderTeamBar();
   renderStaleWarning();
@@ -1386,7 +1406,7 @@ export function render() {
 
 export function setTab(name) {
   ui.tab = name;
-  for (const t of ["today", "history", "pets", "shop", "casino", "market"]) {
+  for (const t of ["today", "history", "pets", "shop", "train", "casino", "market"]) {
     $("view-" + t).hidden = t !== name;
     $("tab-" + t).setAttribute("aria-selected", String(t === name));
   }

@@ -1,0 +1,146 @@
+/* Training (rev 1.57.0): energy from today's water, sessions and their gains, failures,
+   facility levels, the crew and bonds, mood, treats, tricks, and the spend check.
+   Fake people only. */
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { web, loadWeb } from "./lib/bridge.mjs";
+
+const JS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tools/water-challenge/js/");
+const shop = await import(pathToFileURL(path.join(JS, "shop.js")));
+const race = await import(pathToFileURL(path.join(JS, "race.js")));
+const train = await import(pathToFileURL(path.join(JS, "train.js")));
+const util = await import(pathToFileURL(path.join(JS, "util.js")));
+const store = await import(pathToFileURL(path.join(JS, "store.js")));
+const { C, model } = web;
+const T = C.TRAIN;
+
+/* A player with today's water at `oz` of a 64 oz goal and some shells from past pours. */
+async function player(oz, pets = { 3: 10, 7: 20, 8: 30, 9: 40 }) {
+  const { S } = await loadWeb([]);
+  const today = util.todayKey(), days = [1, 2, 3, 4, 5, 6].map(n => util.shiftKey(today, -n));
+  const p = { name: "Train Test", color: "#60a5fa", created: "2026-10-01", away: [], pets, graves: {}, spends: [],
+              entries: days.map((d, i) => ({ eid: "e" + i, ts: d + "T10:00:00", date: d, oz: 64, by: "test" })), dayGoals: {} };
+  if (oz) p.entries.push({ eid: "t", ts: today + "T09:00:00", date: today, oz, by: "test" });
+  S.participants = [p]; model.dataChanged();
+  return p;
+}
+const seq = (...v) => { let i = 0; return () => v[i++ % v.length]; };
+
+test("energy is today's water as a share of the goal, less what training used", async () => {
+  const goal = (await player(0)) && null; void goal;
+  const p = await player(32), g = model.personalGoal(p, util.todayKey());
+  const e = train.energyOf(p);
+  assert.equal(e.earned, Math.round(T.energyMax * Math.min(1, 32 / g)));
+  assert.equal(e.used, 0);
+  const full = await player(200);
+  assert.equal(train.energyOf(full).earned, T.energyMax, "past the goal gives no more");
+  const dry = await player(0);
+  assert.equal(train.energyOf(dry).earned, 0);
+  assert.match(train.trainBlock(dry, 3, 1), /Drink some water/);
+});
+
+test("a session spends energy and keeps its points in the spend; stats are base plus training", async () => {
+  const p = await player(200), base = [...race.baseStats(3)];
+  const pv = train.preview(p, 3, 1);
+  assert.equal(pv.fail, 0, "full energy: no failure");
+  assert.ok(pv.gain[1] > 0 && pv.gain[T.link[1]] > 0, "the stat and its link");
+  const out = await shop.trainPlay(p, 3, 1, seq(0.9, 0.9, 0.5, 0.5));
+  assert.ok(out && out.ok);
+  const sp = p.spends.at(-1);
+  assert.deepEqual([sp.kind, sp.cost, sp.pet, sp.stat, sp.e, sp.ok], [T.kind, 0, 3, 1, T.cost[1], true]);
+  assert.ok(sp.gain[1] >= Math.floor(pv.main) && sp.gain[1] <= Math.ceil(pv.main));
+  assert.deepEqual(race.statsOf(p, 3).st, base.map((v, i) => v + sp.gain[i]));
+  assert.equal(train.energyOf(p).used, T.cost[1]);
+  assert.equal(race.statsOf(p, 3).sessions, 1);
+  assert.equal(shop.spentTotal(p), 0, "no tokens spent");
+  assert.equal(shop.shellsSpent(p), 0, "no shells");
+});
+
+test("low energy can fail: no gain, the stat drops, mood drops; the float tank fails less", async () => {
+  const p = await player(200);
+  while (train.energyOf(p).left >= T.safe) assert.ok(await shop.trainPlay(p, 7, 0, seq(0.99)));
+  const e = train.energyOf(p).left;
+  assert.ok(train.failChance(e, 0) > 0);
+  assert.equal(train.failChance(e, 4), train.failChance(e, 0) * T.focusFail);
+  const was = race.statsOf(p, 7).st[2], mood = train.moodOf(p, 7);
+  const out = await shop.trainPlay(p, 7, 2, seq(0));                 /* the dice say fail */
+  assert.equal(out.ok, false);
+  assert.ok(race.statsOf(p, 7).st[2] <= was && race.statsOf(p, 7).st[2] >= was - T.failLose);
+  assert.equal(train.moodOf(p, 7), Math.max(-2, mood - 1));
+  while (train.energyOf(p).left >= T.cost[4]) assert.ok(await shop.trainPlay(p, 7, 4, seq(0.99)));
+  assert.match(train.trainBlock(p, 7, 1), /Out of energy|Needs/);
+  assert.equal(await shop.trainPlay(p, 7, 1), null);
+});
+
+test("the spend check refuses training past today's energy (two pages at once)", async () => {
+  const p = await player(200);
+  const day = util.todayKey(), now = util.localStamp(new Date());
+  for (let i = 0; i < 7; i++) p.spends.push({ id: "x" + i, at: now, kind: T.kind, cost: 0, pet: 3, stat: 1, e: 20, ok: true, gain: [0, 1, 0, 0, 0] });
+  model.dataChanged();
+  assert.ok(train.energyOf(p, day).left < 0);
+  await assert.rejects(store.saveParticipant(p, null).then(ok => { if (!ok) throw new Error("refused"); }));
+});
+
+test("facilities level up with use; the crew turns up at random and bonds grow", async () => {
+  const p = await player(200);
+  assert.deepEqual(train.facilities(p).map(f => f.level), [1, 1, 1, 1, 1]);
+  const now = util.localStamp(new Date(Date.now() - 86400000));
+  for (let i = 0; i < T.facEvery; i++) p.spends.push({ id: "f" + i, at: now, kind: T.kind, cost: 0, pet: 3, stat: 0, e: 0, ok: true, gain: [0, 0, 0, 0, 0], with: [7] });
+  model.dataChanged();
+  assert.equal(train.facilities(p)[0].level, 2);
+  assert.equal(train.bondOf(p, 7), Math.min(100, T.facEvery * T.bondStep));
+  assert.ok(train.bondOf(p, 7) >= T.friendAt, "a friend now");
+  const crew = train.crewOf(p, 3);
+  assert.ok(!crew.includes(3), "the trainee sits out");
+  assert.ok(crew.length <= T.crewMax);
+  const at = train.crewAt(p, 3);
+  assert.deepEqual(train.crewAt(p, 3), at, "the same picture on a reload");
+  assert.ok(at.flat().every(k => crew.includes(k)));
+  await shop.setCrew(p, [9, 8]);
+  assert.deepEqual(train.crewOf(p, 3), [9, 8], "the picked crew");
+  assert.ok(train.crewPicked(p));
+  /* a friend at the facility multiplies the gain */
+  let f = -1, n = 0;
+  for (; n < 200 && f < 0; n++) { const a = train.crewAt(p, 3, util.todayKey(), n); f = a.findIndex(x => x.length); }
+  assert.ok(f >= 0, "someone turns up within a few sessions");
+});
+
+test("mood: wins, treats and great sessions lift it, fails drop it, and it settles back", async () => {
+  const p = await player(200), d = util.todayKey(), ago = n => util.shiftKey(d, -n) + "T10:00:00";
+  p.spends.push({ id: "m1", at: ago(10), kind: T.treatKind, cost: 0, pet: 3, shells: 4 });
+  p.spends.push({ id: "m2", at: ago(10), kind: T.kind, cost: 0, pet: 3, stat: 1, e: 0, ok: true, hit: true, gain: [0, 0, 0, 0, 0] });
+  model.dataChanged();
+  assert.equal(train.moodOf(p, 3, util.shiftKey(d, -10)), 2, "Great that day");
+  assert.equal(train.moodOf(p, 3, util.shiftKey(d, -8)), 1, "one step back after two quiet days");
+  assert.equal(train.moodOf(p, 3), 0, "Normal again");
+  assert.equal(shop.treatBlock(p, 3), "");
+  assert.ok(await shop.treatPlay(p, 3));
+  assert.equal(train.moodOf(p, 3), 1);
+  assert.equal(shop.treatBlock(p, 3), "One treat a day.");
+  assert.equal(shop.shellsSpent(p), T.treatCost + 4, "treats cost shells, kept in the spend");
+  assert.equal(train.preview(p, 3, 1).mult, T.mood[3], "a good mood trains better");
+});
+
+test("tricks: two slots, the second from rank B, paid in shells; they go into the race", async () => {
+  const p = await player(200, { 3: 10, 21: 10 });
+  for (let i = 0; i < 20; i++) p.entries.push({ eid: "x" + i, ts: util.shiftKey(util.todayKey(), -10 - i) + "T10:00:00", date: util.shiftKey(util.todayKey(), -10 - i), oz: 64, by: "test" });
+  model.dataChanged();
+  const shells = shop.shellBalance(p);
+  assert.ok(shells >= 30, "shells to spend: " + shells);
+  assert.equal(shop.learnBlock(p, 3, "quick", 1), "The second slot opens at rank B.");
+  assert.equal(shop.learnBlock(p, 3, "nope", 0), "Pick a trick.");
+  assert.ok(await shop.learnTrick(p, 3, "quick", 0));
+  assert.deepEqual(race.statsOf(p, 3).tricks, ["quick", ""]);
+  assert.equal(shop.shellBalance(p), shells - 30);
+  assert.equal(shop.learnBlock(p, 3, "quick", 0), "Already knows it.");
+  const s = shop.raceSetup(p, 3, undefined, "", "sprint");
+  assert.deepEqual(s.field[s.mine].tricks, ["quick"], "my lane races with it");
+  if (race.rating(race.baseStats(21)) >= C.TRICK_SLOT2) assert.equal(shop.learnBlock(p, 21, "wind", 1), "");
+});
+
+test("old pages see training as nothing: cost 0, prices kept in shells", () => {
+  for (const k of [T.kind, T.treatKind, T.crewKind, C.TRICK_KIND]) assert.ok(!C.SHELL_KINDS.includes(k), k + " is not a cost-in-shells kind");
+});

@@ -1,4 +1,10 @@
 [
+  { "rev": "1.57.0", "notes": [
+    "New Training tab: your water fills your energy, and energy trains your pets.",
+    "Races now pay a purse for 1st to 3rd and no longer change stats.",
+    "Pick a class and a distance. Rivals come from the class, so a stronger pet wins more.",
+    "Ranks replace levels. Tricks, crew helpers and mood are new."
+  ] },
   { "rev": "1.56.3", "notes": [
     "The background and the coin and shell piles come back by themselves after your PC sleeps or locks."
   ] },

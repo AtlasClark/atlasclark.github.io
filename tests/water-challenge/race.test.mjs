@@ -1,5 +1,5 @@
-/* Pet races (rev 1.46.0): baked stats, the race simulation, odds and payouts, what a
-   race teaches, and the stake / winnings / daily limit in the shop. Fake people only. */
+/* Pet races (rev 1.46.0): baked stats, the race simulation, odds and payouts, purse races
+   by class and distance (rev 1.57.0), house races and 1v1s. Fake people only. */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -81,102 +81,108 @@ test("payouts keep a house edge on every bet, and one win stays small", () => {
   assert.equal(R.shellBets.at(-1) * R.maxMult, 120, "the most one shell bet can win");
 });
 
-test("what a race teaches: a place raises two stats, 4th keeps them, 5th and 6th lose a point, stats stay inside their limits", () => {
-  const base = [...race.baseStats(0)], info = { early: 1, mid: 2, bursts: 2, stumbles: 0 };
-  const rnd = race.rng(9);
-  assert.equal(sum(race.raceGrowth(base, base, info, 1, false, rnd)), 3);
-  assert.equal(sum(race.raceGrowth(base, base, info, 2, false, rnd)), 2);
-  assert.equal(sum(race.raceGrowth(base, base, info, 3, true, rnd)), 3, "third place plus a new level");
-  for (let i = 0; i < 40; i++) for (const place of [2, 3]) {
-    const g = race.raceGrowth(base, base, info, place, false, rnd);
-    assert.equal(g.filter(v => v === 1).length, 2, "two different stats, +1 each");
+test("purse classes: the rivals come from the class, not from the pet; distances weigh the stats differently (rev 1.57.0)", () => {
+  const cls = C.RACE_CLASSES[1];
+  for (const add of [0, 30]) {
+    const me = { kind: 3, hue: 0, st: race.baseStats(3).map(v => v + add) };
+    for (let i = 0; i < 20; i++) {
+      const f = race.makeClassField(cls, me, "cls|" + i);
+      assert.equal(f.length, R.lanes);
+      assert.equal(f.filter(x => x.me).length, 1);
+      for (const x of f.filter(x => !x.me)) assert.ok(race.rating(x.st) >= cls.lo && race.rating(x.st) <= cls.hi, "rival rated " + race.rating(x.st));
+    }
   }
-  assert.equal(sum(race.raceGrowth(base, base, info, 4, false, rnd)), 0);
-  assert.equal(sum(race.raceGrowth(base, base, info, 5, false, rnd)), -1);
-  assert.equal(sum(race.raceGrowth(base, base, info, 6, false, rnd)), -1);
-  const top = base.map(b => Math.min(R.statMax, b + R.grow)), low = base.map(b => b - R.drop);
-  assert.deepEqual(race.raceGrowth(top, base, info, 1, true, rnd), [0, 0, 0, 0, 0], "nothing above the limit");
-  assert.deepEqual(race.raceGrowth(low, base, info, 6, false, rnd), [0, 0, 0, 0, 0], "nothing below it");
-  assert.deepEqual([race.levelOf(0), race.levelOf(49), race.levelOf(50), race.levelOf(150), race.levelOf(1e9)], [1, 1, 2, 3, R.maxLevel]);
+  const at = v => { const f = race.makeClassField(cls, { kind: 3, hue: 0, st: [v, v, v, v, v] }, "same"); return race.raceOdds(f, 5, 1200).win[f.findIndex(x => x.me)]; };
+  assert.ok(at(60) > at(50) + 0.12 && at(50) > at(40) + 0.04, "training shows: " + [at(40), at(50), at(60)].map(x => x.toFixed(2)));
+  const even = Array.from({ length: 6 }, () => ({ st: [55, 55, 55, 55, 55] }));
+  const sprint = race.runRace(even, 3, true, 60), long = race.runRace(even, 3, true, 160);
+  assert.equal(sprint.track, 60);
+  assert.ok(sprint.frames.at(-1).x.every(x => x === 60), "everyone ends on the line");
+  assert.ok(long.secs > sprint.secs * 2, "a long race takes longer");
+  const odds = (i, len) => { const f = even.map(a => ({ st: a.st.slice() })); f[0].st[i] += 25; return race.raceOdds(f, 9, 1500, len).win[0]; };
+  assert.ok(odds(race.STAMINA, 160) > odds(race.STAMINA, 60) + 0.15, "stamina wins long races");
+  assert.ok(odds(race.START, 60) > odds(race.START, 160) + 0.08, "the start wins sprints");
 });
 
-test("a race takes the stake, pays a bet that comes in, and grows the pet from the spends", async () => {
+test("ranks and aptitude letters follow the stats", () => {
+  assert.deepEqual([30, 36, 43, 50, 57, 64, 71, 78, 86, 99].map(v => race.rankOf(v)), ["G", "F", "E", "D", "C", "B", "A", "S", "SS", "SS"]);
+  assert.equal(race.rankOf([50, 50, 50, 50, 50]), "D");
+  const stayer = [40, 50, 90, 50, 50];
+  assert.ok(race.fitScore(stayer, "long") > race.fitScore(stayer, "sprint"));
+  assert.equal(race.aptitude([72, 72, 72, 72, 72], "mile"), "A");
+});
+
+test("tricks change a race, and each one helps", () => {
+  const field = () => Array.from({ length: 6 }, () => ({ st: [60, 60, 60, 60, 60] }));
+  for (const t of C.TRICKS) {
+    const best = Math.max(...C.DISTANCES.map(d => { const f = field(); f[0].tricks = [t.key]; return race.raceOdds(f, 11, 1500, d.len).win[0]; }));
+    assert.ok(best > 0.19 && best < 0.36, t.name + " at its best distance wins " + best.toFixed(3));
+  }
+  const plain = field(), same = field();
+  assert.deepEqual(race.runRace(plain, 4).place, race.runRace(same, 4).place, "no tricks: the same race as before");
+});
+
+test("a purse race: the fee goes, the first three take a purse, nothing changes the stats (rev 1.57.0)", async () => {
   const { S } = await loadWeb([]);
   const days = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"];
-  const p = { name: "Race Test", color: "#60a5fa", created: "2026-11-01", away: [], pets: { 3: 120, 7: 40 }, graves: {}, spends: [],
+  const p = { name: "Race Test", color: "#60a5fa", created: "2026-11-01", away: [], pets: { 3: 120, 7: 40, 8: 40, 9: 40 }, graves: {}, spends: [],
               entries: days.map((d, i) => ({ eid: "e" + i, ts: d + "T10:00:00", date: d, oz: 20, by: "test" })) };
   S.participants = [p]; model.dataChanged();
-  const start = shop.shellBalance(p);
+  const start = shop.shellBalance(p), base = [...race.baseStats(3)];
   assert.equal(start, 15);
-  const setup = shop.raceSetup(p, 3);
-  assert.equal(shop.raceSetup(p, 3), setup, "the same field until the race is run");
+  const top = shop.topClass(base);
+  assert.ok(race.rating(base) <= top.max);
+  const setup = shop.raceSetup(p, 3, undefined, top.key, "sprint");
+  assert.equal(shop.raceSetup(p, 3, undefined, top.key, "sprint"), setup, "the same field until the race is run");
   assert.equal(setup.field[setup.mine].kind, 3);
-  assert.equal(shop.raceBlock(p, 9, null), "Only a pet you have alive.");
-  assert.equal(shop.raceBlock(p, 3, { cur: "shell", stake: 3, on: setup.mine, type: "win" }), "Pick a stake.");
-  assert.equal(shop.raceBlock(p, 3, { cur: "token", stake: 1, on: setup.mine, type: "win" }), "Needs 1 token.");
-  assert.equal(await shop.racePlay(p, 3, null), null, "no race without a stake");
+  assert.equal(setup.dist.len, 60);
+  assert.equal(shop.classBlock(p, 9, top.key, "mile"), "", "any pet");
+  assert.equal(shop.classBlock(p, 21, top.key, "mile"), "Only a pet you have alive.");
+  const under = C.RACE_CLASSES.find(c => c.max < race.rating(base));
+  if (under) assert.equal(shop.classBlock(p, 3, under.key, "mile"), "Too strong for the " + under.name + ". Move up.");
 
-  /* find one seed where the bet lane wins and one where it does not */
-  const lane = setup.odds.win.indexOf(Math.max(...setup.odds.win));
-  let winSeed = -1, loseSeed = -1;
-  for (let s = 1; s < 200 && (winSeed < 0 || loseSeed < 0); s++) {
-    if (race.runRace(setup.field, s).place[lane] === 1) { if (winSeed < 0) winSeed = s; } else if (loseSeed < 0) loseSeed = s;
-  }
-  const bet = { cur: "shell", stake: 5, on: lane, type: "win" }, pay = shop.racePayFor(setup, bet);
-  assert.ok(pay > 5);
-  const a = await shop.racePlay(p, 3, bet, winSeed);
+  const a = await shop.classPlay(p, 3, top.key, "sprint", 11);
   assert.ok(a, "saved");
-  assert.equal(a.won, pay);
   const sp = p.spends.at(-1);
-  assert.deepEqual([sp.kind, sp.cost, sp.cur, sp.bet, sp.won, sp.pet, sp.on], [C.RACE_KIND, 0, "shell", 5, pay, 3, setup.field[lane].kind]);
-  assert.equal(shop.shellBalance(p), start - 5 + pay);
-  assert.equal(shop.balance(p), 0, "tokens untouched");
-  const st = race.statsOf(p, 3);
-  assert.equal(st.races, 1);
-  assert.equal(st.xp, race.raceXp(a.place));
-  assert.deepEqual(st.st, st.base.map((b, i) => b + a.d[i]), "the stats are the species' own plus what its races gave");
-  assert.deepEqual(race.statsOf(p, 3, new Set([sp.id])).st, [...st.base], "a race still on the track is left out");
-  assert.deepEqual(race.statsOf(p, 7).st, [...race.baseStats(7)], "another pet is untouched");
+  assert.deepEqual([sp.kind, sp.cost, sp.cur, sp.bet, sp.cls, sp.dist, sp.type], [C.RACE_KIND, 0, "shell", top.fee, top.key, "sprint", "purse"]);
+  assert.equal(sp.won, top.purse[a.place - 1] || 0, "the purse for its place");
+  assert.equal(a.place, race.runRace(setup.field, 11, false, 60).place[setup.mine], "the page replays the saved result");
+  assert.equal(shop.shellBalance(p), start - top.fee + sp.won);
+  assert.deepEqual(race.statsOf(p, 3).st, base, "racing grows nothing");
+  assert.equal(race.statsOf(p, 3).races, 1);
+  assert.notEqual(shop.raceSetup(p, 3, undefined, top.key, "sprint").key, setup.key, "a new field for the next race");
 
-  const next = shop.raceSetup(p, 3);
-  assert.notEqual(next.key, setup.key, "a new field for the next race");
-  const b = await shop.racePlay(p, 3, { cur: "shell", stake: 2, on: next.mine, type: "win" }, 1);
-  assert.ok(b);
-  const third = shop.raceSetup(p, 3), top3 = { cur: "shell", stake: 2, on: third.mine, type: "top3" };
-  /* the field is seeded on today's date: some days a top-3 bet on this pet pays nothing, so back it to win */
-  const c = await shop.racePlay(p, 3, shop.racePayFor(third, top3) ? top3 : Object.assign({}, top3, { type: "win" }), 2);
-  assert.ok(c);
+  const b = await shop.classPlay(p, 3, top.key, "mile", 12), c = await shop.classPlay(p, 3, top.key, "long", 13);
+  assert.ok(b && c);
   assert.equal(shop.racesLeft(p, 3), 0);
-  assert.equal(shop.raceBlock(p, 3, null), "Tired. Back tomorrow.");
-  assert.equal(await shop.racePlay(p, 3, { cur: "shell", stake: 2, on: 0, type: "win" }, 3), null, R.perPet + " races a day per pet");
-  assert.equal(shop.racesLeft(p, 7), R.perPet, "the other pet is fresh");
-  assert.equal(shop.shellBalance(p), start - 9 + a.won + b.won + c.won);
+  assert.equal(shop.classBlock(p, 3, top.key, "mile"), "Tired. Back tomorrow.");
+  assert.equal(await shop.classPlay(p, 3, top.key, "mile", 14), null, R.perPet + " races a day per pet");
+  for (const k of [7, 8, 9]) while (shop.classLeft(p) && shop.racesLeft(p, k) && !shop.classBlock(p, k, "", "mile")) assert.ok(await shop.classPlay(p, k, "", "mile", 20 + k));
+  if (!shop.classLeft(p)) assert.equal(shop.classBlock(p, 8, "", "mile"), "That's your " + R.perPlayer + " races for today.");
+  assert.ok(shop.classRacesOn(p) <= R.perPlayer);
   const day = shop.shopDay(p, String(sp.at).slice(0, 10));
-  assert.equal(day.races.length, 3);
+  assert.ok(day.races.length >= 3);
   assert.equal(day.spent, 0, "no tokens spent");
-  void loseSeed;
 });
 
-test("a token bet costs a token and pays whole tokens", async () => {
+test("a token bet on a house race costs a token and pays whole tokens", async () => {
   const { S } = await loadWeb([]);
   const p = { name: "Token Test", color: "#60a5fa", created: "2026-11-01", away: [], pets: { 4: 10 }, graves: {}, entries: [],
               spends: [{ id: "s:chest", at: "2026-11-02T10:00:00", kind: "plinko", cost: 0, pet: -1, bin: C.CHEST, chest: { add: 0, won: 3 } }] };
   S.participants = [p]; model.dataChanged();
   assert.equal(shop.balance(p), 3);
-  const setup = shop.raceSetup(p, 4), lane = setup.odds.win.findIndex((w, i) => race.racePay("token", "win", w, 1) > 0);
+  const H = C.RACE_HOUSE, setup = shop.raceSetup(p, H), lane = setup.odds.win.findIndex(w => race.racePay("token", "win", w, 1) > 0);
   assert.ok(lane >= 0, "some lane takes a token");
-  const bet = { cur: "token", stake: 1, on: lane, type: "win" }, pay = shop.racePayFor(setup, bet);
-  assert.equal(shop.raceBlock(p, 4, { cur: "token", stake: 1, on: lane, type: "top3" }), "No payout on that one.");
-  let win = -1, lose = -1;
-  for (let s = 1; s < 400 && (win < 0 || lose < 0); s++) {
-    if (race.runRace(setup.field, s).place[lane] === 1) { if (win < 0) win = s; } else if (lose < 0) lose = s;
-  }
-  const a = await shop.racePlay(p, 4, bet, lose);
+  const bet = { cur: "token", stake: 1, on: lane, type: "win" };
+  assert.equal(shop.raceBlock(p, H, { cur: "token", stake: 1, on: lane, type: "top3" }), "No payout on that one.");
+  let lose = -1;
+  for (let s = 1; s < 400 && lose < 0; s++) if (race.runRace(setup.field, s).place[lane] !== 1) lose = s;
+  const a = await shop.racePlay(p, H, bet, lose);
   assert.equal(a.won, 0);
   assert.equal(p.spends.at(-1).cost, 1, "the stake is the spend's cost");
   assert.equal(shop.balance(p), 2);
   assert.equal(shop.spentTotal(p), 1);
-  void win; void pay;
+  assert.equal(await shop.racePlay(p, 4, bet, 1), null, "own pets run purse races, not bets");
 });
 
 test("a house race: six strangers, a stake, no pet of yours, no experience, no daily limit", async () => {
@@ -201,7 +207,6 @@ test("a house race: six strangers, a stake, no pet of yours, no experience, no d
     const s = shop.raceSetup(p, C.RACE_HOUSE), lane = s.odds.win.indexOf(Math.min(...s.odds.win));       /* the long shot always has a payout */
     const r = await shop.racePlay(p, C.RACE_HOUSE, { cur: "shell", stake: 2, on: lane, type: "win" }, 100 + i);
     assert.ok(r, "race " + (i + 1) + " ran: no daily limit");
-    assert.equal(r.xp, 0);
     won += r.won;
     const sp = p.spends.at(-1);
     assert.deepEqual([sp.pet, sp.house, sp.xp, sp.d, sp.place], [C.RACE_HOUSE, true, undefined, undefined, r.places[lane]], "the place kept is the backed racer's");
@@ -250,14 +255,10 @@ test("a 1v1 race: a challenge waits in the challenger's file, the accept writes 
   for (const p of [a, b]) {
     assert.equal(shop.balance(p), 0); assert.equal(shop.shellBalance(p), 0); assert.equal(shop.spentTotal(p), 0);
   }
-  /* rev 1.56.0: the winner gains +1 to the stat the race drew, the loser nothing; no experience */
-  const [winP, winK, loseP, loseK] = take.win ? [b, 12, a, 7] : [a, 7, b, 12];
-  const gain = race.baseStats(winK).map((v, i) => i === take.g ? v + 1 : v);
-  assert.ok(take.g >= 0 && take.g < 5, "a stat was drawn for the winner");
-  assert.deepEqual(race.statsOf(winP, winK).st, gain, "+1 for the winner, also when the record sits in the other player's file");
-  assert.deepEqual(race.statsOf(loseP, loseK).st, [...race.baseStats(loseK)], "a loss changes nothing");
-  assert.equal(race.statsOf(b, 12).xp, 0, "no experience from a 1v1");
-  assert.deepEqual([take.lv, take.vlv], [1, 1], "both levels kept for the replay");
+  /* rev 1.57.0: a 1v1 grows nothing on either side */
+  assert.equal(take.g, undefined);
+  assert.deepEqual(race.statsOf(a, 7).st, [...race.baseStats(7)]);
+  assert.deepEqual(race.statsOf(b, 12).st, [...race.baseStats(12)]);
   assert.equal(shop.racesLeft(b, 12), R.perPet, "a 1v1 leaves the normal races alone");
   assert.deepEqual([shop.duelsLeft(b, 12), shop.duelsLeft(a, 7)], [C.DUEL.perDay - 1, C.DUEL.perDay - 1], "and counts toward each pet's own 1v1 limit");
 });
@@ -284,11 +285,19 @@ test("1v1 races: their own limit a day per pet; normal races don't use it up (re
   assert.equal(shop.duelsLeft(b, 13), C.DUEL.perDay, "per pet");
 });
 
-test("the field: strangers get a level from how far their stats sit above their species'", () => {
-  const base = race.baseStats(4);
-  assert.equal(race.levelGuess(4, base), 1);
-  assert.equal(race.levelGuess(4, base.map(v => v + 3)), 6, "+15 points: level 6");
-  assert.equal(race.levelGuess(4, base.map(v => v - 5)), 1, "never under 1");
+test("old records keep what they gave before training came in; newer ones give nothing (rev 1.57.0)", async () => {
+  const { S } = await loadWeb([]);
+  const p = { name: "Old Test", color: "#60a5fa", created: "2026-11-01", away: [], pets: { 3: 10 }, graves: {}, spends: [], entries: [] };
+  const q = { name: "Duel Test", color: "#60a5fa", created: "2026-11-01", away: [], pets: { 4: 10 }, graves: {}, spends: [], entries: [] };
+  S.participants = [p, q]; model.dataChanged();
+  const base = [...race.baseStats(3)], before = "2026-11-20T10:00:00", after = C.TRAIN.since + "T10:00:00";
+  p.spends.push({ id: "o1", at: before, kind: C.RACE_KIND, pet: 3, place: 1, d: [2, 1, 0, 0, 0] });
+  p.spends.push({ id: "o2", at: after, kind: C.RACE_KIND, pet: 3, place: 1, d: [5, 5, 5, 5, 5] });
+  q.spends.push({ id: "t1", at: before, kind: C.DUEL.kind, role: "take", from: "Old Test", pet: 4, vs: 3, win: false, g: 4, t: 1 });
+  q.spends.push({ id: "t2", at: after, kind: C.DUEL.kind, role: "take", from: "Old Test", pet: 4, vs: 3, win: false, g: 4, t: 2 });
+  model.dataChanged();
+  assert.deepEqual(race.statsOf(p, 3).st, base.map((v, i) => v + [2, 1, 0, 0, 1][i]));
+  assert.equal(race.statsOf(p, 3).races, 2, "both still count as races");
 });
 
 test("pen rewards stay out of the races; lookups by kind follow the spends as they grow", async () => {
@@ -306,9 +315,9 @@ test("pen rewards stay out of the races; lookups by kind follow the spends as th
   assert.deepEqual(util.spendsBy(p, C.RACE_KIND), []);
   p.spends.push({ id: "a", at: "2026-11-02T10:00:00", kind: C.RACE_KIND, pet: 3, xp: 30, place: 1, d: [1, 0, 0, 0, 0] });
   assert.equal(util.spendsBy(p, C.RACE_KIND).length, 1, "a new record is seen");
-  assert.equal(race.statsOf(p, 3).xp, 30);
+  assert.equal(race.statsOf(p, 3).st[0], race.baseStats(3)[0] + 1);
   p.spends = [];
-  assert.equal(race.statsOf(p, 3).xp, 0, "and a replaced list too");
+  assert.equal(race.statsOf(p, 3).st[0], race.baseStats(3)[0], "and a replaced list too");
 });
 
 test("casino tallies for the recaps: races, house races, shell drops, 1v1 both ways, money in and back", async () => {

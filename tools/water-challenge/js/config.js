@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.56.3";
-export const APP_VERSION = "web 1.56.3";   /* stamped as writerVersion */
+export const REV         = "rev 1.57.0";
+export const APP_VERSION = "web 1.57.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -78,10 +78,56 @@ export const RACE_KIND  = "race";
 export const RACE_HOUSE = -1;                /* "pet" of a house race: six strangers, none of them yours (rev 1.47.0) */
 export const RACE_STATS = ["Start", "Speed", "Stamina", "Burst", "Focus"];
 export const RACE = { lanes: 6, perPet: 3, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
-                      base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], grow: 35, drop: 5, statMax: 99,
+                      base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], grow: 40, perPlayer: 6, drop: 5, statMax: 99,
                       xp: [30, 20, 14, 10, 8, 6], levelXp: 50, maxLevel: 50,
                       edge: 0.88, tokenEdge: 0.92, maxMult: 12, tokenMax: 8, oddsRuns: 400,
                       countSecs: 3, endSecs: 2.5, rate: 1.35, laughSecs: 2.8 };     /* rate: the track plays this much faster than the race's clock */
+/* Training (rev 1.57.0): pets grow by training, not by racing. Races pay purses only.
+   since: from this day race and 1v1 records give no stat points (older ones keep theirs).
+   Energy comes from today's water: energyMax at 100% of the day's goal, none past it.
+   A session at a facility costs energy and raises its stat (main) and a linked one (link).
+   Below `safe` energy a session can fail (failStep % per point under it): no gain, the
+   stat loses failLose, mood drops. Facilities level up every facEvery sessions (1-5).
+   Crew: up to crewMax of the player's other pets help at random facilities each session;
+   each adds partner (+specialist when its own stat there is 60+); bond grows bondStep per
+   shared session, and a friend (bond >= friendAt) multiplies the gain by friend.
+   Mood (-2 Awful .. 2 Great) multiplies gains; a lucky session (hit) is x hitMult and
+   lifts mood; a treat lifts it for treatCost shells, one a pet a day. */
+export const TRAIN = { kind: "train", since: "2026-12-03", energyMax: 100,
+                       cost: [18, 20, 18, 20, 6], link: [1, 3, 4, 0, 1], main: [3, 3.5, 4, 4.5, 5], focusMain: 0.8,
+                       side: 1.1, safe: 50, failStep: 1.5, focusFail: 0.5, failLose: 2,
+                       facEvery: 12, facMax: 5, crewMax: 5, show: 0.55, perFac: 3,
+                       partner: 0.6, partnerSide: 0.3, specialist: 0.6, specialAt: 60,
+                       bondStep: 7, friendAt: 80, friend: 1.25,
+                       mood: [0.75, 0.88, 1, 1.1, 1.2], hit: 0.08, hitMult: 1.5,
+                       treatKind: "treat", treatCost: 4, crewKind: "crew" };
+export const FACILITIES = ["Dive Block", "Lap Lane", "Deep End", "Wave Pool", "Float Tank"];
+export const MOODS = ["Awful", "Bad", "Normal", "Good", "Great"];
+/* Ranks by rating (the average of the five stats): the letter for every racer. */
+export const RANKS = [["G", 0], ["F", 36], ["E", 43], ["D", 50], ["C", 57], ["B", 64], ["A", 71], ["S", 78], ["SS", 86]];
+/* Race classes (rev 1.57.0): a pet may enter while its rating is at most `max` (the last is
+   open). The five others are drawn with ratings lo..hi, so training decides the race.
+   fee: shells to enter; purse: shells for 1st, 2nd, 3rd; tricks: the chance a stranger
+   knows one. */
+export const RACE_CLASSES = [
+  { key: "puddle", name: "Puddle Cup",  max: 49,  lo: 40, hi: 49, fee: 2,  purse: [7, 3, 1],   tricks: 0 },
+  { key: "pond",   name: "Pond Stakes", max: 56,  lo: 47, hi: 56, fee: 4,  purse: [12, 7, 3],  tricks: 0 },
+  { key: "lake",   name: "Lake Derby",  max: 63,  lo: 54, hi: 63, fee: 6,  purse: [19, 11, 5], tricks: 0.2 },
+  { key: "sea",    name: "Sea Cup",     max: 70,  lo: 61, hi: 70, fee: 8,  purse: [27, 14, 7], tricks: 0.4 },
+  { key: "ocean",  name: "Ocean Crown", max: 77,  lo: 68, hi: 77, fee: 10, purse: [36, 19, 10], tricks: 0.6 },
+  { key: "legend", name: "Legend Run",  max: 999, lo: 74, hi: 86, fee: 12, purse: [44, 24, 12], tricks: 0.85 }];
+/* Distances: the track's length in the race's units (100 = the house race). */
+export const DISTANCES = [{ key: "sprint", name: "Sprint", len: 60 }, { key: "mile", name: "Mile", len: 100 }, { key: "long", name: "Long", len: 160 }];
+/* Tricks (rev 1.57.0): learned for shells, two per pet (slot 2 from rank B). */
+export const TRICK_KIND = "trick";
+export const TRICKS = [
+  { key: "quick", name: "Quick Start",  stat: 0, cost: 30, text: "Leaves the block sooner and gets up to speed faster." },
+  { key: "draft", name: "Slipstream",   stat: 1, cost: 30, text: "Faster while chasing, from a third of the way to four fifths." },
+  { key: "wind",  name: "Second Wind",  stat: 2, cost: 30, text: "Tires a lot less from two thirds of the way." },
+  { key: "kick",  name: "Last Splash",  stat: 3, cost: 30, text: "A sure burst near the finish." },
+  { key: "calm",  name: "Cool Head",    stat: 4, cost: 30, text: "Stumbles far less, never in the last third." },
+  { key: "lead",  name: "Front Runner", stat: 1, cost: 30, text: "Faster while in front, for the first three fifths." }];
+export const TRICK_SLOT2 = 64;           /* rating for the second slot (rank B) */
 /* Live 1v1 races (rev 1.49.0): one player's pet against another's, nothing staked, no
    experience, no daily limit. All of it is "duel" spends of cost 0, each in its writer's
    own file: role "ask" { to, pet } (open until answered, taken back or the day ends),
@@ -138,7 +184,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */

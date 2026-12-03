@@ -1,0 +1,165 @@
+/* Training (rev 1.57.0): the rules, with no page and no saving in them (shop.js saves).
+   Pets grow by training at five facilities, one per race stat. Everything here is worked
+   out from the spend records, so it merges across PCs like the rest:
+   - energy: today's water as a share of today's goal (C.TRAIN.energyMax at the goal),
+     less what today's sessions used;
+   - facility levels: every C.TRAIN.facEvery sessions there, by this player, up to facMax;
+   - crew: the player's chosen helper pets ("crew" spend, newest wins); each session they
+     turn up at random facilities (seeded by name, day and session number, so a reload
+     shows the same picture); bond with each grows per shared session;
+   - mood per pet: replayed from its sessions, treats and wins, settling back to Normal
+     one step for every two days with nothing happening. */
+
+import * as C from "./config.js";
+import { S, totalOn, personalGoal } from "./model.js";
+import { has, todayKey, spendsBy, shiftKey } from "./util.js";
+import { statsOf, rng, rating, canRace, baseStats, highCap } from "./race.js";
+
+const T = C.TRAIN, N = C.RACE_STATS.length;
+const dayOf = s => String(s.at).slice(0, 10);
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+export const trainsOf = p => spendsBy(p, T.kind);
+const alive = (p, k) => has(p.pets, k) && !(p.graves && has(p.graves, k));
+
+/* ---- energy ------------------------------------------------------------------ */
+/* { earned, used, left, total, goal, share } for p on day. */
+export function energyOf(p, day = todayKey()) {
+  const total = Number(totalOn(p, day)) || 0, goal = Number(personalGoal(p, day)) || 0;
+  const share = goal > 0 ? Math.min(1, total / goal) : 0, earned = Math.round(T.energyMax * share);
+  let used = 0;
+  for (const s of trainsOf(p)) if (dayOf(s) === day) used += Number(s.e) || 0;
+  return { earned, used, left: earned - used, total, goal, share };
+}
+export const sessionsOn = (p, day = todayKey()) => trainsOf(p).filter(s => dayOf(s) === day).length;
+
+/* ---- facilities -------------------------------------------------------------- */
+/* [{ level, n, next }] per facility: n sessions there so far, next = sessions to the next level. */
+export function facilities(p) {
+  const n = Array(N).fill(0);
+  for (const s of trainsOf(p)) { const i = Number(s.stat); if (i >= 0 && i < N) n[i]++; }
+  return n.map(c => {
+    const level = Math.min(T.facMax, 1 + Math.floor(c / T.facEvery));
+    return { level, n: c, next: level >= T.facMax ? 0 : level * T.facEvery - c };
+  });
+}
+
+/* ---- crew and bonds ---------------------------------------------------------- */
+export const crewOk = k => k >= 0 && k < C.PET_MAX;
+/* The crew p picked (newest "crew" spend), pets still alive; with none picked, the best
+   rated of p's pets. Never the trainee. */
+const best = new Map();
+export function crewOf(p, trainee = -1) {
+  const picked = spendsBy(p, T.crewKind).at(-1);
+  let kinds = picked && Array.isArray(picked.pets) ? picked.pets.map(Number).filter(k => crewOk(k) && alive(p, k)) : null;
+  if (!kinds) {                                                   /* nothing picked: the best rated, worked out once per data change */
+    const key = [S.dataVer, p.name, (p.spends || []).length, Object.keys(p.pets || {}).length].join("|");
+    kinds = best.get(key);
+    if (!kinds) {
+      const r = new Map(Object.keys(p.pets || {}).map(Number).filter(k => crewOk(k) && alive(p, k)).map(k => [k, rating(statsOf(p, k).st)]));
+      kinds = [...r.keys()].sort((a, b) => r.get(b) - r.get(a) || a - b).slice(0, T.crewMax + 1);
+      if (best.size > 40) best.clear();
+      best.set(key, kinds);
+    }
+  }
+  return kinds.filter(k => k !== trainee).slice(0, T.crewMax);
+}
+export const crewPicked = p => !!spendsBy(p, T.crewKind).length;
+/* Bond 0..100 with crew pet k: bondStep for each session it helped in. */
+export function bondOf(p, k) {
+  let n = 0;
+  for (const s of trainsOf(p)) if (Array.isArray(s.with) && s.with.map(Number).includes(k)) n++;
+  return Math.min(100, n * T.bondStep);
+}
+/* Where the crew stands for session n of day: [[kinds] per facility]. A crew pet turns up
+   with chance T.show, at most T.perFac per facility. */
+export function crewAt(p, trainee, day = todayKey(), n = sessionsOn(p, day)) {
+  const r = rng("crew|" + p.name + "|" + day + "|" + n), out = Array.from({ length: N }, () => []);
+  for (const k of crewOf(p, trainee)) {
+    const here = r() < T.show, f = Math.floor(r() * N);
+    if (here && out[f].length < T.perFac) out[f].push(k);
+  }
+  return out;
+}
+
+/* ---- mood -------------------------------------------------------------------- */
+const gapDays = (a, b) => Math.round((Date.parse(b + "T12:00:00") - Date.parse(a + "T12:00:00")) / 86400000);
+const settle = (m, from, to) => { const steps = Math.floor(gapDays(from, to) / 2); return m > 0 ? Math.max(0, m - steps) : Math.min(0, m + steps); };
+/* Pet k's mood (-2 Awful .. 2 Great) on day, from its own records. skip: spend ids left out. */
+export function moodOf(p, k, day = todayKey(), skip) {
+  const ev = [];
+  for (const s of trainsOf(p)) if (Number(s.pet) === k) ev.push([s.at, s.ok === false ? -1 : s.hit ? 1 : 0, s.id]);
+  for (const s of spendsBy(p, T.treatKind)) if (Number(s.pet) === k) ev.push([s.at, 1, s.id]);
+  for (const s of spendsBy(p, C.RACE_KIND)) if (Number(s.pet) === k && s.cls && Number(s.place) === 1) ev.push([s.at, 1, s.id]);
+  ev.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  let m = 0, last = "";
+  for (const [at, d, id] of ev) {
+    const dd = String(at).slice(0, 10);
+    if (dd > day || (skip && skip.has(id))) continue;
+    if (last) m = settle(m, last, dd);
+    m = clamp(m + d, -2, 2); last = dd;
+  }
+  return last ? settle(m, last, day) : m;
+}
+export const moodName = m => C.MOODS[m + 2];
+export const treatsOn = (p, k, day = todayKey()) => spendsBy(p, T.treatKind).filter(s => Number(s.pet) === k && dayOf(s) === day).length;
+
+/* ---- a session --------------------------------------------------------------- */
+/* Failure chance for a session at facility f with e energy before it (0..1). */
+export function failChance(e, f) {
+  const c = e >= T.safe ? 0 : (T.safe - e) * T.failStep / 100;
+  return clamp(c * (f === 4 ? T.focusFail : 1), 0, 0.95);
+}
+/* What a session would give, before the dice: { cost, fail, main, side, link, crew, friends,
+   specialists, mult, gain: expected points per stat (capped), blocked }. */
+export function preview(p, k, f, day = todayKey(), n = sessionsOn(p, day)) {
+  const me = statsOf(p, k), fac = facilities(p)[f], mood = moodOf(p, k, day), crew = crewAt(p, k, day, n)[f];
+  const friends = crew.filter(c => bondOf(p, c) >= T.friendAt), specialists = crew.filter(c => statsOf(p, c).st[f] >= T.specialAt);
+  let main = T.main[fac.level - 1] * (f === 4 ? T.focusMain : 1) + crew.length * T.partner + specialists.length * T.specialist;
+  let side = T.side * (1 + 0.1 * (fac.level - 1)) + crew.length * T.partnerSide;
+  const mult = T.mood[mood + 2] * Math.pow(T.friend, friends.length);
+  main *= mult; side *= mult;
+  const gain = Array(N).fill(0), link = T.link[f];
+  gain[f] = Math.min(main, me.cap[f] - me.st[f]);
+  gain[link] = Math.min(side, me.cap[link] - me.st[link]);
+  const e = energyOf(p, day);
+  return { cost: T.cost[f], energy: e.left, fail: failChance(e.left, f), level: fac.level, main, side, link, crew, friends, specialists,
+           mood, mult, gain, capped: me.st[f] >= me.cap[f] };
+}
+/* The dice for a session: { ok, hit, gain: whole points per stat } from rnd. Fractions round
+   up with their own chance, so the average matches the preview. */
+export function rollSession(p, k, f, rnd, day = todayKey(), n = sessionsOn(p, day)) {
+  const pv = preview(p, k, f, day, n), me = statsOf(p, k), gain = Array(N).fill(0);
+  if (rnd() < pv.fail) {
+    gain[f] = -Math.min(T.failLose, Math.max(0, me.st[f] - (baseStats(k)[f] - C.RACE.drop)));
+    return { ok: false, hit: false, gain, pv };
+  }
+  const hit = rnd() < T.hit, m = hit ? T.hitMult : 1, whole = v => Math.floor(v) + (rnd() < v - Math.floor(v) ? 1 : 0);
+  gain[f] = Math.min(whole(pv.main * m), highCap(k, f) - me.st[f]);
+  gain[pv.link] += Math.min(whole(pv.side * m), highCap(k, pv.link) - me.st[pv.link] - (pv.link === f ? gain[f] : 0));
+  for (let i = 0; i < N; i++) gain[i] = Math.max(0, gain[i]);
+  return { ok: true, hit, gain, pv };
+}
+/* "" when p's pet k may train at facility f now, otherwise why not. */
+export function trainBlock(p, k, f, day = todayKey()) {
+  if (!(f >= 0 && f < N)) return "Pick a facility.";
+  if (!alive(p, k)) return "Only a pet you have alive.";
+  if (!canRace(k)) return "Pen rewards help out. They do not train.";
+  const e = energyOf(p, day);
+  if (e.goal <= 0) return "No goal today.";
+  if (e.left < T.cost[f]) return e.earned < T.energyMax ? "Needs " + T.cost[f] + " energy. Drink some water." : "Out of energy for today.";
+  const me = statsOf(p, k);
+  if (me.st[f] >= me.cap[f] && me.st[T.link[f]] >= me.cap[T.link[f]]) return "Maxed out here.";
+  return "";
+}
+/* A trick p's pet k may learn into slot: "" or why not. */
+export function trickBlock(p, k, key, slot) {
+  if (!alive(p, k)) return "Only a pet you have alive.";
+  if (!canRace(k)) return "Pen rewards sit the races out.";
+  const t = C.TRICKS.find(x => x.key === key);
+  if (!t) return "Pick a trick.";
+  if (slot !== 0 && slot !== 1) return "Pick a slot.";
+  const me = statsOf(p, k);
+  if (slot === 1 && rating(me.st) < C.TRICK_SLOT2) return "The second slot opens at rank B.";
+  if (me.tricks.includes(key)) return "Already knows it.";
+  return "";
+}
