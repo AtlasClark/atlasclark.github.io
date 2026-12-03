@@ -144,3 +144,39 @@ test("tricks: two slots, the second from rank B, paid in shells; they go into th
 test("old pages see training as nothing: cost 0, prices kept in shells", () => {
   for (const k of [T.kind, T.treatKind, T.crewKind, C.TRICK_KIND]) assert.ok(!C.SHELL_KINDS.includes(k), k + " is not a cost-in-shells kind");
 });
+
+test("drowning (from drownSince) puts a pet's stats back to its species; tricks and record stay (rev 1.57.3)", async () => {
+  const p = await player(200, { 3: 10, 7: 20 });
+  const base = [...race.baseStats(3)], day = n => util.shiftKey(T.drownSince, n), at = n => day(n) + "T10:00:00";
+  p.spends.push({ id: "g1", at: at(2), kind: T.kind, cost: 0, pet: 3, stat: 1, e: 0, ok: true, gain: [0, 6, 0, 0, 0] });
+  p.spends.push({ id: "k1", at: at(2), kind: C.TRICK_KIND, cost: 0, pet: 3, trick: "quick", slot: 0, shells: 30 });
+  p.spends.push({ id: "r1", at: at(2), kind: C.RACE_KIND, cost: 0, pet: 3, cur: "shell", bet: 2, won: 7, place: 1, type: "purse" });
+  p.spends.push({ id: "g0", at: at(4), kind: T.kind, cost: 0, pet: 3, stat: 1, e: 0, ok: true, gain: [0, 2, 0, 0, 0] });   /* same day, also gone */
+  p.graveLog = { [day(4)]: 3 };
+  model.dataChanged();
+  const s = race.statsOf(p, 3);
+  assert.deepEqual(s.st, base, "back to the species' values");
+  assert.equal(s.reset, day(4));
+  assert.deepEqual(s.tricks, ["quick", ""], "tricks stay");
+  assert.equal(s.wins, 1, "the record stays");
+  assert.equal(s.sessions, 2, "sessions still counted");
+  p.spends.push({ id: "g2", at: at(5), kind: T.kind, cost: 0, pet: 3, stat: 1, e: 0, ok: true, gain: [0, 4, 0, 0, 0] });
+  model.dataChanged();
+  assert.equal(race.statsOf(p, 3).st[1], base[1] + 4, "training after it counts");
+  p.graveLog = { [day(4)]: C.PET_NO_PET };                               /* undone that day: no reset */
+  model.dataChanged();
+  assert.equal(race.statsOf(p, 3).st[1], base[1] + 12);
+  p.graveLog = { [day(4)]: 7 };                                          /* another pet drowned: no reset for this one */
+  model.dataChanged();
+  assert.equal(race.statsOf(p, 3).st[1], base[1] + 12);
+});
+
+test("a drowning before drownSince never resets", async () => {
+  const p = await player(200, { 3: 10 });
+  const base = [...race.baseStats(3)], before = util.shiftKey(T.drownSince, -5);
+  p.spends.push({ id: "g1", at: util.shiftKey(T.drownSince, -10) + "T10:00:00", kind: T.kind, cost: 0, pet: 3, stat: 1, e: 0, ok: true, gain: [0, 5, 0, 0, 0] });
+  p.graveLog = { [before]: 3 };
+  model.dataChanged();
+  assert.equal(race.statsOf(p, 3).st[1], base[1] + 5);
+  assert.equal(race.resetDay(p, 3), "");
+});

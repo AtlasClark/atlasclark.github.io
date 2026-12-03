@@ -95,3 +95,26 @@ test("the dragon's aura: +5 on every stat of the owner's racing pets, odds inclu
   assert.ok(lit.odds.win[lit.mine] > plain.odds.win[plain.mine], "better odds, so the payout is fair");
   assert.deepEqual(race.statsOf(p, 3).st, plain.me.st, "nothing is kept on the pet");
 });
+
+test("the dragon keeps its training and tricks from visit to visit (rev 1.57.3)", async () => {
+  const { S } = await loadWeb([]);
+  const first = "2026-12-01", second = "2026-12-20";
+  const p = { name: "Dragon Keeper", color: "#60a5fa", created: "2026-10-01", away: [], pets: { 26: 0 }, graves: {}, entries: [], dayGoals: {},
+    rollLog: { [first]: { k: 26, n: 1 }, [second]: { k: 26, n: 1 } },
+    spends: [{ id: "t1", at: "2026-12-02T10:00:00", kind: C.TRAIN.kind, cost: 0, pet: 26, stat: 1, e: 0, ok: true, gain: [0, 3, 0, 0, 0] },
+             { id: "k1", at: "2026-12-02T10:00:00", kind: C.TRICK_KIND, cost: 0, pet: 26, trick: "wind", slot: 0, shells: 30 },
+             { id: "r1", at: "2026-12-02T11:00:00", kind: C.RACE_KIND, cost: 0, pet: 26, cur: "shell", bet: 2, won: 7, place: 1, type: "purse" }] };
+  S.participants = [p]; model.dataChanged();
+  assert.equal(dragon.dragonArrival(p), second, "on its second visit");
+  const st = race.statsOf(p, 26), start = dragon.dragonStart(p.name, second).d, base = race.baseStats(26);
+  assert.equal(st.st[1], Math.min(race.statsOf(p, 26).cap[1], base[1] + start[1] + 3), "the first visit's training stays");
+  assert.deepEqual(st.tricks, ["wind", ""], "its trick stays");
+  assert.equal(st.races, 0, "the race record is per visit");
+  /* another player's dragon: their own training only (spends live in each player's own file) */
+  const q = { name: "Other Keeper", color: "#34d399", created: "2026-10-01", away: [], pets: { 26: 0 }, graves: {}, entries: [], dayGoals: {},
+    rollLog: { [second]: { k: 26, n: 1 } }, spends: [] };
+  S.participants = [p, q]; model.dataChanged();
+  const qs = race.statsOf(q, 26), qstart = dragon.dragonStart(q.name, second).d;
+  assert.deepEqual(qs.st, base.map((b, i) => Math.min(qs.cap[i], b + qstart[i])), "no training from the other player");
+  assert.deepEqual(qs.tricks, ["", ""], "no tricks from the other player");
+});

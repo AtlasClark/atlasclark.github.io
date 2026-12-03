@@ -1178,7 +1178,7 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
   font-weight: 800; font-size: 14px; box-shadow: 0 6px 14px rgba(20,60,90,.18);
   animation: radItem .3s cubic-bezier(.2,.9,.3,1.35) both; animation-delay: calc(var(--i) * 16ms);
   transition: background .12s, color .12s, transform .12s; }
-.rad-item:hover, .rad-item:focus-visible { background: var(--pc); color: #fff; transform: scale(1.14); outline: none; }
+.rad-item:hover, .rad-item:focus-visible { background: color-mix(in srgb, var(--pc, var(--accent)) 52%, #000); color: #fff; transform: scale(1.14); outline: none; }
 .rad-item.last { border-color: var(--pc); border-width: 3px; }
 @keyframes radItem { from { opacity: 0; transform: translate(calc(var(--x) * -1), calc(var(--y) * -1)) scale(.3); } }
 .rad-core { position: absolute; width: 108px; height: 108px; margin: -54px; border-radius: 50%;
@@ -1194,7 +1194,7 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 .rad-unit { font-size: 10px; color: var(--faint); }
 .rad-total { font-size: 10px; color: var(--fainter); font-variant-numeric: tabular-nums; }
 .rad-go { position: absolute; bottom: -13px; left: 50%; transform: translateX(-50%); border: 0; border-radius: 999px;
-  padding: 3px 12px; background: var(--pc); color: #fff; font-size: 11px; font-weight: 800;
+  padding: 3px 12px; background: color-mix(in srgb, var(--pc, var(--accent)) 52%, #000); color: #fff; font-size: 11px; font-weight: 800;
   text-shadow: 0 1px 2px rgba(0,0,0,.25); box-shadow: 0 4px 10px rgba(20,60,90,.2); }
 .radial.closing .rad-disc, .radial.closing .rad-item, .radial.closing .rad-core { animation: radOut .14s ease-in both; }
 @keyframes radOut { to { opacity: 0; transform: scale(.6); } }
@@ -1430,7 +1430,8 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .dlg select.txt { width: 100%; margin-top: 0; }
 .participant-card h2 .you { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-ink);
   font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; vertical-align: 3px; }
-.btn.quick { background: var(--pc, var(--accent)); border-color: var(--pc, var(--accent)); }
+/* Player-colour fills carry white text: the glass colour darkened to at least 4.5:1, a pale yellow included (rev 1.57.3). */
+.btn.quick { background: color-mix(in srgb, var(--pc, var(--accent)) 52%, #000); border-color: color-mix(in srgb, var(--pc, var(--accent)) 52%, #000); }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
 
 /* ---- recap (top of History) ---- */
@@ -1658,7 +1659,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .seg.on { background: var(--accent-soft); color: var(--accent-ink); }
 .seg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rar.mult { color: var(--gold-ink); }
-#plinkoDrop { background: var(--pc, var(--accent)); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+#plinkoDrop { background: color-mix(in srgb, var(--pc, var(--accent)) 52%, #000); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
 #plinkoDrop:disabled { filter: grayscale(.6); opacity: .55; cursor: default; }
 .plinko-feed { list-style: none; margin: 14px 0 0; padding: 0; font-size: 13px; color: var(--faint); max-height: 220px; overflow: auto; }
 .plinko-feed li { padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -2081,7 +2082,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .tf-foot { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; }
 .tf-cost { color: var(--faint); }
 .tf-fail { color: var(--bad); font-weight: 800; }
-#trGo { background: var(--pc, var(--accent)); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+#trGo { background: color-mix(in srgb, var(--pc, var(--accent)) 52%, #000); text-shadow: 0 1px 2px rgba(0,0,0,.25); }
 #trGo:disabled { filter: grayscale(.6); opacity: .55; cursor: default; }
 .tr-crewlist { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }
 .tr-crewlist li { display: grid; grid-template-columns: 34px minmax(0, 1fr) 90px; gap: 8px; align-items: center; }
@@ -2167,3 +2168,6 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .tg-tricks dd { margin: 0; }
 @media (max-width: 639px) { .tr-guide { border-radius: 0; border-left: 0; } .tg-loop { grid-template-columns: repeat(2, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .tr-guide[open] { animation: none; } #trTour.new::after { animation: none; } }
+
+/* Training card: a pet whose stats a drowning reset (rev 1.57.3) */
+.tr-reset { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 700; color: var(--bad); }

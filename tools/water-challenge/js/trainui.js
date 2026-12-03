@@ -28,6 +28,7 @@ const alive = (p, k) => has(p.pets, k) && !(p.graves && has(p.graves, k));
 const racers = p => Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k) && alive(p, k)).sort((a, b) => a - b);
 const MOOD_CLS = ["m0", "m1", "m2", "m3", "m4"];
 const fmt = v => (Math.round(v * 10) / 10).toString();
+const prettyDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 const TOUR_KEY = "awc-train-tour";
 const toured = () => { try { return localStorage.getItem(TOUR_KEY) === "1"; } catch { return true; } };
@@ -120,6 +121,7 @@ function renderCard(p, k) {
     '<span class="tr-mood ' + MOOD_CLS[m + 2] + '" title="Mood changes training gains and race speed">' + moodName(m) + '</span>' +
     '<span class="tr-apt" title="How well it suits each distance">' + C.DISTANCES.map(d => d.name + ' <b>' + aptitude(me.st, d.key) + '</b>').join(' &middot; ') + '</span></div>' +
     '<span class="dim">' + me.sessions + ' session' + (me.sessions === 1 ? '' : 's') + ' &middot; ' + me.races + ' race' + (me.races === 1 ? '' : 's') + ', ' + me.wins + ' won &middot; races in the ' + esc(top.name) + '</span>' +
+    (me.reset ? '<span class="tr-reset">Drowned ' + esc(prettyDay(me.reset)) + '. Stats reset</span>' : '') +
     '<div><button type="button" class="btn small muted tr-treat" data-act="treat"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Treat &middot; ' + T.treatCost +
     ' shells</button>' + (why && why !== "Already in a great mood." ? '' : '') + '</div></div></div>' +
     '<div class="tr-stats">' + STATS.map((n, i) => {
@@ -328,7 +330,9 @@ function guideHtml() {
       "It drifts one step back to Normal every two quiet days."])) +
     sec("Ranks and limits", li([
       "Rank comes from the average of the five stats: " + C.RANKS.slice(1).map(r => r[0] + ' ' + r[1]).join(", ") + ".",
-      "Each stat can grow " + n(C.RACE.grow) + " past the species&rsquo; usual value, up to " + C.RACE.statMax + "."])) +
+      "Each stat can grow " + n(C.RACE.grow) + " past the species&rsquo; usual value, up to " + C.RACE.statMax + ".",
+      "<b>Drowning</b> puts a pet&rsquo;s stats back to its species&rsquo; values. It keeps its tricks and its race record.",
+      "If the dragon visits you again, it keeps the training and tricks you gave it. Every player's dragon is their own."])) +
     sec("Tricks", li([
       n(C.TRICKS[0].cost) + " shells each. Two slots per pet; the second opens at rank " + rankAt(C.TRICK_SLOT2) + "."]) +
       '<dl class="tg-tricks">' + C.TRICKS.map(t => '<dt>' + t.name + '</dt><dd>' + t.text + '</dd>').join("") + '</dl>') +

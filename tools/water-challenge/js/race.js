@@ -83,36 +83,50 @@ export function tricksOf(p, k, since = "") {
   }
   return out;
 }
+/* The day p's pet k last drowned, from TRAIN.drownSince on (rev 1.57.3), or "". A drowning puts
+   its stats back to the species' values: nothing it gained up to the end of that day counts.
+   graveLog keeps one entry a day; a drowning undone that day (back under the cap) is -1. */
+export function resetDay(p, k) {
+  let day = "";
+  const log = p.graveLog && typeof p.graveLog === "object" ? p.graveLog : {};
+  for (const key of Object.keys(log)) if (Number(log[key]) === k && key >= C.TRAIN.drownSince && key > day) day = key;
+  return day;
+}
 /* p's pet k as a racer: stats now, races and wins (purse races and old races alike), and its
    tricks. skip: spend ids left out (a race still running on this page).
-   Points come from training; old races (before TRAIN.since) and old 1v1 wins keep theirs. */
+   Points come from training; old races (before TRAIN.since) and old 1v1 wins keep theirs.
+   A drowning (resetDay) clears every point gained up to that day; races, wins and tricks stay.
+   The dragon: each visit starts from its own level (dragonStart), and its race records count from
+   the arrival day; its training and tricks stay with it from visit to visit (rev 1.57.3). */
 export function statsOf(p, k, skip) {
-  const base = baseStats(k), d = base.map(() => 0), cut = C.TRAIN.since;
+  const base = baseStats(k), d = base.map(() => 0), cut = C.TRAIN.since, reset = resetDay(p, k);
   let races = 0, wins = 0, sessions = 0, since = "";
-  if (k === C.MYSTERY_KIND) {                                     /* the dragon (rev 1.53.0): this visit's start and records only */
+  if (k === C.MYSTERY_KIND) {
     since = dragonArrival(p);
     if (since) dragonStart(p.name, since).d.forEach((v, i) => { d[i] += v; });
   }
-  const skipped = s => (skip && skip.has(s.id)) || (since && dayOf(s) < since);
+  const left = s => !!(skip && skip.has(s.id));
+  const skipped = s => left(s) || (since && dayOf(s) < since);
+  const counts = s => !reset || dayOf(s) > reset;                          /* points after the last drowning */
   for (const s of spendsBy(p, C.RACE_KIND)) {
     if (Number(s.pet) !== k || skipped(s)) continue;
     races++;
     if (Number(s.place) === 1) wins++;
-    if (Array.isArray(s.d) && dayOf(s) < cut) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.d[i]) || 0;
+    if (Array.isArray(s.d) && dayOf(s) < cut && counts(s)) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.d[i]) || 0;
   }
   for (const s of spendsBy(p, C.TRAIN.kind)) {
-    if (Number(s.pet) !== k || skipped(s)) continue;
+    if (Number(s.pet) !== k || left(s)) continue;                         /* training carries over, the dragon's too */
     sessions++;
-    if (Array.isArray(s.gain)) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.gain[i]) || 0;
+    if (Array.isArray(s.gain) && counts(s)) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.gain[i]) || 0;
   }
   /* 1v1 wins before training (rev 1.56.0): +1 to the stat the race drew (g). */
   for (const q of people()) for (const s of spendsBy(q, C.DUEL.kind)) {
-    if (s.role !== "take" || !(Number(s.g) >= 0) || dayOf(s) >= cut || skipped(s)) continue;
+    if (s.role !== "take" || !(Number(s.g) >= 0) || dayOf(s) >= cut || skipped(s) || !counts(s)) continue;
     const won = q.name === p.name ? Number(s.pet) === k && !!s.win : s.from === p.name && Number(s.vs) === k && !s.win;
     if (won) d[Number(s.g)] = (d[Number(s.g)] || 0) + 1;
   }
   const st = base.map((b, i) => clamp(b + d[i], lowOf(b), highOf(b)));
-  return { kind: k, base, st, cap: base.map(highOf), races, wins, sessions, tricks: tricksOf(p, k, since), since };
+  return { kind: k, base, st, cap: base.map(highOf), races, wins, sessions, tricks: tricksOf(p, k), since, reset };
 }
 export const rating = st => Math.round(sum(st) / N_STATS);
 /* The rank letter for a rating, and its index in C.RANKS. */

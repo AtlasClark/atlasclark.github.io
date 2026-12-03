@@ -1,4 +1,8 @@
 [
+  { "rev": "1.57.3", "notes": [
+    "Drowning a pet now resets its race stats. It keeps its tricks.",
+    "Your dragon keeps the training and tricks you gave it when it comes back."
+  ] },
   { "rev": "1.57.2", "notes": [
     "Training has a \"Show me around\" tour and a Guide that slides out with every rule and number."
   ] },

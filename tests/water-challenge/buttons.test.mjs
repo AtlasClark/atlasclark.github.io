@@ -22,3 +22,12 @@ test("filled accent buttons and the selected tab use the darkened accent", () =>
   assert.match(CSS, /\.tab\[aria-selected="true"\] \{ background: var\(--accent-btn\)/);
   assert.match(CSS, /:root \{ --accent-btn: color-mix\(/);
 });
+
+test("buttons filled with a player's glass colour darken it for white text (rev 1.57.3)", () => {
+  for (const sel of [".btn.quick", "#plinkoDrop", "#trGo"]) {
+    const m = CSS.match(new RegExp(sel.replace(/[.#]/g, c => "\\" + c) + " \{ background: ([^;]+);"));
+    assert.ok(m, sel);
+    assert.match(m[1], /color-mix\(in srgb, var\(--pc, var\(--accent\)\) 52%, #000\)/, sel);
+  }
+  assert.doesNotMatch(CSS, /background: var\(--pc\);/, "no bare player colour behind white text");
+});

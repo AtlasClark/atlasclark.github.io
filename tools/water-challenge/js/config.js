@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.57.2";
-export const APP_VERSION = "web 1.57.2";   /* stamped as writerVersion */
+export const REV         = "rev 1.57.3";
+export const APP_VERSION = "web 1.57.3";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -84,6 +84,7 @@ export const RACE = { lanes: 6, perPet: 3, shellBets: [2, 5, 10], tokenBet: 1, t
                       countSecs: 3, endSecs: 2.5, rate: 1.35, laughSecs: 2.8 };     /* rate: the track plays this much faster than the race's clock */
 /* Training (rev 1.57.0): pets grow by training, not by racing. Races pay purses only.
    since: from this day race and 1v1 records give no stat points (older ones keep theirs).
+   drownSince (rev 1.57.3): a drowning from this day on puts the pet's stats back to its species' values.
    Energy comes from today's water: energyMax at 100% of the day's goal, none past it.
    A session at a facility costs energy and raises its stat (main) and a linked one (link).
    Below `safe` energy a session can fail (failStep % per point under it): no gain, the
@@ -93,7 +94,7 @@ export const RACE = { lanes: 6, perPet: 3, shellBets: [2, 5, 10], tokenBet: 1, t
    shared session, and a friend (bond >= friendAt) multiplies the gain by friend.
    Mood (-2 Awful .. 2 Great) multiplies gains; a lucky session (hit) is x hitMult and
    lifts mood; a treat lifts it for treatCost shells, one a pet a day. */
-export const TRAIN = { kind: "train", since: "2026-12-03", energyMax: 100,
+export const TRAIN = { kind: "train", since: "2026-12-03", drownSince: "2026-12-04", energyMax: 100,
                        cost: [18, 20, 18, 20, 6], link: [1, 3, 4, 0, 1], main: [3, 3.5, 4, 4.5, 5], focusMain: 0.8,
                        side: 1.1, safe: 50, failStep: 1.5, focusFail: 0.5, failLose: 2,
                        facEvery: 12, facMax: 5, crewMax: 5, show: 0.55, perFac: 3,
