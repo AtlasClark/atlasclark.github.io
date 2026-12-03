@@ -29,7 +29,7 @@ import { goalWave } from "./hydfx.js";
 import { holidayGoal, seasonsOn, setSeasonsOn, seasonOf } from "./themefx.js";
 import { ui, render, setTab, setMsg, showBanner, tickMasks, relayout, forceRebuild, resetIcons,
          toggleSwatches, auditStreak, showDiag, closeOverlays, fillSettings, renderRoster,
-         renderActivityNow, showUnlock, uiHooks, htaDismiss, togglePetFold, renderSync } from "./ui.js";
+         renderActivityNow, showUnlock, uiHooks, htaDismiss, togglePetFold, renderSync, setHapFilter } from "./ui.js";
 import { $, esc, bus, todayKey, localStamp, fmt, fmtOz, trim, parseKey, shiftKey, clockStamp, monthDayOk } from "./util.js";
 import { EVENTS, eventDefault } from "./art.js";
 
@@ -875,6 +875,7 @@ function wire() {
     const r = g.getBoundingClientRect();
     openPour(card.dataset.name, r.left + r.width / 2, r.top + r.height / 2);
   });
+  $("hapChips").onclick = e => { const b = e.target.closest("[data-hap]"); if (b) setHapFilter(b.dataset.hap); };
   $("activity").onclick = e => {
     const b = e.target.closest("[data-act=undo]"), row = e.target.closest("li.pour");
     if (!b || !row) return;

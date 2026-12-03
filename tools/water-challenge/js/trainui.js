@@ -122,8 +122,7 @@ function renderCard(p, k) {
     '<span class="tr-apt" title="How well it suits each distance">' + C.DISTANCES.map(d => d.name + ' <b>' + aptitude(me.st, d.key) + '</b>').join(' &middot; ') + '</span></div>' +
     '<span class="dim">' + me.sessions + ' session' + (me.sessions === 1 ? '' : 's') + ' &middot; ' + me.races + ' race' + (me.races === 1 ? '' : 's') + ', ' + me.wins + ' won &middot; races in the ' + esc(top.name) + '</span>' +
     (me.reset ? '<span class="tr-reset">Drowned ' + esc(prettyDay(me.reset)) + '. Stats reset</span>' : '') +
-    '<div><button type="button" class="btn small muted tr-treat" data-act="treat"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>Treat &middot; ' + T.treatCost +
-    ' shells</button>' + (why && why !== "Already in a great mood." ? '' : '') + '</div></div></div>' +
+    '<div><button type="button" class="btn small muted tr-treat" data-act="treat"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>' + (why === "One treat a day." ? 'Fed today' : 'Treat &middot; ' + T.treatCost + ' shells') + '</button>' + (why && why !== "Already in a great mood." ? '' : '') + '</div></div></div>' +
     '<div class="tr-stats">' + STATS.map((n, i) => {
       const g = pv.gain[i], got = pop ? pop.gain[i] : 0;
       return '<div class="trs' + (i === pick.fac ? ' sel' : '') + '"><span>' + n + '</span><div class="bar" title="Species ' + me.base[i] + ' &middot; limit ' + me.cap[i] + '">' +

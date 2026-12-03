@@ -406,7 +406,14 @@ function renderActivity() {
   pours.sort((a, b) => b.at - a.at);
   if (ui.armed && !pours.some(x => x.e.eid === ui.armed)) ui.armed = "";
 
-  const h = pets.map(a => {
+  const groups = { all: pets.length, pets: 0, casino: 0, training: 0, shop: 0 };
+  for (const a of pets) { a.group = hapGroup(a); groups[a.group]++; }
+  if (hapFilter !== "all" && !groups[hapFilter]) hapFilter = "all";        /* a chip with nothing left falls back */
+  setHtml("hapChips", HAP_GROUPS.filter(g => g.key === "all" || groups[g.key]).map(g =>
+    '<button type="button" class="hap-chip" data-hap="' + g.key + '" aria-pressed="' + (hapFilter === g.key) + '">' + g.name +
+    ' <span class="n">' + groups[g.key] + '</span></button>').join(""));
+  $("hapChips").hidden = pets.length === 0;
+  const h = pets.filter(a => hapFilter === "all" || a.group === hapFilter).map(a => {
     const when = '<span class="t">' + (a.ts ? esc(prettyTime(a.ts)) : "today") + '</span>';
     if (a.kind === "medal") return '<li class="ev-pet"><span class="tag">medal</span><i class="medalico"></i><strong>' + esc(a.p.name) +
                                    '</strong> won yesterday: +' + a.n + ' shells and a medal for today</li>';
@@ -432,6 +439,10 @@ function renderActivity() {
            when + '<strong>' + esc(a.p.name) + '</strong> drowned the ' +
            esc(petLabel(a.pet)) + '</li>';
   });
+  setHtml("happenings", h.length ? h.join("") : '<p class="empty-state">' + (pets.length ? 'Nothing of that kind yet today.' : 'Quiet so far today.') + '</p>');
+  const oz = pours.reduce((t, x) => t + (Number(x.e.oz) || 0), 0);
+  setHtml("poursEyebrow", pours.length ? 'Today &middot; ' + pours.length + ' pour' + (pours.length === 1 ? '' : 's') + ' &middot; ' + fmt(oz) + ' fl oz' : 'Today');
+  const hp = [];
   for (const { p, e } of pours.slice(0, C.ACTIVITY_LIMIT)) {
     const armed = ui.armed === e.eid, by = e.by === C.HIDRATE_TAG ? C.HIDRATE_LABEL : e.by;
     let note = "";
@@ -440,13 +451,37 @@ function renderActivity() {
       note = '<div class="undo-note">Remove ' + fmt(e.oz) + ' oz from ' + esc(p.name) + '?' + (fx ? ' ' + esc(fx[0].toUpperCase() + fx.slice(1)) + '.' : '') +
              ' Click again to confirm.</div>';
     }
-    h.push('<li class="pour' + (armed ? " armed" : "") + '" data-name="' + ja(p.name) + '" data-eid="' + esc(e.eid) + '">' +
+    hp.push('<li class="pour' + (armed ? " armed" : "") + '" data-name="' + ja(p.name) + '" data-eid="' + esc(e.eid) + '">' +
            '<button type="button" class="undo-x" data-act="undo" title="Remove this pour">' + (armed ? "remove" : "undo") + '</button>' +
            (by ? '<span class="by" title="who logged it">' + esc(by) + '</span>' : '') +
            '<span class="t">' + esc(prettyTime(e.ts)) + '</span><strong>' + esc(p.name) + '</strong> added ' +
            fmt(e.oz) + ' fl oz' + note + '</li>');
   }
-  setHtml("activity", h.length ? h.join("") : '<p class="empty-state">No entries yet today. Start drinking.</p>');
+  setHtml("activity", hp.length ? hp.join("") : '<p class="empty-state">No pours yet today. Start drinking.</p>');
+}
+
+/* Happenings (rev 1.57.5): everything but pours, in its own panel, with a filter kept per browser. */
+const HAP_GROUPS = [{ key: "all", name: "All" }, { key: "pets", name: "Pets" }, { key: "casino", name: "Casino" },
+                    { key: "training", name: "Training" }, { key: "shop", name: "Shop" }];
+const HAP_KEY = "awc-happenings";
+let hapFilter = (() => { try { const v = localStorage.getItem(HAP_KEY); return HAP_GROUPS.some(g => g.key === v) ? v : "all"; } catch { return "all"; } })();
+export function setHapFilter(key) {
+  if (!HAP_GROUPS.some(g => g.key === key)) return;
+  hapFilter = key;
+  try { localStorage.setItem(HAP_KEY, key); } catch { }
+  renderActivity();
+}
+const CASINO_KINDS = () => ["plinko", C.SPLINKO_KIND, C.RACE_KIND, C.TOSS.kind, C.BJ.kind, C.DUEL.kind];
+const TRAINING_KINDS = () => [C.TRAIN.kind, C.TRAIN.treatKind, C.TRICK_KIND];
+function hapGroup(a) {
+  if (a.kind === "medal" || a.kind === "roll" || a.kind === "grave" || a.kind === "boss") return "pets";
+  if (a.kind === "plinko" || a.kind === "splinko" || a.kind === "races" || a.kind === "bj" || a.kind === "tosses") return "casino";
+  if (a.kind === "train") return "training";
+  if (a.kind === "spend") {
+    if (CASINO_KINDS().includes(a.s.kind)) return "casino";
+    if (TRAINING_KINDS().includes(a.s.kind)) return "training";
+  }
+  return "shop";                                                    /* buys, rerolls, shards, looks, the exchange */
 }
 
 export function renderActivityNow() { renderActivity(); }

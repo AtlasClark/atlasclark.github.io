@@ -204,7 +204,7 @@
         </div>
       </div>
 
-      <div class="dashboard-grid">
+      <div class="dash-wrap"><div class="dashboard-grid">
         <div class="panel">
           <div class="panel-heading">
             <strong id="leaderBadge" class="leader-badge">&nbsp;</strong>
@@ -213,14 +213,22 @@
           </div>
           <ol id="leaderboard" class="lb-list"></ol>
         </div>
-        <div class="panel">
+        <div class="panel act-panel">
           <div class="panel-heading">
-            <p class="eyebrow">Latest pours</p>
-            <h2>Recent activity</h2>
+            <p class="eyebrow" id="poursEyebrow">Today</p>
+            <h2>Pours</h2>
           </div>
           <ul id="activity" class="activity-list"></ul>
         </div>
-      </div>
+        <div class="panel act-panel hap-panel">
+          <div class="panel-heading">
+            <p class="eyebrow">Pets, shop, casino, training</p>
+            <h2>Happenings</h2>
+          </div>
+          <div id="hapChips" class="hap-chips" role="group" aria-label="Show"></div>
+          <ul id="happenings" class="activity-list"></ul>
+        </div>
+      </div></div>
     </section>
 
     <section id="view-history" hidden>

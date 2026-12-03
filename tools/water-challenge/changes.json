@@ -1,4 +1,11 @@
 [
+  { "rev": "1.57.5", "notes": [
+    "Recent activity is now two panels: Pours, and Happenings for everything else.",
+    "Happenings can show just pets, the casino, training or the shop."
+  ] },
+  { "rev": "1.57.4", "notes": [
+    "The treat button greys out and says \"Fed today\" once a pet has had its treat."
+  ] },
   { "rev": "1.57.3", "notes": [
     "Drowning a pet now resets its race stats. It keeps its tricks.",
     "Your dragon keeps the training and tricks you gave it when it comes back."

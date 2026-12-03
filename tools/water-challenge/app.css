@@ -1200,14 +1200,30 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 @keyframes radOut { to { opacity: 0; transform: scale(.6); } }
 
 /* ---- panels ---- */
-.dashboard-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 22px; }
-/* Side by side, the activity card stretches to the leaderboard's height: its list fills the card
-   (it stopped at 380 px and left a blank band under it). Stacked, the 380 px cap stays. */
-.dashboard-grid { container-type: inline-size; }
-@container (min-width: 862px) {
-  .dashboard-grid > .panel:has(.activity-list) { display: flex; flex-direction: column; }
-  .dashboard-grid .activity-list { flex: 1 1 0; min-height: 260px; max-height: none; }
+/* Leaderboard, Pours and Happenings (rev 1.57.5): three across when there is room; else the
+   leaderboard and pours side by side with happenings under them; else stacked. Side by side, a
+   list fills its card to the leaderboard's height; a full-width or stacked list keeps the 380 px cap. */
+.dash-wrap { container-type: inline-size; }
+.dashboard-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+@container (min-width: 760px) {
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .dashboard-grid > .hap-panel { grid-column: 1 / -1; }
+  .dashboard-grid > .act-panel:not(.hap-panel) { display: flex; flex-direction: column; }
+  .dashboard-grid > .act-panel:not(.hap-panel) .activity-list { flex: 1 1 0; min-height: 260px; max-height: none; }
 }
+@container (min-width: 1180px) {
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr); }
+  .dashboard-grid > .hap-panel { grid-column: auto; }
+  .dashboard-grid > .act-panel { display: flex; flex-direction: column; }
+  .dashboard-grid > .act-panel .activity-list { flex: 1 1 0; min-height: 260px; max-height: none; }
+}
+.hap-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px; }
+.hap-chip { border: 1px solid var(--chip-line); border-radius: 999px; padding: 3px 10px; background: var(--pc-bg); color: var(--ink-2);
+  font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.hap-chip:hover { background: var(--pc-hover); }
+.hap-chip .n { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hap-chip[aria-pressed="true"] { background: var(--accent-btn); border-color: var(--accent-btn); color: #fff; }
+.hap-chip[aria-pressed="true"] .n { color: rgba(255, 255, 255, .85); }
 .panel { background: var(--panel); border: 1px solid var(--card-edge); border-radius: 24px; padding: 22px 24px; box-shadow: var(--shadow); min-width: 0; }
 .panel-heading { margin-bottom: 14px; }
 .panel-heading h2 { margin: 3px 0 0; font-size: 22px; color: var(--title); font-weight: 700; }
@@ -1234,13 +1250,13 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 .activity-list .t { display: inline-block; width: 74px; color: var(--fainter); font-size: 12px; font-variant-numeric: tabular-nums; }
 .activity-list .by { float: right; color: var(--faint); font-size: 12px; font-weight: 700; background: var(--solid-2); border-radius: 999px; padding: 2px 9px; margin-left: 8px; }
 .activity-list strong { color: var(--ink-2); }
-#activity li.ev-pet { background: color-mix(in srgb, var(--gold-bg) 60%, transparent); }
-#activity li.ev-pet .t, #activity li.ev-grave .t { font-weight: 800; letter-spacing: .04em; }
-#activity li.ev-pet .rar { color: var(--gold-ink); font-size: 10.5px; font-weight: 700; }
-#activity li.ev-grave { background: color-mix(in srgb, var(--silver-bg) 70%, transparent); }
-#activity li.ev-pet, #activity li.ev-grave, #activity li.ev-boss { padding-left: 6px; padding-right: 6px; border-radius: 8px; }
-#activity li.ev-boss { background: color-mix(in srgb, var(--gold-bg) 85%, transparent); font-weight: 600; }   /* monster week: the last hit */
-#activity li.ev-boss .t { font-weight: 800; letter-spacing: .04em; }
+#happenings li.ev-pet { background: color-mix(in srgb, var(--gold-bg) 60%, transparent); }
+#happenings li.ev-pet .t, #happenings li.ev-grave .t { font-weight: 800; letter-spacing: .04em; }
+#happenings li.ev-pet .rar { color: var(--gold-ink); font-size: 10.5px; font-weight: 700; }
+#happenings li.ev-grave { background: color-mix(in srgb, var(--silver-bg) 70%, transparent); }
+#happenings li.ev-pet, #happenings li.ev-grave, #happenings li.ev-boss { padding-left: 6px; padding-right: 6px; border-radius: 8px; }
+#happenings li.ev-boss { background: color-mix(in srgb, var(--gold-bg) 85%, transparent); font-weight: 600; }   /* monster week: the last hit */
+#happenings li.ev-boss .t { font-weight: 800; letter-spacing: .04em; }
 .ev-boss .tag { background: var(--gold-ink-2); color: var(--gold-bg); }
 .activity-list .tag { float: right; margin-left: 8px; padding: 2px 9px; border-radius: 999px; font-size: 10.5px;
   font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
@@ -1752,9 +1768,9 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .buy-cell.owned .bp, .buy-cell.buried .bp { color: var(--faint); font-weight: 700; }
 .buy-cell.buried .pi { opacity: .9; filter: none; }
 .buy-cell .bp small { font-size: 9px; font-weight: 700; color: var(--faint); text-transform: uppercase; }
-#activity li.ev-grave .tag.bonus { background: var(--gold-bg); color: var(--gold-ink-2); }
-#activity li.ev-shop { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); padding-left: 6px; padding-right: 6px; border-radius: 8px; }
-#activity li.ev-shop .tag { background: var(--accent-soft); color: var(--accent-ink); }
+#happenings li.ev-grave .tag.bonus { background: var(--gold-bg); color: var(--gold-ink-2); }
+#happenings li.ev-shop { background: color-mix(in srgb, var(--accent-soft) 70%, transparent); padding-left: 6px; padding-right: 6px; border-radius: 8px; }
+#happenings li.ev-shop .tag { background: var(--accent-soft); color: var(--accent-ink); }
 
 /* ---- pet unlock card ---- */
 .unlock { position: fixed; inset: 0; z-index: 96; display: grid; place-items: center; pointer-events: none; padding: 16px; }
@@ -2171,3 +2187,6 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 
 /* Training card: a pet whose stats a drowning reset (rev 1.57.3) */
 .tr-reset { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 700; color: var(--bad); }
+
+/* Training: a button that can't be used now looks it (rev 1.57.4): the treat once fed, trick slots out of reach */
+#view-train .btn:disabled { opacity: .5; filter: grayscale(.6); cursor: default; transform: none; }
