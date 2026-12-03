@@ -22,6 +22,7 @@ try { Object.assign(pick, JSON.parse(localStorage.getItem(PICK_KEY) || "{}")); }
 const keep = () => { try { localStorage.setItem(PICK_KEY, JSON.stringify(pick)); } catch { } };
 
 const shells = n => n + " shell" + (n === 1 ? "" : "s");
+const one = n => (Math.round(n * 10) / 10).toFixed(1);                 /* values to one decimal (rev 1.57.1) */
 const px = n => n.toFixed(2);
 const pct = v => (v > 0 ? "+" : v < 0 ? "&minus;" : "") + Math.abs(v).toFixed(1) + "%";
 const tide = v => v > 0.005 ? "up" : v < -0.005 ? "down" : "flat";
@@ -110,7 +111,7 @@ function renderDesk(p) {
     '<span><b>' + n.week + '</b> this week' + (n.activity < 1 ? ' <span class="dim">&middot; idle pets slip</span>' : '') + '</span>' +
     '<span>' + kb.investors + ' investor' + (kb.investors === 1 ? '' : 's') + '</span>');
   const w = h ? worth(h) : null;
-  setHtml("mkPos", h ? 'Your stake is worth <b>' + shells(w.cash) + '</b> &middot; <span class="' + tide(w.gain) + '">' + gainTxt(w.gain) + '</span> on ' + shells(Math.round(h.paid)) + ' put in'
+  setHtml("mkPos", h ? 'Your stake is worth <b>' + one(w.value) + ' shells</b>' + (Math.abs(w.value - w.cash) >= 0.05 ? ' <span class="dim">(sells for ' + w.cash + ')</span>' : '') + ' &middot; <span class="' + tide(w.gain) + '">' + gainTxt(w.gain) + '</span> on ' + shells(Math.round(h.paid)) + ' put in'
     : p && s.owner === p.name ? 'Your own pet. Race it to collect its pot: <b>' + kb.pot.toFixed(1) + '</b> shells waiting.'
     : 'You hold none. ' + Math.round(C.MARKET.fee * 100) + '% of what you put in goes to ' + esc(s.owner) + '&rsquo;s kickback pot.');
   if (document.activeElement !== $("mkAmt")) $("mkAmt").value = pick.amt || "";
@@ -168,9 +169,9 @@ function renderHold(p) {
     const h = held[key], w = worth(h), s = stockOf(key);
     tot += w.value; paid += h.paid;
     return '<li data-key="' + esc(key) + '">' + icon(h.k) + '<span class="mk-id"><b>' + esc(s ? s.sym : symOf(h.owner, h.k)) + '</b><span>' + esc(h.owner) + '&rsquo;s ' + esc(petLabel(h.k)) + '</span></span>' +
-      '<span class="mk-hv"><span class="shellico sm"></span><b>' + w.cash + '</b><span class="' + tide(w.gain) + '">' + gainTxt(w.gain) + ' (' + pct(h.paid > 0 ? (w.value / h.paid - 1) * 100 : 0) + ')</span></span></li>';
+      '<span class="mk-hv"><span class="shellico sm"></span><b>' + one(w.value) + '</b><span class="' + tide(w.gain) + '">' + gainTxt(w.gain) + ' (' + pct(h.paid > 0 ? (w.value / h.paid - 1) * 100 : 0) + ')</span></span></li>';
   });
-  setHtml("mkHold", '<p class="mk-tot">Worth now: <span class="shellico sm"></span><b>' + Math.round(tot) + '</b> <span class="' + tide(tot - paid) + '">' + gainTxt(tot - paid) + '</span></p>' +
+  setHtml("mkHold", '<p class="mk-tot">Worth now: <span class="shellico sm"></span><b>' + one(tot) + '</b> <span class="' + tide(tot - paid) + '">' + gainTxt(tot - paid) + '</span></p>' +
     '<ul class="mk-hold">' + rows.join("") + '</ul>');
 }
 
@@ -191,7 +192,7 @@ async function trade(act) {
     await hooks.settle();
   });
   busy = false;
-  if (sp) setMsg(sp.role === "buy" ? "Invested " + shells(sp.amt) + " in " + s.name + "." : "Sold " + s.sym + " for " + shells(sp.got) + ".", true);
+  if (sp) setMsg(sp.role === "buy" ? "Invested " + shells(sp.amt) + " in " + s.name + " (" + sp.fee + " to " + s.owner + "’s pot)." : "Sold " + s.sym + " for " + shells(sp.got) + ".", true);
   else if (why) setMsg(why);
   renderMarket();
 }

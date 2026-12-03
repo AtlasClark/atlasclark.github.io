@@ -172,3 +172,14 @@ test("taking a pet off freezes its price; investors sell at that price", async (
   await shop.listPet(ada, 3);
   assert.notEqual(mk.stockOf(key).now.price, before, "listed again: the live price, last places and all");
 });
+
+test("a stake's value rounds to cents first: 9.4999999 sells for 10, not 9 (rev 1.57.1)", async () => {
+  const { ada, ben } = await team();
+  assert.ok(await shop.listPet(ada, 3));
+  const key = mk.stockKey("Ada", 3), px = mk.stockOf(key).now.price;
+  const h = { owner: "Ada", k: 3, units: Math.round(9.5 / px * 1e9) / 1e9, paid: 10 };
+  const w = mk.worth(h);
+  assert.equal(w.value, 9.5);
+  assert.equal(w.cash, 10);
+  void ben;
+});

@@ -169,7 +169,7 @@ function renderTricks(p, k) {
     (t ? esc(t.name) : i === 1 && !slot2 ? 'Opens at rank B' : 'Empty') + '</span>'; };
   setHtml("trTricks", '<div class="tt-slots"><b>' + esc(petLabel(k)) + '</b> ' + slotLine(0) + slotLine(1) + '</div><ul class="tt-list">' + C.TRICKS.map(t => {
     const known = me.tricks.includes(t.key);
-    const btn = i => { const why = learnBlock(p, k, t.key, i); return '<button type="button" class="btn small' + (i ? ' muted' : '') + '" data-trick="' + t.key + '" data-slot="' + i + '"' +
+    const btn = i => { const why = learnBlock(p, k, t.key, i); return '<button type="button" class="btn small" data-trick="' + t.key + '" data-slot="' + i + '"' +
       (why ? ' disabled title="' + esc(why) + '"' : '') + '>' + (me.tricks[i] ? 'Swap ' : 'Slot ') + (i + 1) + '</button>'; };
     return '<li class="' + (known ? 'known' : '') + '"><div><b>' + esc(t.name) + '</b> <span class="dim">' + STATS[t.stat] + '</span><p>' + esc(t.text) + '</p></div>' +
            '<div class="tt-buy">' + (known ? '<span class="pill good">known</span>' : '<span class="tt-cost"><span class="shellico sm"></span>' + t.cost + '</span>' + btn(0) + btn(1)) + '</div></li>';

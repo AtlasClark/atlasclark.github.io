@@ -119,7 +119,8 @@ export function holdings(p) {
 export function worth(h) {
   const s = h && stockOf(stockKey(h.owner, h.k));
   const value = s ? h.units * s.now.price : 0;
-  return { value, cash: Math.round(value), gain: value - (h ? h.paid : 0) };
+  const cents = Math.round(value * 100) / 100;      /* 9.4999999 is 9.50: round to cents first (rev 1.57.1) */
+  return { value: cents, cash: Math.round(cents), gain: cents - (h ? h.paid : 0) };
 }
 export const stockSpent = p => spendsBy(p, M.kind).reduce((a, s) => a + (s.role === "buy" ? Number(s.amt) || 0 : 0), 0);
 export const stockBack = p => spendsBy(p, M.kind).reduce((a, s) => a + (s.role === "sell" ? Number(s.got) || 0 : 0), 0);

@@ -1,4 +1,9 @@
 [
+  { "rev": "1.57.1", "notes": [
+    "Stock values show to one decimal, so small gains show up.",
+    "Selling a stake no longer rounds a half shell down.",
+    "Buttons and tabs are easier to read in every theme."
+  ] },
   { "rev": "1.57.0", "notes": [
     "New Training tab: your water fills your energy, and energy trains your pets.",
     "Races now pay a purse for 1st to 3rd and no longer change stats.",

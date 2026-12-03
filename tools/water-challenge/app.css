@@ -1030,7 +1030,7 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
   border: 1px solid var(--chip-line); background: var(--card); color: var(--accent-ink);
   border-radius: 999px; padding: 9px 22px; font-weight: 800; transition: background .15s, color .15s;
 }
-.tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tab[aria-selected="true"] { background: var(--accent-btn); border-color: var(--accent-btn); color: #fff; }
 
 /* ---- glasses ---- */
 .glasses-grid { position: relative; display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; margin: 0 auto 26px; min-height: 60px; max-width: none; }
@@ -1136,11 +1136,20 @@ h1 { margin: 4px 0 0; font-size: clamp(30px, 5vw, 52px); letter-spacing: -.04em;
 .unit { color: var(--faint); margin-left: 7px; font-size: 13px; }
 .btn {
   border: 0; border-radius: 12px; padding: 10px 17px; font-weight: 800; color: #fff;
+  background: #3f6f93;              /* white text needs a fill: a plain .btn must never fall back to the browser's pale grey */
   box-shadow: 0 8px 18px rgba(25,88,126,.14); transition: filter .16s, transform .12s;
 }
 .btn:hover { filter: brightness(1.06); }
 .btn:active { transform: translateY(1px); }
-.btn.primary { background: var(--accent); }
+.btn.primary { background: var(--accent-btn); }
+/* Filled buttons carry white text, so they use the accent darkened to at least 4.5:1 (rev 1.57.1):
+   a little in light mode, more in dark mode (its accents are pale), most for the bright monster weeks.
+   Atlas keeps its lime with dark text. */
+:root { --accent-btn: color-mix(in srgb, var(--accent) 80%, #000); }
+:root[data-theme="dark"] { --accent-btn: color-mix(in srgb, var(--accent) 64%, #000); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --accent-btn: color-mix(in srgb, var(--accent) 64%, #000); } }
+:root[data-holiday^="m-"] { --accent-btn: color-mix(in srgb, var(--accent) 56%, #000); }
+:root[data-holiday="atlas"] { --accent-btn: var(--accent); }
 .btn.muted { background: #73889a; }
 .btn.danger { background: #c4434f; }
 .btn.small { padding: 3px 11px; font-size: 11.5px; box-shadow: none; }
@@ -1393,7 +1402,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .roster-row { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); font-size: 12.5px; }
 .roster-row .rn { flex: 1; font-weight: 700; color: var(--ink-2); }
 .roster-row .rs { color: var(--faint); font-size: 11.5px; }
-.roster-row .btn.small { background: var(--accent); }
+.roster-row .btn.small { background: var(--accent-btn); }
 .roster-row.away .rn { color: var(--fainter); }
 
 .gate { z-index: 95; display: grid; place-items: center; padding: 16px; }
@@ -1674,7 +1683,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .shard-tier .sn { grid-column: 1 / -1; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .shard-tier .btn, .shard-tier .sx { grid-column: 1 / -1; justify-self: start; }
 .shard-tier .btn { display: inline-flex; align-items: center; gap: 3px; padding: 3px 9px; font-size: 11.5px;
-  background: var(--accent); color: #fff; border: 1px solid var(--accent); }
+  background: var(--accent-btn); color: #fff; border: 1px solid var(--accent-btn); }
 .shard-tier .btn:disabled { background: var(--solid); color: var(--muted); border-color: var(--chip-line); cursor: default; filter: none; }
 .shard-tier .sx { font-size: 11px; }
 .shardico { display: inline-block; width: 9px; height: 12px; margin-right: 2px; vertical-align: -1px; }
