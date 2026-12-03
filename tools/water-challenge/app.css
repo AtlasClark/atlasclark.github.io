@@ -2115,3 +2115,55 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .rf-tr { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 6px; background: var(--gold-bg); color: var(--gold-ink-2); font-size: 10px; font-weight: 800; vertical-align: 1px; }
 .race-field.pf .rf-head, .race-field.pf .rf-row { grid-template-columns: 34px 34px minmax(0, 1fr) 52px 110px; }
 @media (max-width: 560px) { .race-field.pf .rf-head, .race-field.pf .rf-row { grid-template-columns: 30px 30px minmax(0, 1fr) 90px; } }
+
+/* ---- Training: tour and guide (rev 1.57.2) ---- */
+.tr-help { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#trTour.new { position: relative; }
+#trTour.new::after { content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--gold-ink, #d9a21b); box-shadow: 0 0 0 2px var(--solid); animation: tourPing 1.6s ease-out infinite; }
+@keyframes tourPing { 0% { transform: scale(1); } 50% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.tour { position: fixed; inset: 0; z-index: 900; }
+.tour-block { position: absolute; inset: 0; }
+.tour-hole { position: fixed; border-radius: 14px; box-shadow: 0 0 0 200vmax rgba(4, 14, 24, .62), 0 0 0 2px var(--accent) inset;
+  pointer-events: none; transition: left .28s ease, top .28s ease, width .28s ease, height .28s ease; }
+.tour-card { position: fixed; width: min(330px, calc(100vw - 20px)); padding: 16px 18px 14px; border-radius: 16px; background: var(--solid);
+  color: var(--ink); border: 1px solid var(--line-2); box-shadow: 0 18px 50px rgba(0, 0, 0, .35); outline: none;
+  transition: left .28s ease, top .28s ease; }
+.tour-card h3 { margin: 2px 0 6px; font-size: 17px; color: var(--title); }
+.tour-text { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.tour-step { margin: 0; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tour-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.tour-x, .tg-x { position: absolute; top: 8px; right: 10px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent;
+  color: var(--muted); font-size: 22px; line-height: 1; }
+.tour-x:hover, .tg-x:hover { background: var(--pc-bg); color: var(--ink); }
+.tour.still .tour-hole, .tour.still .tour-card { transition: none; }
+@media (max-width: 639px) { .tour-card { width: calc(100vw - 20px); } }
+
+.tr-guide { position: fixed; inset: 0 0 0 auto; margin: 0; height: 100%; max-height: 100%; width: min(440px, 100vw); max-width: 100vw; padding: 0;
+  border: 0; border-left: 1px solid var(--line-2); border-radius: 18px 0 0 18px; background: var(--solid); color: var(--ink);
+  box-shadow: -18px 0 50px rgba(0, 0, 0, .25); }
+.tr-guide[open] { display: flex; flex-direction: column; animation: guideIn .26s ease-out; }
+.tr-guide::backdrop { background: var(--scrim); }
+@keyframes guideIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.tg-head { position: relative; display: flex; align-items: center; gap: 10px; padding: 18px 56px 14px 22px; border-bottom: 1px solid var(--line-2); }
+.tg-head h3 { margin: 0; flex: 1; font-size: 19px; color: var(--title); }
+.tg-head .tg-x { top: 50%; transform: translateY(-50%); }
+.tg-body { flex: 1; overflow-y: auto; padding: 14px 22px 26px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.tg-body section { margin-top: 16px; }
+.tg-body h4 { margin: 0 0 4px; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.tg-body ul { margin: 0; padding-left: 18px; }
+.tg-body li { margin: 3px 0; }
+.tg-body li::marker { color: var(--accent); }
+.tg-loop { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; counter-reset: tg; }
+.tg-loop li { counter-increment: tg; padding: 9px 8px; border-radius: 12px; background: var(--pc-bg); text-align: center; font-size: 12px; }
+.tg-loop li::before { content: counter(tg); display: block; font-size: 11px; font-weight: 800; color: var(--muted); }
+.tg-loop b { display: block; font-size: 14px; color: var(--title); }
+.tg-loop span { color: var(--muted); }
+.tg-tab { width: 100%; border-collapse: collapse; margin: 6px 0 8px; font-size: 12.5px; }
+.tg-tab th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 700; padding: 4px 6px; border-bottom: 1px solid var(--line-2); }
+.tg-tab td { padding: 5px 6px; border-bottom: 1px solid var(--line); }
+.tg-tricks { margin: 6px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 12.5px; }
+.tg-tricks dt { font-weight: 700; color: var(--ink); }
+.tg-tricks dd { margin: 0; }
+@media (max-width: 639px) { .tr-guide { border-radius: 0; border-left: 0; } .tg-loop { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .tr-guide[open] { animation: none; } #trTour.new::after { animation: none; } }

@@ -1,4 +1,7 @@
 [
+  { "rev": "1.57.2", "notes": [
+    "Training has a \"Show me around\" tour and a Guide that slides out with every rule and number."
+  ] },
   { "rev": "1.57.1", "notes": [
     "Stock values show to one decimal, so small gains show up.",
     "Selling a stake no longer rounds a half shell down.",

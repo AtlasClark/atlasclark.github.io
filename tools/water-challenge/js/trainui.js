@@ -12,6 +12,7 @@ import { trainPlay, treatBlock, treatPlay, learnBlock, learnTrick, setCrew, topC
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
 import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
 import { shopFor } from "./shopui.js";
+import { startTour } from "./tour.js";
 
 const T = C.TRAIN, STATS = C.RACE_STATS, KEY = "awc-train";
 let hooks = null, busy = false, flash = null, crewEdit = null;
@@ -28,8 +29,17 @@ const racers = p => Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && 
 const MOOD_CLS = ["m0", "m1", "m2", "m3", "m4"];
 const fmt = v => (Math.round(v * 10) / 10).toString();
 
+const TOUR_KEY = "awc-train-tour";
+const toured = () => { try { return localStorage.getItem(TOUR_KEY) === "1"; } catch { return true; } };
+
 export function initTrain(h) {
   hooks = h;
+  $("trTour").addEventListener("click", tour);
+  $("trGuideBtn").addEventListener("click", openGuide);
+  $("trGuide").addEventListener("click", e => {
+    if (e.target === $("trGuide") || e.target.closest("[data-g=close]")) $("trGuide").close();     /* the backdrop or the X */
+    else if (e.target.closest("[data-g=tour]")) { $("trGuide").close(); tour(); }
+  });
   $("trPets").addEventListener("click", e => {
     const b = e.target.closest("[data-pet]");
     if (!b || busy) return;
@@ -67,6 +77,7 @@ export function initTrain(h) {
 export function renderTrain() {
   ensureIcons();
   const p = shopFor();
+  $("trTour").classList.toggle("new", !toured());
   $("trGrid").hidden = !p;
   setHtml("trBalance", purseHtml(p));
   if (!p) return;
@@ -261,6 +272,74 @@ async function saveCrew() {
   if (ok) crewEdit = null;
   setMsg(ok ? "Crew saved." : "That didn't save.", ok);
   render();
+}
+
+/* ---- the tour and the guide (rev 1.57.2) ----------------------------------------- */
+const q = s => () => document.querySelector(s);
+function tour() {
+  const n = v => '<b>' + v + '</b>';
+  startTour([
+    { el: q("#view-train .purse"), title: "Training", text: "Your pets get stronger here. Races in the Casino pay shells; they don&rsquo;t change stats any more." },
+    { el: q("#trEnergy"), title: "Energy", text: "Today&rsquo;s water fills it: " + n(T.energyMax) + " at your goal. Each session uses some. It starts again every day." },
+    { el: q("#trPets"), title: "Pick a pet", text: "The letter is its rank. The coloured dot is its mood." },
+    { el: q("#trCard .tr-stats"), title: "Its stats", text: "The thin mark is the species&rsquo; usual value, the gold mark its limit. The striped part shows what the next session should add." },
+    { el: q("#trCard .tr-apt"), title: "Distances", text: "How well it suits a Sprint, a Mile and a Long race. Pick races it suits." },
+    { el: q("#trCard [data-act=treat]"), title: "Treats", text: "Lifts its mood one step for " + n(T.treatCost) + " shells, once a day. A happy pet trains better and runs a little faster." },
+    { el: q("#trFacs"), title: "Facilities", text: "One per stat, plus a little of a second. Each card shows the gain, the energy it costs and any chance to fail. Pets on a card are crew helping there this time." },
+    { el: q("#trGo"), title: "Train", text: "One session at the picked facility. Double-click a facility to train there straight away." },
+    { el: q(".tr-crew"), title: "Crew", text: "Up to " + n(T.crewMax) + " helpers. Every session together builds the bond. Friends help a lot more." },
+    { el: q(".tr-tricks"), title: "Tricks", text: "Race moves for " + n(C.TRICKS[0].cost) + " shells each. Each one is best at one distance." },
+    { el: q("#tab-casino"), title: "Then race", text: "Purse races are in the Casino. Pick a class your pet fits and a distance it suits. The top three get paid." },
+  ], { done: () => { try { localStorage.setItem(TOUR_KEY, "1"); } catch { } $("trTour").classList.remove("new"); } });
+}
+
+function openGuide() {
+  const d = $("trGuide");
+  setHtml("trGuideBody", guideHtml());
+  if (!d.open) d.showModal();
+  d.querySelector(".tg-body").scrollTop = 0;
+}
+
+/* The guide reads its numbers from config, so it follows any change to the rules. */
+function guideHtml() {
+  const n = v => '<b>' + v + '</b>', li = a => '<ul>' + a.map(x => '<li>' + x + '</li>').join("") + '</ul>';
+  const sec = (h, body) => '<section><h4>' + h + '</h4>' + body + '</section>';
+  const rankAt = v => (C.RANKS.filter(r => r[1] <= v).pop() || C.RANKS[0])[0];
+  return '<ol class="tg-loop"><li><b>Drink</b><span>fills energy</span></li><li><b>Train</b><span>stats grow</span></li>' +
+         '<li><b>Race</b><span>win shells</span></li><li><b>Spend</b><span>tricks, treats</span></li></ol>' +
+    sec("Energy", li([
+      "Today&rsquo;s water fills it: " + n(T.energyMax) + " at your goal, half at half your goal. Past the goal adds nothing.",
+      "It starts again every day. Nothing carries over.",
+      "Under " + n(T.safe) + " a session can fail: " + n(T.failStep + "%") + " for each point under. A fail gives nothing, can cost a point or two and lowers mood."])) +
+    sec("Facilities", '<table class="tg-tab"><thead><tr><th>Facility</th><th>Trains</th><th>Energy</th></tr></thead><tbody>' +
+      C.FACILITIES.map((f, i) => '<tr><td>' + f + '</td><td>' + STATS[i] + ' <span class="dim">+ ' + STATS[T.link[i]] + '</span></td><td>' + T.cost[i] + '</td></tr>').join("") +
+      '</tbody></table>' + li([
+      "Each facility levels up every " + n(T.facEvery) + " sessions there, to level " + n(T.facMax) + ". Higher levels give more.",
+      "The " + C.FACILITIES[4] + " is cheap and fails half as often.",
+      n(Math.round(T.hit * 100) + "%") + " of sessions are great ones: half as much again, and a better mood."])) +
+    sec("Crew", li([
+      "Pick up to " + n(T.crewMax) + " of your pets. With none picked, your best rated pets help.",
+      "Each session they turn up at random facilities. Each one there adds to the gain, more if its own stat there is " + n(T.specialAt) + " or better.",
+      "Bond grows every session together. At " + n(T.friendAt) + " a crew pet is a friend: x" + T.friend + " each."])) +
+    sec("Mood and treats", li([
+      C.MOODS.join(", ") + ". Training gains go from x" + T.mood[0] + " to x" + T.mood[4] + ", and race speed a little.",
+      "A <b>treat</b> costs " + n(T.treatCost) + " shells and lifts mood one step. One a day per pet.",
+      "Great sessions and purse wins lift it too. A failed session drops it.",
+      "It drifts one step back to Normal every two quiet days."])) +
+    sec("Ranks and limits", li([
+      "Rank comes from the average of the five stats: " + C.RANKS.slice(1).map(r => r[0] + ' ' + r[1]).join(", ") + ".",
+      "Each stat can grow " + n(C.RACE.grow) + " past the species&rsquo; usual value, up to " + C.RACE.statMax + "."])) +
+    sec("Tricks", li([
+      n(C.TRICKS[0].cost) + " shells each. Two slots per pet; the second opens at rank " + rankAt(C.TRICK_SLOT2) + "."]) +
+      '<dl class="tg-tricks">' + C.TRICKS.map(t => '<dt>' + t.name + '</dt><dd>' + t.text + '</dd>').join("") + '</dl>') +
+    sec("Purse races", li([
+      "In the Casino. Your pet against five strangers from the class. The top three get paid. Stats never change from a race.",
+      "A pet may enter any class up to its top rating, and always a higher one.",
+      n(C.RACE.perPet) + " a day per pet, " + n(C.RACE.perPlayer) + " a day in all.",
+      "<b>Sprint</b>: Start, Speed, Burst. <b>Mile</b>: everything. <b>Long</b>: Stamina first."]) +
+      '<table class="tg-tab"><thead><tr><th>Class</th><th>Up to</th><th>Fee</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
+      C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + (c.max >= 999 ? "open" : c.max) + '</td><td>' + c.fee + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +
+      '</tbody></table>');
 }
 
 export function trainTabChanged(active) { if (!active) crewEdit = null; }

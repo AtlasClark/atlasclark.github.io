@@ -320,7 +320,9 @@
     <!-- Training (rev 1.57.0): pets grow here, races pay; js/trainui.js -->
     <section id="view-train" hidden>
       <div class="panel purse">
-        <div class="panel-heading"><p class="eyebrow">Water in. Speed out.</p><h2>Training</h2></div>
+        <div class="panel-heading"><p class="eyebrow">Water in. Speed out.</p><h2>Training</h2>
+          <div class="tr-help"><button type="button" id="trTour" class="btn small">Show me around</button>
+            <button type="button" id="trGuideBtn" class="btn small muted" aria-haspopup="dialog">Guide</button></div></div>
         <p id="trBalance" class="purse-bal"></p>
       </div>
       <div id="trGrid" class="tr-grid">
@@ -508,6 +510,12 @@
 </dialog>
 
 <!-- what's new: changes.json lines for every version after this page's -->
+<dialog id="trGuide" class="tr-guide" aria-labelledby="trGuideTitle">
+  <div class="tg-head"><h3 id="trGuideTitle">Training guide</h3>
+    <button type="button" class="btn small" data-g="tour">Show me around</button>
+    <button type="button" class="tg-x" data-g="close" aria-label="Close the guide">&times;</button></div>
+  <div id="trGuideBody" class="tg-body"></div>
+</dialog>
 <dialog id="notesDialog" class="dlg notes-dlg" aria-labelledby="notesTitle">
   <form method="dialog">
     <h3 id="notesTitle">What&rsquo;s new</h3>
