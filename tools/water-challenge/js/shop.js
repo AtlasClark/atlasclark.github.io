@@ -88,7 +88,7 @@ setSpendCheck((m, disk) => {
     const day = String(s.at).slice(0, 10);
     if (s.kind === C.TRAIN.kind && energyOf(m, day).left < 0) return "not enough energy";
     if (s.kind === C.TRAIN.treatKind && treatsOn(m, Number(s.pet), day) > 1) return "one treat a day";
-    if (isRace(s) && s.cls && (racesOn(m, Number(s.pet), day) > C.RACE.perPet || classRacesOn(m, day) > C.RACE.perPlayer)) return "no races left today";
+    if (isRace(s) && s.cls && classRacesOn(m, day) > C.RACE.perPlayer) return "no races left today";
   }
   if (added.some(isStock)) { const why = tradeCheck(m); if (why) return why; }
   for (const s of added) if (isToss(s) && tossesOn(m, String(s.at).slice(0, 10)) > C.TOSS.perDay) return "no tosses left today";
@@ -301,7 +301,8 @@ export function raceSetup(p, k, day = todayKey(), cls = "", dist = "") {
 }
 /* What bet = { cur: "shell" | "token", stake, on: lane, type: "win" | "top3" } pays if it comes in (house races). */
 export const racePayFor = (s, bet) => racePay(bet.cur, bet.type, ((bet.type === "top3" ? s.odds.top3 : s.odds.win) || [])[bet.on], bet.stake);
-export const racesLeft = (p, k, day = todayKey()) => k === C.RACE_HOUSE ? Infinity : Math.max(0, C.RACE.perPet - racesOn(p, k, day));
+/* Purse races left today for p's pet k: the player's own limit, shared by all their pets (rev 1.57.6: no limit per pet). */
+export const racesLeft = (p, k, day = todayKey()) => k === C.RACE_HOUSE ? Infinity : classLeft(p, day);
 /* p's purse races on a day, all pets. */
 export const classRacesOn = (p, day = todayKey()) => spendsBy(p, C.RACE_KIND).filter(s => s.cls && String(s.at).slice(0, 10) === day).length;
 export const classLeft = (p, day = todayKey()) => Math.max(0, C.RACE.perPlayer - classRacesOn(p, day));
@@ -332,7 +333,6 @@ export function raceBlock(p, k, bet) {
 export function classBlock(p, k, cls, dist) {
   if (!has(p.pets, k) || isGrave(p, k)) return "Only a pet you have alive.";
   if (!canRace(k)) return "Pen rewards sit the races out.";
-  if (!racesLeft(p, k)) return "Tired. Back tomorrow.";
   if (!classLeft(p)) return "That's your " + C.RACE.perPlayer + " races for today.";
   const me = statsOf(p, k), c = cls ? classOf(cls) : topClass(me.st);
   if (rating(me.st) > c.max) return "Too strong for the " + c.name + ". Move up.";

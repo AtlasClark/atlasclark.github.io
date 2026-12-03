@@ -152,14 +152,12 @@ test("a purse race: the fee goes, the first three take a purse, nothing changes 
   assert.equal(race.statsOf(p, 3).races, 1);
   assert.notEqual(shop.raceSetup(p, 3, undefined, top.key, "sprint").key, setup.key, "a new field for the next race");
 
-  const b = await shop.classPlay(p, 3, top.key, "mile", 12), c = await shop.classPlay(p, 3, top.key, "long", 13);
-  assert.ok(b && c);
+  /* rev 1.57.6: no limit per pet; one pet may run all of the player's races */
+  for (let i = 1; shop.classLeft(p) && !shop.classBlock(p, 3, top.key, "mile"); i++) assert.ok(await shop.classPlay(p, 3, top.key, "mile", 11 + i));
+  assert.equal(shop.classRacesOn(p), R.perPlayer, "the same pet ran all " + R.perPlayer);
   assert.equal(shop.racesLeft(p, 3), 0);
-  assert.equal(shop.classBlock(p, 3, top.key, "mile"), "Tired. Back tomorrow.");
-  assert.equal(await shop.classPlay(p, 3, top.key, "mile", 14), null, R.perPet + " races a day per pet");
-  for (const k of [7, 8, 9]) while (shop.classLeft(p) && shop.racesLeft(p, k) && !shop.classBlock(p, k, "", "mile")) assert.ok(await shop.classPlay(p, k, "", "mile", 20 + k));
-  if (!shop.classLeft(p)) assert.equal(shop.classBlock(p, 8, "", "mile"), "That's your " + R.perPlayer + " races for today.");
-  assert.ok(shop.classRacesOn(p) <= R.perPlayer);
+  assert.equal(shop.classBlock(p, 8, "", "mile"), "That's your " + R.perPlayer + " races for today.");
+  assert.equal(await shop.classPlay(p, 8, "", "mile", 40), null, R.perPlayer + " a day in all");
   const day = shop.shopDay(p, String(sp.at).slice(0, 10));
   assert.ok(day.races.length >= 3);
   assert.equal(day.spent, 0, "no tokens spent");
@@ -203,7 +201,7 @@ test("a house race: six strangers, a stake, no pet of yours, no experience, no d
   assert.equal(await shop.racePlay(p, C.RACE_HOUSE, null), null, "still needs a stake");
   const start = shop.shellBalance(p);
   let won = 0;
-  for (let i = 0; i < R.perPet + 2; i++) {
+  for (let i = 0; i < 5; i++) {
     const s = shop.raceSetup(p, C.RACE_HOUSE), lane = s.odds.win.indexOf(Math.min(...s.odds.win));       /* the long shot always has a payout */
     const r = await shop.racePlay(p, C.RACE_HOUSE, { cur: "shell", stake: 2, on: lane, type: "win" }, 100 + i);
     assert.ok(r, "race " + (i + 1) + " ran: no daily limit");
@@ -211,7 +209,7 @@ test("a house race: six strangers, a stake, no pet of yours, no experience, no d
     const sp = p.spends.at(-1);
     assert.deepEqual([sp.pet, sp.house, sp.xp, sp.d, sp.place], [C.RACE_HOUSE, true, undefined, undefined, r.places[lane]], "the place kept is the backed racer's");
   }
-  assert.equal(shop.shellBalance(p), start - 2 * (R.perPet + 2) + won);
+  assert.equal(shop.shellBalance(p), start - 2 * 5 + won);
 });
 
 test("a 1v1 race: a challenge waits in the challenger's file, the accept writes the race, nothing is paid", async () => {
@@ -259,7 +257,7 @@ test("a 1v1 race: a challenge waits in the challenger's file, the accept writes 
   assert.equal(take.g, undefined);
   assert.deepEqual(race.statsOf(a, 7).st, [...race.baseStats(7)]);
   assert.deepEqual(race.statsOf(b, 12).st, [...race.baseStats(12)]);
-  assert.equal(shop.racesLeft(b, 12), R.perPet, "a 1v1 leaves the normal races alone");
+  assert.equal(shop.racesLeft(b, 12), R.perPlayer, "a 1v1 leaves the purse races alone");
   assert.deepEqual([shop.duelsLeft(b, 12), shop.duelsLeft(a, 7)], [C.DUEL.perDay - 1, C.DUEL.perDay - 1], "and counts toward each pet's own 1v1 limit");
 });
 
@@ -270,7 +268,7 @@ test("1v1 races: their own limit a day per pet; normal races don't use it up (re
   S.participants = [a, b]; model.dataChanged();
   const util = await import(pathToFileURL(path.join(JS, "util.js")));
   const now = util.localStamp(new Date());
-  for (let i = 0; i < R.perPet; i++) a.spends.push({ id: "r" + i, kind: C.RACE_KIND, at: now, pet: 3, cur: "shell", bet: 0, won: 0, place: 3, xp: 0, d: [0, 0, 0, 0, 0] });
+  for (let i = 0; i < R.perPlayer; i++) a.spends.push({ id: "r" + i, kind: C.RACE_KIND, at: now, pet: 3, cur: "shell", bet: 0, won: 0, place: 3, xp: 0, d: [0, 0, 0, 0, 0], cls: "puddle" });
   model.dataChanged();
   assert.equal(shop.racesLeft(a, 3), 0);
   assert.equal(shop.duelAskBlock(a, "Ben Test", 3), "", "out of normal races, still free for a 1v1");

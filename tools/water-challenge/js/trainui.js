@@ -338,7 +338,7 @@ function guideHtml() {
     sec("Purse races", li([
       "In the Casino. Your pet against five strangers from the class. The top three get paid. Stats never change from a race.",
       "A pet may enter any class up to its top rating, and always a higher one.",
-      n(C.RACE.perPet) + " a day per pet, " + n(C.RACE.perPlayer) + " a day in all.",
+      n(C.RACE.perPlayer) + " purse races a day, with any of your pets.",
       "<b>Sprint</b>: Start, Speed, Burst. <b>Mile</b>: everything. <b>Long</b>: Stamina first."]) +
       '<table class="tg-tab"><thead><tr><th>Class</th><th>Up to</th><th>Fee</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
       C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + (c.max >= 999 ? "open" : c.max) + '</td><td>' + c.fee + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +

@@ -1,4 +1,7 @@
 [
+  { "rev": "1.57.6", "notes": [
+    "No more 3-a-day limit per pet: any pet can run your 6 purse races. 1v1 races keep their own limit."
+  ] },
   { "rev": "1.57.5", "notes": [
     "Recent activity is now two panels: Pours, and Happenings for everything else.",
     "Happenings can show just pets, the casino, training or the shop."

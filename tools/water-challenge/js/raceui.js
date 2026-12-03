@@ -9,7 +9,7 @@ import * as C from "./config.js";
 import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
-import { raceSetup, raceBlock, racePlay, racePayFor, racesLeft, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord } from "./shop.js";
+import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord } from "./shop.js";
 import { statsOf, runRace, rating, rankOf, aptitude, FRAME_SECS, canRace } from "./race.js";
 import { moodOf, moodName } from "./train.js";
 import { raceDone, racesHeld } from "./reveal.js";
@@ -112,11 +112,10 @@ function renderRace(p) {
 
   setHtml("racePets", '<button type="button" class="race-pet house' + (house ? ' on' : '') + '" data-pet="' + HOUSE +
     '" title="House race: six strangers, none of them yours"><span class="flag" aria-hidden="true"></span><span class="hl">House</span></button>' + kinds.map(x => {
-    const st = statsOf(p, x, held), left = racesLeft(p, x);
-    return '<button type="button" class="race-pet' + (x === k ? ' on' : '') + (left ? '' : ' tired') + '" data-pet="' + x + '" title="' +
-           esc(petLabel(x)) + ' &middot; rank ' + rankOf(st.st) + ' &middot; ' + (left ? left + ' of ' + R.perPet + ' races left today' : 'tired until tomorrow') + '">' +
-           '<i class="pi pi-' + x + '"></i><span class="rl">' + rankOf(st.st) + '</span>' +
-           '<span class="pips">' + Array.from({ length: R.perPet }, (_, i) => '<i' + (i < left ? ' class="on"' : '') + '></i>').join("") + '</span></button>';
+    const st = statsOf(p, x, held);
+    return '<button type="button" class="race-pet' + (x === k ? ' on' : '') + '" data-pet="' + x + '" title="' +
+           esc(petLabel(x)) + ' &middot; rank ' + rankOf(st.st) + '">' +
+           '<i class="pi pi-' + x + '"></i><span class="rl">' + rankOf(st.st) + '</span></button>';
   }).join(""));
 
   $("raceCard").classList.toggle("house", house);
