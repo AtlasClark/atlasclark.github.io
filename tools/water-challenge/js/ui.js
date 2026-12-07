@@ -34,7 +34,7 @@ import { msgOf, isNew, openMsgs, whenText } from "./msg.js";
 import { $, esc, fmt, fmtOz, fmtGal, todayKey, dateKey, prettyTime, clockStamp, has, parseKey, shiftKey, aAn } from "./util.js";
 
 /* Set by app.js: the Shop tab renders from shopui.js, which imports this module. */
-export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null };
+export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null, tape: null, bank: null };
 
 export const ui = { tab: "today", amount: C.DEFAULT_AMOUNT, connected: false, lastSync: "", petPen: {}, shopPen: 0,
                     armed: "",     /* eid of the pour whose undo is waiting for a second click */
@@ -589,7 +589,8 @@ function renderBossBanner(boss, f) {
     '<b class="boss-name">' + esc(M.name) + '</b>' + (won ? '' : '<span class="ev-clock" id="evClock"></span>') + '</div>' +
     '<p class="boss-flavor">' + lines.join("<br>") + '</p>' +
     '<div class="boss-hp" role="img" aria-label="' + esc(M.name) + ' health ' + Math.round(pct) + '%">' +
-    '<i class="boss-bar"><s style="width:' + Math.max(prev, pct).toFixed(1) + '%"></s><b style="width:' + pct.toFixed(1) + '%"></b></i>' +
+    '<i class="boss-bar"><s style="width:' + Math.max(prev, pct).toFixed(1) + '%"></s><b style="width:' + pct.toFixed(1) +
+      '%;--hp-k:' + (100 / Math.max(pct, 0.5)).toFixed(3) + ';--hp-h:' + Math.round(pct * 1.3) + '"></b></i>' +
     '<span class="boss-num">' + Math.ceil(max * hp).toLocaleString() + ' / ' + max.toLocaleString() + '</span></div>' +
     '<div class="boss-foot"><span>Today: <b>' + fmtOz(Math.round(sum(f && f.today))) + '</b> damage</span>' +
     (top && top[1] > 0 ? '<span>Hardest hitter: <b>' + esc(top[0]) + '</b></span>' : '') +
@@ -991,7 +992,7 @@ function tossLine(p, tosses, when) {
 }
 /* A person's blackjack as one line: one hand says how it ended, more are summed. A deal with
    no end (still on the table, or left unfinished) counts its stake as in. */
-const BJ_RES = { bj: "blackjack", win: "won", push: "push", lose: "lost", bust: "bust" };
+const BJ_RES = { bj: "blackjack", five: "five cards, won", win: "won", push: "push", lose: "lost", bust: "bust" };
 /* The exchange (rev 1.56.0): "Ada listed the Otter, put 10 shells in Ben's Crab, cashed out of Cy's Seal for 14". */
 function stockLine(p, trades, when) {
   const pet = s => esc(String(s.owner)) + "&rsquo;s " + esc(petLabel(Number(s.pet)));
@@ -1012,7 +1013,7 @@ function bjLine(p, hands, when) {
     return head + 'played a hand of blackjack: ' + esc(BJ_RES[e.res] || "?") + (w > bet ? ' <span class="pill good">+' + coins(w - bet, "shell") + '</span>'
       : w === bet ? ' <span class="dim">&middot; stake back</span>' : ' <span class="dim">&middot; lost ' + coins(bet, "shell") + '</span>');
   }
-  const wins = ends.filter(s => s.res === "bj" || s.res === "win").length;
+  const wins = ends.filter(s => s.res === "bj" || s.res === "win" || s.res === "five").length;
   return head + 'played ' + plural(deals.length || ends.length, "hand") + ' of blackjack, won ' + wins + ' <span class="dim">&middot; ' + coins(bet, "shell") + ' in, ' + won + ' back</span>';
 }
 /* A person's training today as one line (rev 1.57.0): sessions, points gained, great ones. */
@@ -1068,6 +1069,10 @@ function spendLine(p, s, when) {
                                      '<strong>' + esc(String(s.from || "?")) + '</strong>&rsquo;s ' + esc(petLabel(Number(s.vs)));
   if (s.kind === "cosmetic") return '<span class="tag">style</span>' + when + name + 'bought ' + esc((COSMETICS[s.item] || { name: "a look" }).name) +
                                     ' <span class="rar">' + s.cost + ' shells</span>';
+  if (s.kind === C.BANK.kind) {                                     /* an admin's change (rev 1.58.0) */
+    const bits = [[Number(s.tokens), "token"], [Number(s.shells), "shell"]].filter(x => x[0]).map(([n, u]) => (n > 0 ? 'got ' : 'lost ') + Math.abs(n) + ' ' + u + (Math.abs(n) === 1 ? '' : 's'));
+    return '<span class="tag">bank</span>' + when + name + esc(bits.join(" and ")) + ' from the bank' + (s.note ? ' <span class="dim">&middot; ' + esc(s.note) + '</span>' : '');
+  }
   if (s.kind === C.TRAIN.treatKind) return '<span class="tag">training</span>' + when + name + 'gave the ' + esc(petLabel(k)) + ' a treat';
   if (s.kind === C.TRICK_KIND) return '<span class="tag">training</span>' + when + name + 'taught the ' + esc(petLabel(k)) + ' ' +
                                       esc((C.TRICKS.find(t => t.key === s.trick) || { name: "a trick" }).name);
@@ -1433,6 +1438,7 @@ export function render() {
   else if (ui.tab === "train") { if (uiHooks.renderTrain) uiHooks.renderTrain(); }
   else renderHistory();
   renderTeamBar();
+  if (uiHooks.tape) uiHooks.tape();
   renderStaleWarning();
   renderStatus();
   if (uiHooks.bottle) uiHooks.bottle();
@@ -1733,6 +1739,7 @@ export function fillSettings() {
   renderEvents();
   renderHats();
   renderPrices();
+  if (uiHooks.bank) uiHooks.bank();
   renderRoster();
 }
 

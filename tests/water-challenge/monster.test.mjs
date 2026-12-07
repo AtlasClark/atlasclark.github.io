@@ -6,13 +6,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
-import { web } from "./lib/bridge.mjs";
+import { web, setNow } from "./lib/bridge.mjs";
 
 const JS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tools/water-challenge/js/");
 const MO = await import(pathToFileURL(path.join(JS, "monster.js")));
 const { model, C } = web;
 const S = model.S;
 
+/* The clock sits after the test week, so every day of it is finished and keeps its stamped
+   goal (on 2026-12-07..13 itself "today" used the live goal and the sums broke). */
+setNow(Date.parse("2026-12-20T12:00:00"));
 const WEEK = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
 const person = name => ({ name, color: "#60a5fa", created: "2026-01-01", away: [], entries: [], spends: [], pets: {}, graves: {}, graveLog: {},
                           dayGoals: Object.fromEntries(WEEK.map(d => [d, 64])) });

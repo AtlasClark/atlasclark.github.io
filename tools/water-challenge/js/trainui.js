@@ -120,7 +120,7 @@ function renderCard(p, k) {
     '<div class="tr-tags"><span class="tr-rank" title="Rating ' + rating(me.st) + '">' + rankOf(me.st) + '</span>' +
     '<span class="tr-mood ' + MOOD_CLS[m + 2] + '" title="Mood changes training gains and race speed">' + moodName(m) + '</span>' +
     '<span class="tr-apt" title="How well it suits each distance">' + C.DISTANCES.map(d => d.name + ' <b>' + aptitude(me.st, d.key) + '</b>').join(' &middot; ') + '</span></div>' +
-    '<span class="dim">' + me.sessions + ' session' + (me.sessions === 1 ? '' : 's') + ' &middot; ' + me.races + ' race' + (me.races === 1 ? '' : 's') + ', ' + me.wins + ' won &middot; races in the ' + esc(top.name) + '</span>' +
+    '<span class="dim">' + me.sessions + ' session' + (me.sessions === 1 ? '' : 's') + ' &middot; ' + me.races + ' race' + (me.races === 1 ? '' : 's') + ', ' + me.wins + ' won &middot; suggested: ' + esc(top.name) + '</span>' +
     (me.reset ? '<span class="tr-reset">Drowned ' + esc(prettyDay(me.reset)) + '. Stats reset</span>' : '') +
     '<div><button type="button" class="btn small muted tr-treat" data-act="treat"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>' + (why === "One treat a day." ? 'Fed today' : 'Treat &middot; ' + T.treatCost + ' shells') + '</button>' + (why && why !== "Already in a great mood." ? '' : '') + '</div></div></div>' +
     '<div class="tr-stats">' + STATS.map((n, i) => {
@@ -336,12 +336,12 @@ function guideHtml() {
       n(C.TRICKS[0].cost) + " shells each. Two slots per pet; the second opens at rank " + rankAt(C.TRICK_SLOT2) + "."]) +
       '<dl class="tg-tricks">' + C.TRICKS.map(t => '<dt>' + t.name + '</dt><dd>' + t.text + '</dd>').join("") + '</dl>') +
     sec("Purse races", li([
-      "In the Casino. Your pet against five strangers from the class. The top three get paid. Stats never change from a race.",
-      "A pet may enter any class up to its top rating, and always a higher one.",
+      "In the Casino. Your pet against five rivals from the class, some of them other players' pets. The top three get paid. Stats never change from a race.",
+      "Free to enter, and any pet may race in any class. The class marked <b>Suggested</b> fits its rating.",
       n(C.RACE.perPlayer) + " purse races a day, with any of your pets.",
       "<b>Sprint</b>: Start, Speed, Burst. <b>Mile</b>: everything. <b>Long</b>: Stamina first."]) +
-      '<table class="tg-tab"><thead><tr><th>Class</th><th>Up to</th><th>Fee</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
-      C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + (c.max >= 999 ? "open" : c.max) + '</td><td>' + c.fee + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +
+      '<table class="tg-tab"><thead><tr><th>Class</th><th>Rivals rated</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
+      C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + c.lo + '&ndash;' + c.hi + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +
       '</tbody></table>');
 }
 

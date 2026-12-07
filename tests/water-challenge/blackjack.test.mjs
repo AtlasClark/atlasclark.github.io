@@ -40,9 +40,14 @@ test("the dealer draws to 17 and stands on every 17, soft ones too", () => {
   assert.deepEqual(bj.dealerPlay([card(10), card(6)], deck(card(5), K)), [card(10), card(6), card(5)]);
 });
 
-test("payouts: blackjack 3 to 2 rounded down, a win doubles the stake, a push returns it", () => {
-  assert.deepEqual(bj.settle([A, K], [card(9), card(8)], 5, false), { res: "bj", won: 12 });
-  assert.deepEqual(bj.settle([A, K], [card(9), card(8)], 2, false), { res: "bj", won: 5 });
+test("payouts: blackjack 2 to 1, five cards win, a win doubles the stake, a push returns it (rev 1.58.0)", () => {
+  assert.deepEqual(bj.settle([A, K], [card(9), card(8)], 5, false), { res: "bj", won: 15 });
+  assert.deepEqual(bj.settle([A, K], [card(9), card(8)], 2, false), { res: "bj", won: 6 });
+  assert.deepEqual(bj.settle([card(2), card(3), card(2), card(4), card(5)], [K, card(9)], 5, false), { res: "five", won: 10 }, "five cards, 16, beat 19");
+  assert.deepEqual(bj.settle([card(2), card(3), card(2), card(4), card(5)], [A, K], 5, false), { res: "lose", won: 0 }, "not a dealer blackjack");
+  const h = { bet: 5, p: [card(2), card(3), card(2), card(4), card(5)], d: [K, card(5)], dbl: false };
+  assert.deepEqual(bj.closeHand(h, deck(K)), { res: "five", won: 10 });
+  assert.equal(h.d.length, 2, "the dealer does not draw against five cards");
   assert.deepEqual(bj.settle([A, K], [A, K], 10, false), { res: "push", won: 10 });
   assert.deepEqual(bj.settle([K, card(9)], [A, K], 10, false), { res: "lose", won: 0 });
   assert.deepEqual(bj.settle([K, card(9)], [K, card(8)], 5, false), { res: "win", won: 10 });
@@ -78,10 +83,10 @@ test("a deal takes the stake at once; stand saves the result; a double takes the
 test("a blackjack on the deal ends the hand at once; a hand left unfinished keeps its stake", async () => {
   const p = await player();
   const h = await shop.bjDeal(p, 10, deck(A, K, card(9), card(8)));
-  assert.deepEqual([h.end.res, h.end.won], ["bj", 25]);
-  assert.equal(shop.shellBalance(p), 40 - 10 + 25);
+  assert.deepEqual([h.end.res, h.end.won], ["bj", 30]);
+  assert.equal(shop.shellBalance(p), 40 - 10 + 30);
   await shop.bjDeal(p, 5, deck(K, card(5), card(10), card(7)));               /* dealt, never finished */
-  assert.equal(shop.shellBalance(p), 55 - 5);
+  assert.equal(shop.shellBalance(p), 60 - 5);
   assert.equal(await shop.bjFinish(p, h, "stand"), h, "a finished hand is not finished twice");
   assert.equal(p.spends.filter(s => s.role === "end").length, 1);
 });
@@ -95,7 +100,7 @@ test("the daily limit: BJ.perDay hands, then blocked", async () => {
   assert.match(shop.bjBlock(p, 2), /hands today/);
 });
 
-test("over many hands with simple play, the house keeps a small edge", () => {
+test("over many hands with simple play, about even (rev 1.58.0)", () => {
   let x = 987654321;
   const rnd = () => (x = (x * 1103515245 + 12345) % 2147483648) / 2147483648;
   let staked = 0, back = 0;
@@ -111,5 +116,5 @@ test("over many hands with simple play, the house keeps a small edge", () => {
     staked += hand.bet * (hand.dbl ? 2 : 1); back += r.won;
   }
   const ret = back / staked;
-  assert.ok(ret > 0.93 && ret < 1.0, "return " + (ret * 100).toFixed(1) + "%");
+  assert.ok(ret > 0.96 && ret < 1.05, "return " + (ret * 100).toFixed(1) + "%");
 });

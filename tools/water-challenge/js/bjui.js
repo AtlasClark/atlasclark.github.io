@@ -7,7 +7,7 @@ import * as C from "./config.js";
 import { findParticipant } from "./model.js";
 import * as store from "./store.js";
 import { bjBlock, bjDeal, bjFinish, bjHandsOn, shellBalance } from "./shop.js";
-import { total, draw, RANKS, SUITS, rankOf, suitOf } from "./blackjack.js";
+import { total, draw, charlie, RANKS, SUITS, rankOf, suitOf } from "./blackjack.js";
 import { shownShells, raceDone, hiddenIds } from "./reveal.js";
 import { shopFor } from "./shopui.js";
 import { render, setHtml } from "./ui.js";
@@ -23,7 +23,7 @@ const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ bet })); }
    phase "play" | "wait" | "reveal" | "done", hole (the dealer's second card face up),
    vis (dealer cards shown), seen { p, d } (cards already dealt in, so they don't fly in again). */
 let hand = null, timer = 0;
-const RES = { bj: "Blackjack!", win: "You win", push: "Push", lose: "Dealer wins", bust: "Bust" };
+const RES = { bj: "Blackjack!", five: "Five cards, you win", win: "You win", push: "Push", lose: "Dealer wins", bust: "Bust" };
 
 export function initBJ(h) {
   hooks = h;
@@ -130,7 +130,7 @@ function hit() {
   hand.p.push(draw());
   const t = total(hand.p).t;
   if (t > 21) finish("bust");
-  else if (t === 21) finish("stand");
+  else if (t === 21 || charlie(hand.p)) finish("stand");             /* five cards win at once (rev 1.58.0) */
   else renderBJ();
 }
 

@@ -1,4 +1,20 @@
 [
+  { "rev": "1.58.2", "notes": [
+    "Monster health bars go from green to red as they take damage.",
+    "New personal hat: the Plunger."
+  ] },
+  { "rev": "1.58.1", "notes": [
+    "Purse races are smaller now that they're free.",
+    "Other players' pets of the same rank can turn up in your purse races."
+  ] },
+  { "rev": "1.58.0", "notes": [
+    "Purse races are free to enter, and every pet can race in every class.",
+    "Races depend more on stats and less on luck.",
+    "After a purse race, the race report shows how it went and what your tricks, aura and mood were worth.",
+    "Blackjack pays 2 to 1, and five cards without a bust win.",
+    "Shell Plinko and house race bets pay back more.",
+    "The Exchange ticker runs across the top of every tab."
+  ] },
   { "rev": "1.57.6", "notes": [
     "No more 3-a-day limit per pet: any pet can run your 6 purse races. 1v1 races keep their own limit."
   ] },

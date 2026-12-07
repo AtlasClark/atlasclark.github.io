@@ -20,22 +20,22 @@ function slotChances() {
   return out;
 }
 
-test("cups pay the multiplier, rounded to the nearest shell (rev 1.56.0)", () => {
+test("cups pay the multiplier, rounded to the nearest shell (rev 1.58.0 cups)", () => {
   assert.equal(shop.splinkoPay(C.CHEST, 10), 4);
   assert.equal(shop.splinkoPay(C.CHEST, 2), 1, "0.8 rounds up");
   assert.equal(shop.splinkoPay(0, 2), 1, "1.2 rounds down");
   assert.equal(shop.splinkoPay(0, 5), 3);
-  assert.equal(shop.splinkoPay(1, 5), 6);
+  assert.equal(shop.splinkoPay(1, 5), 7);
   assert.equal(shop.splinkoPay(2, 5), 13, "12.5 rounds up");
   assert.equal(shop.splinkoPay(3, 10), 40);
   assert.equal(shop.splinkoPay(4, 10), 100, "the most one drop can win");
 });
 
-test("every stake keeps a house edge: the average payout is under the stake", () => {
+test("every stake comes back about even on average (rev 1.58.0)", () => {
   const ch = slotChances();
   for (const bet of C.SPLINKO_BETS) {
     const ev = ch.reduce((a, pr, slot) => a + pr * shop.splinkoPay(C.PLINKO_SLOTS[slot], bet), 0);
-    assert.ok(ev < bet * 0.97 && ev > bet * 0.85, bet + " shells returns " + (ev / bet * 100).toFixed(1) + "%");
+    assert.ok(ev <= bet * 1.0 && ev > bet * 0.97, bet + " shells returns " + (ev / bet * 100).toFixed(1) + "%");
   }
   assert.ok(!C.SPLINKO_BETS.includes(1), "a 1-shell drop could never lose once rounded up");
 });

@@ -52,6 +52,11 @@ export function initMarket(h) {
     const v = e.target.closest("[data-view]");
     if (v) { pick.key = v.dataset.view; keep(); renderMarket(); $("mkDesk").scrollIntoView({ behavior: "smooth", block: "start" }); }
   });
+  $("mkTape").addEventListener("click", e => {
+    const t = e.target.closest("[data-key]");
+    if (t) { pick.key = t.dataset.key; keep(); }
+    hooks.openTab();
+  });
   $("mkHold").addEventListener("click", e => { const r = e.target.closest("[data-key]"); if (r) { pick.key = r.dataset.key; keep(); renderMarket(); } });
   $("mkBalance").addEventListener("click", e => { if (e.target.closest("[data-act=whoami]")) hooks.whoAmI(); });
   window.addEventListener("resize", () => { if (ui.tab === "market") { paintSparks(); paintChart(); } });
@@ -68,7 +73,6 @@ export function renderMarket() {
   ensureIcons();
   const p = shopFor();
   setHtml("mkBalance", purseHtml(p));
-  renderTape();
   renderBoard(p);
   renderDesk(p);
   renderMine(p);
@@ -78,10 +82,13 @@ export function renderMarket() {
   if (!raf && ui.tab === "market" && !still()) raf = requestAnimationFrame(loop);
 }
 
-function renderTape() {
+/* The ticker under the page header, on every tab (rev 1.58.0; it was the Exchange tab's own).
+   Hidden while nothing is listed. ui.js render() calls it each time. */
+export function renderTape() {
   const live = stocks().filter(s => s.listed);
-  if (!live.length) { setHtml("mkTape", '<div class="mk-roll mk-still"><span class="mk-tk">The board is empty. List a pet to open trading.</span></div>'); return; }
-  const bits = live.map(s => '<span class="mk-tk ' + tide(s.move) + '"><b>' + esc(s.sym) + '</b> ' + px(s.now.price) +
+  $("mkTape").hidden = !live.length;
+  if (!live.length) return;
+  const bits = live.map(s => '<span class="mk-tk ' + tide(s.move) + '" data-key="' + esc(s.key) + '"><b>' + esc(s.sym) + '</b> ' + px(s.now.price) +
     ' <i>' + (s.move >= 0 ? "&#9650;" : "&#9660;") + pct(s.move) + '</i></span>').join('<span class="mk-wave">&#8776;</span>');
   setHtml("mkTape", '<div class="mk-roll">' + bits + '<span class="mk-wave">&#8776;</span>' + bits + '<span class="mk-wave">&#8776;</span></div>');
 }

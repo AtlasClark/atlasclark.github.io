@@ -1757,7 +1757,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .buy-cell.r1 { box-shadow: inset 0 0 0 2px var(--r1); } .buy-cell.r2 { box-shadow: inset 0 0 0 2px var(--r2); }
 .buy-cell.r3 { box-shadow: inset 0 0 0 2px var(--r3); } .buy-cell.r4 { box-shadow: inset 0 0 0 2px var(--r4); }
 .buy-cell .pi { width: 44px; height: 44px; margin: 0; }
-.buy-cell .bn { font-size: 10px; font-weight: 700; line-height: 1.1; text-align: center; }
+.buy-cell .bn { font-size: 11px; font-weight: 700; line-height: 1.1; text-align: center; }
 .buy-cell .bp { font-size: 11px; font-weight: 800; color: var(--gold-ink); }
 .buy-cell.can { cursor: pointer; }
 .buy-cell.can:hover { transform: translateY(-2px); background: var(--pc-hover); }
@@ -1765,7 +1765,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .buy-cell.short { opacity: .6; }
 .buy-cell.short .bp { color: var(--faint); }
 .buy-cell.owned { background: var(--pc-eq-bg); }
-.buy-cell.owned .bp, .buy-cell.buried .bp { color: var(--faint); font-weight: 700; }
+.buy-cell.owned .bp, .buy-cell.buried .bp { color: var(--muted); font-weight: 700; }
 .buy-cell.buried .pi { opacity: .9; filter: none; }
 .buy-cell .bp small { font-size: 9px; font-weight: 700; color: var(--faint); text-transform: uppercase; }
 #happenings li.ev-grave .tag.bonus { background: var(--gold-bg); color: var(--gold-ink-2); }
@@ -1919,6 +1919,12 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
   --pc-bg: #102030; --pc-hover: #18304a; --pc-locked: #0b1622;
   --scrim: rgba(2,6,12,.7);
   --boss-a: #ff4d6d; --boss-b: #ffb35c;
+  /* the rest of the dark set (rev 1.58.0): a computer in light mode kept light cards under dark-mode text */
+  --good: #62d39b;
+  --bad: #ff8f8f; --warn-bg: #3a1518; --warn-line: #7a2c33; --warn-ink: #ffb4b4; --note-bg: #33260f; --note-line: #6e5320;
+  --note-ink: #f2cf88; --gold-ink: #f0c25a; --gold-bg: #3a2c0c; --gold-ink-2: #f6d27a; --silver-ink: #b6c4d0;
+  --silver-bg: #233545; --cell-goal: #b8952f; --cell-cap: #3f8a4c; --cell-over: #8e3a43; --r0: #2d5372; --r1: #3d7d4a;
+  --r2: #3b6aa3; --r3: #7650a0; --r4: #9a6a2c; --rgrave: #5d6a72; --pc-eq-bg: #17402a; --pc-eq: #5fbf73;
   color-scheme: dark;
 }
 :root[data-holiday="m-kraken"]    { --boss-a: #e2336f; --boss-b: #ffb84a; --accent: #ff6f9b; --accent-ink: #ffb3cb; --glass-edge: rgba(255,170,200,.45); }
@@ -1946,8 +1952,10 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
   background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
 .boss-bar b, .boss-bar s { position: absolute; inset: 0 auto 0 0; display: block; }
 .boss-bar s { background: rgba(255,255,255,.55); transition: width .9s ease-in; }   /* the last hit, falling away */
-.boss-bar b { background: linear-gradient(90deg, var(--boss-a), var(--boss-b)); box-shadow: 0 0 14px color-mix(in srgb, var(--boss-a) 70%, transparent);
-  transition: width .5s; }
+/* rev 1.58.2: one health scale for every monster, laid over the whole track (--hp-k = track / fill), so a full bar
+   ends in green and the colour runs down to red as it empties; the glow follows the colour at its end (--hp-h). */
+.boss-bar b { background: linear-gradient(90deg, #e8283c 0%, #ff7a2e 25%, #f6c935 50%, #9ad84a 75%, #2fcf6e 100%) 0 0 / calc(var(--hp-k, 1) * 100%) 100% no-repeat;
+  box-shadow: 0 0 14px hsl(var(--hp-h, 130) 85% 52% / .6); transition: width .5s; }
 .boss-bar::after { content: ""; position: absolute; inset: 0;                /* tick marks every 10% */
   background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(0,0,0,.45) calc(10% - 1px) 10%); }
 .boss-num { min-width: 92px; text-align: right; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: #fff; }
@@ -1957,12 +1965,15 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .boss-soak { color: #ff8a8a; font-weight: 800; }
 
 /* ---- the Wet Street Exchange (rev 1.56.0, js/marketui.js) ---- */
-.mk-tape { margin: 18px 0 0; overflow: hidden; border-radius: 14px; padding: 9px 0;
-  background: linear-gradient(180deg, #0f4c7a, #0b3a60); color: #d8f1ff; font-size: 13px; font-weight: 700;
+/* the ticker sits under the page header on every tab (rev 1.58.0) */
+.mk-tape { margin: 12px 0 0; overflow: hidden; border-radius: 12px; padding: 6px 0; cursor: pointer;
+  background: linear-gradient(180deg, #0f4c7a, #0b3a60); color: #d8f1ff; font-size: 12.5px; font-weight: 700;
   box-shadow: inset 0 -6px 12px rgba(0,0,0,.18); -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
 .mk-roll { display: inline-flex; gap: 14px; white-space: nowrap; animation: mk-roll 60s linear infinite; padding-left: 14px; }
 .mk-tk, .mk-tk.up, .mk-tk.down, .mk-tk.flat { color: #d8f1ff; }   /* the tape keeps its own colours in every theme */
 .mk-tk b { color: #fff; letter-spacing: .04em; }
+.mk-tape:hover .mk-roll { animation-play-state: paused; }
+.mk-tk:hover b { text-decoration: underline; }
 .mk-tk i { font-style: normal; font-weight: 800; }
 .mk-tk.up i { color: #6ff0c9; } .mk-tk.down i { color: #ff9a8e; }
 .mk-wave { color: #57b6ea; opacity: .8; }
@@ -2190,3 +2201,41 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 
 /* Training: a button that can't be used now looks it (rev 1.57.4): the treat once fed, trick slots out of reach */
 #view-train .btn:disabled { opacity: .5; filter: grayscale(.6); cursor: default; transform: none; }
+
+/* Race classes: the suggested one (rev 1.58.0); every class is open */
+.rcl { position: relative; }
+.rcl-tip { position: absolute; top: -8px; right: 6px; padding: 0 6px; border-radius: 999px; background: var(--accent-btn); color: #fff;
+  font-size: 9.5px; font-style: normal; font-weight: 800; letter-spacing: .03em; line-height: 15px; }
+/* Race report under a purse race's result (rev 1.58.0) */
+.rr { margin: 8px 0 2px; border-top: 1px solid var(--chip-line); padding-top: 6px; }
+.rr summary { cursor: pointer; font-weight: 800; color: var(--ink); }
+.rr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 18px; margin-top: 6px; }
+@media (max-width: 640px) { .rr-grid { grid-template-columns: minmax(0, 1fr); } }
+.rr h4 { margin: 6px 0 3px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.rr h4 small { text-transform: none; letter-spacing: 0; font-weight: 600; }
+.rr-list { margin: 0; padding-left: 16px; }
+.rr-list li { margin: 2px 0; }
+.rr-list b.up, .rr-tab .up { color: var(--good); } .rr-list b.dn, .rr-tab .dn { color: var(--bad); }
+.rr-tab { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.rr-tab th { font-size: 10.5px; font-weight: 700; color: var(--muted); text-align: right; padding: 0 8px; }
+.rr-tab td { padding: 1px 8px; text-align: right; }
+.rr-tab td:first-child { text-align: left; padding-left: 0; }
+.rr-tab tr.key td:first-child { font-weight: 800; color: var(--ink); }
+.rr-key { color: var(--accent-ink); }
+.rr-foot { margin-top: 6px !important; font-size: 11.5px; }
+
+/* Settings > Player banks (rev 1.58.0, admins) */
+.bank-list { display: flex; flex-direction: column; gap: 6px; }
+.bank-note { width: 100%; margin-bottom: 4px; }
+.bank-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "name name bal" "tok sh go"; gap: 4px 6px; align-items: center;
+  padding: 6px 0; border-top: 1px solid var(--line); }
+.bank-row .bank-name { grid-area: name; } .bank-row .bank-bal { grid-area: bal; justify-self: end; }
+.bank-row [data-k="tokens"] { grid-area: tok; } .bank-row [data-k="shells"] { grid-area: sh; } .bank-row .btn { grid-area: go; }
+.bank-row .txt { width: 100%; min-width: 0; }
+.bank-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-bal { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bank-bal .coin, .bank-bal .shellico { display: inline-block; width: 13px; height: 13px; margin-left: 6px; }
+.bank-log { margin: 0; padding-left: 16px; font-size: 12px; }
+
+/* Another player's pet in a purse race (rev 1.58.1) */
+.rf-own { font-weight: 700; color: var(--accent-ink); }

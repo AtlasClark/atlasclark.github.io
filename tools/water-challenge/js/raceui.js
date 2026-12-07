@@ -1,7 +1,8 @@
 /* The Casino tab: balances and the pet races (Plinko's panel is drawn by shopui.js).
-   Your own pet runs purse races (rev 1.57.0): pick a class and a distance, pay the entry
-   fee, and the first three take a purse. A house race is six strangers and a stake on any
-   of them. The result is saved when the race starts (shop.js classPlay / racePlay); the
+   Your own pet runs purse races (rev 1.57.0): pick a class and a distance (free to enter and
+   open to every pet since rev 1.58.0), and the first three take a purse. After the race a
+   report shows what happened and what its tricks, aura and mood were worth (rev 1.58.0).
+   A house race is six strangers and a stake on any of them. The result is saved when the race starts (shop.js classPlay / racePlay); the
    track replays it from its seed and reveal.js keeps the winnings out of sight until the finish. */
 
 import { holdsDragon } from "./dragon.js";
@@ -10,7 +11,7 @@ import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
 import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord } from "./shop.js";
-import { statsOf, runRace, rating, rankOf, aptitude, FRAME_SECS, canRace } from "./race.js";
+import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DIST_WEIGHTS, rating } from "./race.js";
 import { moodOf, moodName } from "./train.js";
 import { raceDone, racesHeld } from "./reveal.js";
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
@@ -41,13 +42,13 @@ try {
 } catch { }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ pet: pick.pet, cur: pick.cur, stake: pick.stake, dist: pick.dist })); } catch { } };
 /* The class p's pet races in: the one picked if it may enter it, else its own top class. */
-const clsFor = (p, k) => { const st = statsOf(p, k).st, c = C.RACE_CLASSES.find(x => x.key === pick.cls); return c && rating(st) <= c.max ? c : topClass(st); };
+const clsFor = (p, k) => C.RACE_CLASSES.find(x => x.key === pick.cls) || topClass(statsOf(p, k).st);   /* every class is open (rev 1.58.0) */
 const pct = v => Math.round(v * 100) + "%";
 
 const fresh = p => findParticipant(p.name) || p;
 const betOf = () => ({ cur: pick.cur, stake: pick.cur === "token" ? R.tokenBet : pick.stake, on: pick.on, type: pick.cur === "token" ? "win" : pick.type });
 const money = (n, cur) => n + " " + (cur === "token" ? "token" : "shell") + (n === 1 ? "" : "s");
-const racer = (f, cap) => (f.me ? (cap ? "Your " : "your ") : (cap ? "The " : "the ")) + petLabel(f.kind);
+const racer = (f, cap) => (f.me ? (cap ? "Your " : "your ") : f.owner ? f.owner + "'s " : (cap ? "The " : "the ")) + petLabel(f.kind);
 
 export function initCasino(h) {
   hooks = h;
@@ -145,15 +146,16 @@ function renderRace(p) {
   $("raceClass").hidden = house;
   $("raceBet").hidden = !house;
   if (!house) {
-    const r = rating(me.st);
+    const best = topClass(me.st).key;
     setHtml("raceClass", '<div class="rcl-row"><b>Class</b>' + C.RACE_CLASSES.map(c => '<button type="button" class="rcl' + (c.key === cls.key ? ' on' : '') + '" data-cls="' + c.key + '"' +
-        (r > c.max || cur ? ' disabled' : '') + ' title="' + (r > c.max ? 'Too strong for this one' : 'Rivals rated ' + c.lo + '-' + c.hi) + '"><b>' + esc(c.name) + '</b><small>' +
-        c.fee + ' in &middot; ' + c.purse[0] + ' / ' + c.purse[1] + ' / ' + c.purse[2] + '</small></button>').join("") + '</div>' +
+        (cur ? ' disabled' : '') + ' title="Rivals rated ' + c.lo + '-' + c.hi + '. Purse ' + c.purse.join(' / ') + ' shells."><b>' + esc(c.name) + '</b><small>' +
+        c.lo + '&ndash;' + c.hi + ' &middot; ' + c.purse[0] + ' / ' + c.purse[1] + ' / ' + c.purse[2] + '</small>' +
+        (c.key === best ? '<em class="rcl-tip">Suggested</em>' : '') + '</button>').join("") + '</div>' +
       '<div class="rcl-row"><b>Distance</b>' + C.DISTANCES.map(d => '<button type="button" class="rcl' + (d.key === dist.key ? ' on' : '') + '" data-dist="' + d.key + '"' + (cur ? ' disabled' : '') +
         '><b>' + esc(d.name) + '</b><small>suits it: ' + aptitude(me.st, d.key) + '</small></button>').join("") + '</div>');
   }
   if (!cur && pick.key !== setup.key) { pick.key = setup.key; pick.on = setup.mine >= 0 ? setup.mine : setup.odds.win.indexOf(Math.max(...setup.odds.win)); pick.type = "win"; }
-  const token = pick.cur === "token", bet = cur ? cur.out.bet : house ? betOf() : { cur: "shell", stake: cls.fee, on: setup.mine, type: "purse" }, done = shown ? shown.out.places : null;
+  const token = pick.cur === "token", bet = cur ? cur.out.bet : house ? betOf() : { cur: "shell", stake: 0, on: setup.mine, type: "purse" }, done = shown ? shown.out.places : null;
   const cell = (i, type, label) => {
     const pay = racePayFor(setup, Object.assign({}, bet, { on: i, type }));
     const on = bet.on === i && bet.type === type;
@@ -166,7 +168,7 @@ function renderRace(p) {
     (house ? money(bet.stake, bet.cur) + ' pays' : 'Win &middot; top 3') + '</span></div>' + setup.field.map((f, i) =>
     '<div class="rf-row' + (f.me ? ' me' : '') + (house && bet.on === i ? ' sel' : '') + '" title="' + C.RACE_STATS.map((n, j) => n + ' ' + f.st[j]).join(' &middot; ') + '">' +
     '<span class="rf-no" style="background:' + LANE_COL[i] + '">' + (done ? ORD[done[i] - 1] : i + 1) + '</span>' +
-    '<i class="pi pi-' + f.kind + '"></i><span class="rf-name">' + esc(petLabel(f.kind)) + ' <span class="rf-lv">' + rankOf(f.st) + '</span>' + trk(f) + (f.me ? ' <span class="pill">yours</span>' : '') + '</span>' +
+    '<i class="pi pi-' + f.kind + '"></i><span class="rf-name">' + (f.owner ? '<span class="rf-own">' + esc(f.owner) + '&rsquo;s</span> ' : '') + esc(petLabel(f.kind)) + ' <span class="rf-lv">' + rankOf(f.st) + '</span>' + trk(f) + (f.me ? ' <span class="pill">yours</span>' : '') + '</span>' +
     '<span class="rf-ovr">' + rating(f.st) + '</span>' +
     (house ? '<span class="rf-bets">' + cell(i, "win", "Win") + (token ? '' : cell(i, "top3", "Top 3")) + '</span>'
            : '<span class="rf-odds"><b>' + pct(setup.odds.win[i]) + '</b> &middot; ' + pct(setup.odds.top3[i]) + '</span>') + '</div>').join(""));
@@ -180,7 +182,7 @@ function renderRace(p) {
   $("raceGo").style.setProperty("--pc", p.color);
   setHtml("raceGo", shown ? "Next race" : run ? "They&rsquo;re off" : house
     ? 'Race &middot; ' + money(bet.stake, bet.cur) + ' on ' + esc(racer(on)) + (bet.type === "top3" ? ' in the top 3' : ' to win')
-    : 'Enter the ' + esc(cls.name) + ' &middot; ' + money(cls.fee, "shell"));
+    : 'Race in the ' + esc(cls.name));
   $("raceNote").textContent = why || (house ? "" : classLeft(p) + " of " + R.perPlayer + " purse races left today");
   setHtml("raceResult", shown ? resultHtml(shown.out) : "");
   $("raceResult").hidden = !shown;
@@ -190,7 +192,7 @@ function renderRace(p) {
   setHtml("raceFeed", past.length ? past.map(s => '<li><span class="t">' + esc(prettyTime(s.at)) + '</span><strong>' +
       (s.house ? 'House race' : esc(petLabel(Number(s.pet)))) + '</strong> ' +
       (s.house ? '' : ORD[Number(s.place) - 1]) + (s.cls ? ' <span class="dim">&middot; ' + esc(classOf(s.cls).name) + ', ' + esc(distOf(s.dist).name) + '</span> ' +
-        (Number(s.won) ? '<span class="pill good">+' + money(Number(s.won), "shell") + '</span>' : '<span class="dim">&middot; fee ' + money(Number(s.bet), "shell") + '</span>') + '</li>' : '') +
+        (Number(s.won) ? '<span class="pill good">+' + money(Number(s.won), "shell") + '</span>' : Number(s.bet) ? '<span class="dim">&middot; fee ' + money(Number(s.bet), "shell") + '</span>' : '<span class="dim">&middot; no purse</span>') + '</li>' : '') +
       (s.cls ? '' : ' <span class="dim">&middot; ' + money(Number(s.bet), s.cur) + ' on ' +
       (Number(s.on) === Number(s.pet) ? 'it' : 'the ' + esc(petLabel(Number(s.on))) + (s.house ? ' (' + ORD[Number(s.place) - 1] + ')' : '')) +
       (s.type === "top3" ? ' top 3' : ' to win') + '</span> ' +
@@ -199,14 +201,68 @@ function renderRace(p) {
   paint();
 }
 
-/* What a finished race gave: the place and the purse, or the house bet. */
+/* What a finished race gave: the place and the purse (and the race report), or the house bet. */
 function resultHtml(o) {
   const f = o.field[o.mine], on = o.field[o.bet.on];
   if (o.cls) return '<p><b>' + esc(racer(f, true)) + ' finished ' + ORD[o.place - 1] + ' in the ' + esc(o.cls.name) + '</b> <span class="dim">(' + esc(o.dist.name) + ')</span>.</p>' +
-    '<p>' + (o.won ? '<span class="pill good">Purse: ' + money(o.won, "shell") + '</span>' : 'No purse this time. <span class="dim">Entry: ' + money(o.cls.fee, "shell") + '.</span>') + '</p>';
+    '<p>' + (o.won ? '<span class="pill good">Purse: ' + money(o.won, "shell") + '</span>' : 'No purse this time.') + '</p>' + reportHtml(o);
   return '<p><b>' + esc(racer(o.field[o.places.indexOf(1)], true)) + ' won.</b>' + (o.places[o.bet.on] === 1 ? '' : ' ' + esc(racer(on, true)) + ' finished ' + ORD[o.places[o.bet.on] - 1] + '.') + '</p>' +
          '<p>' + esc(racer(on, true)) + (o.bet.type === "top3" ? ' in the top 3: ' : ' to win: ') +
          (o.won ? '<span class="pill good">won ' + money(o.won, o.bet.cur) + '</span>' : 'lost ' + money(o.bet.stake, o.bet.cur) + '.') + '</p>';
+}
+
+/* ---- the race report (rev 1.58.0) -------------------------------------------------- */
+/* Worked out once a race is over (it runs the field a few hundred times, up to half a
+   second on a long race), then kept for that race. */
+const reports = new Map(), REPORT_RUNS = 240;
+const sgn = v => (v > 0 ? "+" : v < 0 ? "&minus;" : "") + Math.abs(v);
+const pts = (a, b) => { const d = Math.round(a * 100) - Math.round(b * 100); return pct(b) + ' &rarr; ' + pct(a) + ' <b class="' + (d > 0 ? 'up' : d < 0 ? 'dn' : '') + '">(' + sgn(d) + ')</b>'; };
+const trickName = k => (C.TRICKS.find(t => t.key === k) || {}).name || k;
+function trickLine(k, i) {
+  if (k === "quick") return 'left the block ' + (i.react / 0.7 - i.react).toFixed(2) + ' s sooner';
+  if (k === "draft") return i.draft > 0 ? i.draft.toFixed(1) + ' s in the slipstream' : 'never chasing in the middle stretch';
+  if (k === "lead") return i.lead > 0 ? i.lead.toFixed(1) + ' s faster out in front' : 'never in front early';
+  if (k === "wind") return i.wind ? 'came on at two thirds' : 'did not come on';
+  if (k === "kick") return i.kick ? 'burst near the finish' : 'already bursting, no extra';
+  if (k === "calm") return i.saved ? i.saved + ' late stumble' + (i.saved === 1 ? '' : 's') + ' saved' : 'steady in the last third';
+  return '';
+}
+const WAIT = '<p class="rr-wait dim">Working out the race report&hellip;</p>';
+function reportHtml(o) {
+  const rep = reports.get(o.id);
+  if (!rep) {
+    reports.set(o.id, "busy");
+    setTimeout(() => {
+      reports.set(o.id, raceReport(o.field, o.mine, o.len, o.seed, o.plain, REPORT_RUNS));
+      if (reports.size > 12) reports.delete(reports.keys().next().value);
+      if (shown && shown.out.id === o.id) setHtml("raceResult", resultHtml(o));
+    }, 60);
+    return WAIT;
+  }
+  if (rep === "busy") return WAIT;
+  const i = rep.info, me = o.field[o.mine], w = DIST_WEIGHTS[o.dist.key] || DIST_WEIGHTS.mile;
+  const od = shown && shown.out === o && shown.setup ? { win: shown.setup.odds.win[o.mine], top3: shown.setup.odds.top3[o.mine] } : rep.now;   /* the field table's numbers */
+  const how = [
+    'Places: ' + ORD[i.early - 1] + ' early, ' + ORD[i.mid - 1] + ' at the turn for home, ' + ORD[o.place - 1] + ' at the finish',
+    'Start: reacted in ' + i.react.toFixed(2) + ' s <span class="dim">(field ' + rep.rivals.react.toFixed(2) + ' s)</span>',
+    'Form today: ' + (Math.abs(i.form) < 0.003 ? 'about usual' : (i.form > 0 ? 'sharp, +' : 'flat, &minus;') + Math.abs(i.form * 100).toFixed(1) + '% speed'),
+    i.mood ? 'Mood: ' + esc(moodName(i.mood)) + ', ' + (i.mood > 0 ? '+' : '&minus;') + Math.abs(i.mood * 1.2).toFixed(1) + '% speed' : '',
+    i.bursts + ' burst' + (i.bursts === 1 ? '' : 's') + ' &middot; ' + i.stumbles + ' stumble' + (i.stumbles === 1 ? '' : 's'),
+    ...(me.tricks || []).filter(Boolean).map(k => '<b>' + esc(trickName(k)) + '</b>: ' + trickLine(k, i))].filter(Boolean);
+  const stats = C.RACE_STATS.map((n, j) => {
+    const mine = me.st[j], them = Math.round(rep.rivals.st[j]), d = mine - them, key = w[j] >= 0.2;
+    return '<tr' + (key ? ' class="key"' : '') + '><td>' + n + (key ? ' <span class="rr-key" title="Counts most at this distance">&bull;</span>' : '') + '</td><td>' + mine + '</td><td>' + them +
+      '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'dn' : '') + '">' + sgn(d) + '</td></tr>';
+  }).join("");
+  const helped = rep.parts.map(x => '<li>' + (x.what === "trick" ? '<b>' + esc(trickName(x.key)) + '</b>' : x.what === "aura" ? '<b>Dragon aura</b>' : '<b>' + esc(moodName(x.mood)) + ' mood</b>') +
+    ': win ' + pts(rep.now.win, x.without.win) + ' <span class="dim">&middot; top 3 ' + pts(rep.now.top3, x.without.top3) + '</span></li>').join("");
+  return '<details class="rr" open><summary>Race report</summary><div class="rr-grid">' +
+    '<div><h4>How it went</h4><ul class="rr-list">' + how.map(x => '<li>' + x + '</li>').join("") + '</ul></div>' +
+    '<div><h4>Stats against the field <small class="dim">(' + esc(o.dist.name.toLowerCase()) + ')</small></h4>' +
+    '<table class="rr-tab"><thead><tr><th></th><th>Yours</th><th>Field</th><th></th></tr></thead><tbody>' + stats + '</tbody></table>' +
+    '<h4>Its chances</h4><ul class="rr-list"><li>In this field: <b>' + pct(od.win) + '</b> to win, <b>' + pct(od.top3) + '</b> top 3</li>' + helped +
+    (rep.parts.length ? '' : '<li class="dim">No tricks, aura or mood in play.</li>') + '</ul></div></div>' +
+    '<p class="rr-foot dim">&bull; = counts most at this distance. Chances: this field run ' + REPORT_RUNS + ' times, without each one, then with it.</p></details>';
 }
 
 /* ---- the track ---------------------------------------------------------------- */

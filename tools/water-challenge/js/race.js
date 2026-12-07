@@ -163,15 +163,26 @@ export function makeField(me, seed) {
   return out;
 }
 
-/* A purse race (rev 1.57.0): five strangers for my pet = { kind, hue, st, tricks } in class
-   cls (C.RACE_CLASSES), each with a rating drawn from cls.lo..cls.hi and its species' shape
-   of stats, so the field does not follow my pet's own stats. Strangers know a trick with
-   the class's chance. */
-export function makeClassField(cls, me, seed) {
-  const r = rng(seed), pool = [];
-  for (let k = 0; k < C.PET_MAX; k++) if (k !== me.kind && canRace(k) && !(k >= C.PEN3_FIRST && k < C.PEN3_FIRST + C.PET_COUNT)) pool.push(k);
-  const out = [];
-  for (let i = 0; i < R.lanes - 1; i++) {
+/* A purse race (rev 1.57.0): five rivals for my pet = { kind, hue, st, tricks } in class
+   cls (C.RACE_CLASSES), so the field does not follow my pet's own stats.
+   others (rev 1.58.1): other players' pets [{ owner, kind, hue, st, tricks, mood, aura }],
+   sorted the same on every screen. Up to R.ghosts of those rated cls.lo..cls.hi take a lane
+   (one per owner, no kind twice); they race as they are and carry `owner`.
+   The rest are strangers, each with a rating drawn from cls.lo..cls.hi and its species' shape
+   of stats; strangers know a trick with the class's chance. With no player pet in range the
+   draws are the same as before. */
+export const inBand = (cls, st) => rating(st) >= cls.lo && rating(st) <= cls.hi;
+export function makeClassField(cls, me, seed, others = []) {
+  const r = rng(seed), pool = [], out = [];
+  const fit = others.filter(o => o.kind !== me.kind && canRace(o.kind) && inBand(cls, o.st));
+  for (let i = 0; i < R.ghosts && fit.length; i++) {
+    const g = fit.splice(Math.floor(r() * fit.length), 1)[0];
+    out.push({ kind: g.kind, hue: g.hue, st: g.st.slice(), tricks: (g.tricks || []).filter(Boolean), mood: g.mood || 0, owner: g.owner, aura: !!g.aura });
+    for (let j = fit.length - 1; j >= 0; j--) if (fit[j].owner === g.owner || fit[j].kind === g.kind) fit.splice(j, 1);
+  }
+  const taken = new Set(out.map(g => g.kind));
+  for (let k = 0; k < C.PET_MAX; k++) if (k !== me.kind && !taken.has(k) && canRace(k) && !(k >= C.PEN3_FIRST && k < C.PEN3_FIRST + C.PET_COUNT)) pool.push(k);
+  for (let i = out.length; i < R.lanes - 1; i++) {
     const k = pool.splice(Math.floor(r() * pool.length), 1)[0], base = baseStats(k);
     const want = (cls.lo + r() * (cls.hi - cls.lo)) * N_STATS, f = want / sum(base);
     const st = base.map(b => clamp(Math.round(b * f + (r() - 0.5) * 6), 10, R.statMax));
@@ -185,6 +196,7 @@ export function makeClassField(cls, me, seed) {
     if (cls.tricks > 0.7 && r() < cls.tricks - 0.55) { const t = C.TRICKS[Math.floor(r() * C.TRICKS.length)].key; if (!tricks.includes(t)) tricks.push(t); }
     out.push({ kind: k, hue: k === C.JOKE_KIND ? 28 : Math.floor(r() * 360), st, tricks });
   }
+  if (taken.size) for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }   /* player pets in any lane */
   out.splice(Math.floor(r() * R.lanes), 0, { kind: me.kind, hue: me.hue, st: me.st.slice(), tricks: (me.tricks || []).filter(Boolean), mood: me.mood || 0, me: true });
   return out;
 }
@@ -194,7 +206,8 @@ const DT = 0.05, FRAME = 2;                    /* seconds per step; steps per re
 export const FRAME_SECS = DT * FRAME;
 /* Runs field ([{ st, tricks? }]) from seed over len (the house race's 100 by default).
    Returns { place: [1-based, by lane], time: [s], order: [lanes, first home first], info:
-   [{ early, mid, bursts, stumbles }], secs, track: len } and, with rec, frames: [{ x:
+   [{ early, mid, bursts, stumbles, react, form, mood, draft, lead, wind, kick, saved, time }],
+   secs, track: len } and, with rec, frames: [{ x:
    [0..len], f: [0 swim | 1 burst | 2 stumble] }] every FRAME_SECS.
    Stamina's reach is in track units (50 + 0.4 x Stamina): a sprint barely fades, a long
    race fades hard (rev 1.57.0). At 100 with no tricks it runs as before. */
@@ -204,13 +217,15 @@ export function runRace(field, seed, rec, len = R.track) {
     const st = f.st, tr = f.tricks || [], has = t => tr.includes(t);
     const fadeAt = Math.min(D, 50 + 0.4 * st[STAMINA]), fadeTo = 0.72 + 0.0026 * st[STAMINA];
     const depth = (1 - fadeTo) * (D > 100 ? Math.sqrt((D - fadeAt) / Math.max(1, 100 - fadeAt)) : 1);
-    return { vtop: (5.6 + 0.006 * st[SPEED]) * (1 + (r() - 0.5) * 0.1) * (1 + 0.012 * (Number(f.mood) || 0)),   /* how it feels today; mood (rev 1.57.0) */
-             delay: (0.1 + r() * 0.5) * (1.4 - st[START] / 100) * (has("quick") ? 0.7 : 1), acc: (1.2 + 0.05 * st[START]) * (has("quick") ? 1.1 : 1),
+    const form = (r() - 0.5) * R.form;                                       /* how it feels today */
+    return { vtop: (5.6 + R.speedK * st[SPEED]) * (1 + form) * (1 + 0.012 * (Number(f.mood) || 0)), form,   /* mood (rev 1.57.0) */
+             delay: (R.react[0] + r() * R.react[1]) * (1.4 - st[START] / 100) * (has("quick") ? 0.7 : 1), acc: (1.2 + 0.05 * st[START]) * (has("quick") ? 1.1 : 1),
              fadeAt, depth: Math.min(0.6, depth),
              pb: 0.04 + 0.004 * st[BURST], kick: 1.15 + 0.002 * st[BURST],
              ps: Math.max(0.01, 0.14 - 0.0013 * st[FOCUS]) * (has("calm") ? 0.4 : 1), trip: 0.9 - 0.004 * st[FOCUS],
              wf: 0.8 + r() * 1.4, ph: r() * 6.28, tr: tr.length ? tr : null, wind: has("wind"), kickAt: has("kick") ? D * 0.85 : -1,
-             x: 0, v: 0, burst: 0, cool: 1.5, stum: 0, done: -1, bursts: 0, stumbles: 0, t20: -1, t70: -1 };
+             x: 0, v: 0, burst: 0, cool: 1.5, stum: 0, done: -1, bursts: 0, stumbles: 0, t20: -1, t70: -1,
+             dr: 0, ld: 0, windOn: false, kicked: false, saved: 0, mood: Number(f.mood) || 0 };            /* what happened, for the race report (rev 1.58.0) */
   });
   const tricky = q.some(a => a.tr), frames = rec ? [] : null;
   let t = 0, left = n;
@@ -221,21 +236,21 @@ export function runRace(field, seed, rec, len = R.track) {
     for (const a of q) {
       if (a.done >= 0 || t < a.delay) continue;
       let target = a.vtop;
-      if (a.wind && a.x >= D * 0.67) { a.depth *= 0.8; a.wind = false; }
+      if (a.wind && a.x >= D * 0.67) { a.depth *= 0.8; a.wind = false; a.windOn = true; }
       if (a.x > a.fadeAt) target *= 1 - a.depth * (a.x - a.fadeAt) / Math.max(1, D - a.fadeAt);
       if (a.tr) {
         const lead = a.x >= front - 0.01, part = a.x / D;
-        if (a.tr.includes("draft") && !lead && part > 0.33 && part < 0.8) target *= 1.04;
-        if (a.tr.includes("lead") && lead && part < 0.6) target *= 1.05;
+        if (a.tr.includes("draft") && !lead && part > 0.33 && part < 0.8) { target *= 1.04; a.dr += DT; }
+        if (a.tr.includes("lead") && lead && part < 0.6) { target *= 1.05; a.ld += DT; }
       }
       const late = a.tr && a.tr.includes("calm") && a.x > D * 0.67;
-      if (a.kickAt >= 0 && a.x >= a.kickAt && a.stum <= 0) { a.kickAt = -1; if (a.burst <= 0) { a.burst = 1.2; a.cool = 2; a.bursts++; } }
+      if (a.kickAt >= 0 && a.x >= a.kickAt && a.stum <= 0) { a.kickAt = -1; if (a.burst <= 0) { a.burst = 1.2; a.cool = 2; a.bursts++; a.kicked = true; } }
       if (a.stum > 0) { target *= 0.55; a.stum -= DT; }
       else if (a.burst > 0) { target *= a.kick; a.burst -= DT; }
       else {
         a.cool -= DT;
         if (a.cool <= 0 && r() < a.pb * DT) { a.burst = 1.2; a.cool = 2; a.bursts++; }
-        else if (a.x > 4 && r() < a.ps * DT && !late) { a.stum = a.trip; a.stumbles++; }
+        else if (a.x > 4 && r() < a.ps * DT) { if (late) a.saved++; else { a.stum = a.trip; a.stumbles++; } }
       }
       target *= 1 + 0.025 * Math.sin(t * a.wf + a.ph);
       a.v += clamp(target - a.v, -a.acc * 2 * DT, a.acc * DT);
@@ -254,7 +269,8 @@ export function runRace(field, seed, rec, len = R.track) {
   };
   const place = rank("done"), early = rank("t20"), mid = rank("t70");
   return { place, time: q.map(a => a.done), order: q.map((a, i) => i).sort((i, j) => place[i] - place[j]),
-           info: q.map((a, i) => ({ early: early[i], mid: mid[i], bursts: a.bursts, stumbles: a.stumbles })),
+           info: q.map((a, i) => ({ early: early[i], mid: mid[i], bursts: a.bursts, stumbles: a.stumbles, react: a.delay, form: a.form, mood: a.mood,
+                                    draft: a.dr, lead: a.ld, wind: a.windOn, kick: a.kicked, saved: a.saved, time: a.done })),
            secs: Math.max(...q.map(a => a.done)), track: D, frames };
 }
 
@@ -268,16 +284,35 @@ export function raceOdds(field, seed, runs = R.oddsRuns, len = R.track) {
   return { win: win.map(c => Math.max(c, 1) / runs), top3: top3.map(c => Math.max(c, 1) / runs) };
 }
 
+/* The race report for one lane (rev 1.58.0): what happened in the race seed ran, and how much
+   each trick, the dragon's aura and the pet's mood moved its chances (the same field run
+   `runs` times with and without each one, on the same seeds). plain: its stats without the
+   aura. Returns { res, info, now: { win, top3 }, parts: [{ what: "trick" | "aura" | "mood",
+   key?, without: { win, top3 } }], rivals: { st: [average per stat], react } }. */
+export function raceReport(field, lane, len, seed, plain, runs = 240) {
+  const res = runRace(field, seed, false, len), me = field[lane], tag = "report|" + seed;
+  const odds = f => { const o = raceOdds(f, tag, runs, len); return { win: o.win[lane], top3: o.top3[lane] }; };
+  const swap = patch => field.map((f, i) => i === lane ? Object.assign({}, f, patch) : f);
+  const tricks = (me.tricks || []).filter(Boolean), parts = [];
+  for (const t of tricks) parts.push({ what: "trick", key: t, without: odds(swap({ tricks: tricks.filter(x => x !== t) })) });
+  if (me.aura && plain) parts.push({ what: "aura", without: odds(swap({ st: plain })) });
+  if (Number(me.mood)) parts.push({ what: "mood", mood: Number(me.mood), without: odds(swap({ mood: 0 })) });
+  const others = field.map((f, i) => i).filter(i => i !== lane), avg = fn => others.reduce((a, i) => a + fn(i), 0) / others.length;
+  return { res, info: res.info[lane], now: odds(field), parts,
+           rivals: { st: C.RACE_STATS.map((_, j) => avg(i => field[i].st[j])), react: avg(i => res.info[i].react) } };
+}
+
 /* What a stake pays if it comes in, 0 when that bet is not offered (it would pay no more
-   than the stake, or tokens on a top-three finish). Whole numbers, rounded down. */
+   than the stake, tokens on a top-three finish, or a long shot the cap pays under R.fair of
+   fair, rev 1.58.0). Shells rounded down, tokens to the nearest. */
 export function racePay(cur, type, chance, bet) {
   if (!(chance > 0) || !(bet > 0)) return 0;
   if (cur === "token") {
     if (type !== "win") return 0;
-    const m = Math.min(R.tokenMax, Math.floor(R.tokenEdge / chance));
-    return m >= 2 ? m * bet : 0;
+    const m = Math.min(R.tokenMax, Math.round(R.tokenEdge / chance));          /* to the nearest token (rev 1.58.0; was rounded down) */
+    return m >= 2 && m * chance >= R.fair ? m * bet : 0;
   }
   const pay = Math.floor(bet * Math.min(R.maxMult, R.edge / chance) + 1e-9);
-  return pay > bet ? pay : 0;
+  return pay > bet && pay * chance >= R.fair * bet ? pay : 0;
 }
 export const betHit = (type, place) => type === "top3" ? place <= 3 : place === 1;

@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.57.6";
-export const APP_VERSION = "web 1.57.6";   /* stamped as writerVersion */
+export const REV         = "rev 1.58.2";
+export const APP_VERSION = "web 1.58.2";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -48,7 +48,7 @@ export const CHEST_CHANCE = 0.05;
    average (rev 1.56.0; 79-85% before); the most one drop can win is 10 x 10 = 100 shells (1 drop in 512). */
 export const SPLINKO_KIND   = "splinko";
 export const SPLINKO_BETS   = [2, 5, 10];
-export const SPLINKO_MULT   = [0.6, 1.2, 2.5, 4, 10];   /* rev 1.56.0 (was 0.5, 1, 2, 4, 10 / centre 0.3): about 88% / 95% / 94% back at 2 / 5 / 10 */
+export const SPLINKO_MULT   = [0.6, 1.4, 2.5, 4, 10];   /* rev 1.58.0 (Uncommon was 1.2): about 99.7% / 99.9% / 99% back at 2 / 5 / 10. No daily limit, so not over 100% */
 export const SPLINKO_CENTRE = 0.4;
 export const splinkoMult = bin => bin === CHEST ? SPLINKO_CENTRE : (SPLINKO_MULT[bin] ?? 0);
 export const PLINKO_ROW_SECS = 0.26;
@@ -57,9 +57,14 @@ export const PLINKO_ROW_SECS = 0.26;
    shells (never past the balance); the right call pays double. A true 50/50 with no house
    edge, so the cap and perDay keep it small (and the log: one record per toss, about
    120 characters). A "toss" spend keeps { bet, call, side, won } and costs 0. */
+/* Player banks (rev 1.58.0, js/bankui.js): an admin gives or takes tokens and shells. Each
+   change is a "bank" spend in the player's own file { tokens, shells, note } (cost 0; by =
+   the admin). max: the most one change may move; note: its longest note. */
+export const BANK = { kind: "bank", max: 9999, note: 80 };
 export const TOSS = { kind: "toss", max: 25, perDay: 20, sides: ["shell", "pearl"], secs: 1.7 };
 /* Blackjack (rev 1.52.0; rules js/blackjack.js, table js/bjui.js): shells 2 / 5 / 10, an endless deck, the dealer
-   stands on all 17s, blackjack pays 3 to 2 rounded down, double on the first two cards, no split or insurance.
+   stands on all 17s, blackjack pays 2 to 1 (rev 1.58.0; was 3 to 2 rounded down), five cards without a bust win
+   (rev 1.58.0), double on the first two cards, no split or insurance. About 102% back with good play.
    "bj" spends cost 0: { role: "deal", bet } at the deal (the stake goes at once), then { role: "end", hand (the deal's
    id), bet (a double's extra stake, else 0), won, res, pc, dc } when it ends. A hand left unfinished loses its stake.
    perDay hands a day; step = seconds between the dealer's cards. */
@@ -73,15 +78,18 @@ export const BJ = { kind: "bj", bets: [2, 5, 10], perDay: 20, step: 0.6 };
    (_settings.json "hats": { name: key }). That person's pet wears it whenever it has no
    other hat on (the leader's crown or jester hat and holiday hats come first). Drawings
    in propart.js (PERSONAL_ART), editable in the Pet Studio. */
-export const PERSONAL_HATS = [{ key: "fedora", name: "Safari fedora" }, { key: "dunce", name: "Dunce cap" }, { key: "byeatlas", name: "Trucker Hat" }];
+export const PERSONAL_HATS = [{ key: "fedora", name: "Safari fedora" }, { key: "dunce", name: "Dunce cap" }, { key: "byeatlas", name: "Trucker Hat" }, { key: "plunger", name: "Plunger" }];
 export const RACE_KIND  = "race";
 export const RACE_HOUSE = -1;                /* "pet" of a house race: six strangers, none of them yours (rev 1.47.0) */
 export const RACE_STATS = ["Start", "Speed", "Stamina", "Burst", "Focus"];
 export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
                       base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], grow: 40, perPlayer: 6, drop: 5, statMax: 99,
                       xp: [30, 20, 14, 10, 8, 6], levelXp: 50, maxLevel: 50,
-                      edge: 0.88, tokenEdge: 0.92, maxMult: 12, tokenMax: 8, oddsRuns: 400,
-                      countSecs: 3, endSecs: 2.5, rate: 1.35, laughSecs: 2.8 };     /* rate: the track plays this much faster than the race's clock */
+                      edge: 1.02, tokenEdge: 0.98, maxMult: 12, tokenMax: 12, oddsRuns: 400, fair: 0.85,
+                      /* rev 1.58.0: about 99% (shells) and 98% (tokens) back; was 0.88 / 0.92 / 8 (84% / 77%). House races have no
+                         daily limit, so they stay under 100%. fair: a bet the payout cap pushes under this share of a fair payout is not offered */
+                      countSecs: 3, endSecs: 2.5, rate: 1.35, laughSecs: 2.8,
+                      form: 0.04, speedK: 0.009, react: [0.15, 0.25], ghosts: 3 };   /* rev 1.58.0: less luck, stats count more (was 0.1 / 0.006 / 0.1, 0.5) */     /* rate: the track plays this much faster than the race's clock */
 /* Training (rev 1.57.0): pets grow by training, not by racing. Races pay purses only.
    since: from this day race and 1v1 records give no stat points (older ones keep theirs).
    drownSince (rev 1.57.3): a drowning from this day on puts the pet's stats back to its species' values.
@@ -106,17 +114,22 @@ export const FACILITIES = ["Dive Block", "Lap Lane", "Deep End", "Wave Pool", "F
 export const MOODS = ["Awful", "Bad", "Normal", "Good", "Great"];
 /* Ranks by rating (the average of the five stats): the letter for every racer. */
 export const RANKS = [["G", 0], ["F", 36], ["E", 43], ["D", 50], ["C", 57], ["B", 64], ["A", 71], ["S", 78], ["SS", 86]];
-/* Race classes (rev 1.57.0): a pet may enter while its rating is at most `max` (the last is
-   open). The five others are drawn with ratings lo..hi, so training decides the race.
-   fee: shells to enter; purse: shells for 1st, 2nd, 3rd; tricks: the chance a stranger
-   knows one. */
+/* Race classes (rev 1.57.0): the five others are drawn with ratings lo..hi, so training
+   decides the race. purse: shells for 1st, 2nd, 3rd; tricks: the chance a stranger knows one.
+   Rev 1.58.0 (user): free to enter and open to every pet (there was an entry fee, and a pet
+   rated over a class's cap was locked out of it). Purses about half the old ones (rev 1.58.1,
+   user: free entry, so smaller purses), Ocean and Legend a little richer so a top pet earns
+   most in a hard class. A pet's suggested class: the highest with lo <= rating - SUGGEST.
+   Rivals (rev 1.58.1, user): up to RACE.ghosts of the five are other players' pets rated
+   lo..hi, racing as they are today (stats, tricks, mood, dragon aura); the rest are strangers. */
 export const RACE_CLASSES = [
-  { key: "puddle", name: "Puddle Cup",  max: 49,  lo: 40, hi: 49, fee: 2,  purse: [7, 3, 1],   tricks: 0 },
-  { key: "pond",   name: "Pond Stakes", max: 56,  lo: 47, hi: 56, fee: 4,  purse: [12, 7, 3],  tricks: 0 },
-  { key: "lake",   name: "Lake Derby",  max: 63,  lo: 54, hi: 63, fee: 6,  purse: [19, 11, 5], tricks: 0.2 },
-  { key: "sea",    name: "Sea Cup",     max: 70,  lo: 61, hi: 70, fee: 8,  purse: [27, 14, 7], tricks: 0.4 },
-  { key: "ocean",  name: "Ocean Crown", max: 77,  lo: 68, hi: 77, fee: 10, purse: [36, 19, 10], tricks: 0.6 },
-  { key: "legend", name: "Legend Run",  max: 999, lo: 74, hi: 86, fee: 12, purse: [44, 24, 12], tricks: 0.85 }];
+  { key: "puddle", name: "Puddle Cup",  lo: 40, hi: 49, purse: [4, 2, 1],    tricks: 0 },
+  { key: "pond",   name: "Pond Stakes", lo: 47, hi: 56, purse: [6, 4, 2],    tricks: 0 },
+  { key: "lake",   name: "Lake Derby",  lo: 54, hi: 63, purse: [10, 6, 3],   tricks: 0.2 },
+  { key: "sea",    name: "Sea Cup",     lo: 61, hi: 70, purse: [14, 7, 4],   tricks: 0.4 },
+  { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, purse: [21, 11, 6],  tricks: 0.6 },
+  { key: "legend", name: "Legend Run",  lo: 74, hi: 86, purse: [35, 18, 9],  tricks: 0.85 }];
+export const RACE_SUGGEST = 5;
 /* Distances: the track's length in the race's units (100 = the house race). */
 export const DISTANCES = [{ key: "sprint", name: "Sprint", len: 60 }, { key: "mile", name: "Mile", len: 100 }, { key: "long", name: "Long", len: 160 }];
 /* Tricks (rev 1.57.0): learned for shells, two per pet (slot 2 from rank B). */
@@ -185,7 +198,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */

@@ -37,7 +37,7 @@ export const spentTotal = p => (p.spends || []).reduce((a, s) => a + (notTokens(
 export const chestWinnings = p => (p.spends || []).reduce((a, s) => a + (s.chest ? Number(s.chest.won) || 0 : 0), 0);
 /* Tokens won on race bets (a token stake is the spend's cost, so spentTotal has it). */
 export const raceTokensWon = p => raceWon(p, "token");
-export const earnedTotal = p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens;
+export const earnedTotal = p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens + bankOf(p).tokens;
 
 /* The Community Chest holds every token put in by a centre landing, less every win.
    It lives in the spend records, so it merges like everything else. Two wins at the
@@ -90,6 +90,8 @@ setSpendCheck((m, disk) => {
     if (s.kind === C.TRAIN.treatKind && treatsOn(m, Number(s.pet), day) > 1) return "one treat a day";
     if (isRace(s) && s.cls && classRacesOn(m, day) > C.RACE.perPlayer) return "no races left today";
   }
+  if (added.some(s => s.kind === C.BANK.kind && Number(s.tokens) < 0) && balance(m) < 0) return "not enough tokens";   /* an admin may not take a bank below zero */
+  if (added.some(s => s.kind === C.BANK.kind && Number(s.shells) < 0) && shellBalance(m) < 0) return "not enough shells";
   if (added.some(isStock)) { const why = tradeCheck(m); if (why) return why; }
   for (const s of added) if (isToss(s) && tossesOn(m, String(s.at).slice(0, 10)) > C.TOSS.perDay) return "no tosses left today";
   for (const s of added) if (isBJ(s) && s.role === "deal" && bjHandsOn(m, String(s.at).slice(0, 10)) > C.BJ.perDay) return "no hands left today";
@@ -267,19 +269,62 @@ export async function bjFinish(p, hand, how, rnd = Math.random) {
 export const bjWon = p => spendsBy(p, C.BJ.kind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 export const tossWon = p => spendsBy(p, C.TOSS.kind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 
+/* ---- player banks (rev 1.58.0, admins only; js/bankui.js) ---------------------------- */
+/* What admins have given (or taken, below zero) to p: { tokens, shells }. */
+export const bankOf = p => spendsBy(p, C.BANK.kind).reduce((a, s) => {
+  a.tokens += Math.trunc(Number(s.tokens)) || 0; a.shells += Math.trunc(Number(s.shells)) || 0; return a;
+}, { tokens: 0, shells: 0 });
+/* "" when the change may be made, otherwise why not. */
+export function bankBlock(p, tokens, shells) {
+  if (![tokens, shells].every(Number.isInteger)) return "Whole numbers only, minus to take.";
+  if (!tokens && !shells) return "Type an amount.";
+  if (Math.abs(tokens) > C.BANK.max || Math.abs(shells) > C.BANK.max) return "At most " + C.BANK.max + " at a time.";
+  if (balance(p) + tokens < 0) return p.name + " has only " + balance(p) + " tokens.";
+  if (shellBalance(p) + shells < 0) return p.name + " has only " + shellBalance(p) + " shells.";
+  return "";
+}
+/* Saves the change in p's file; the note is one plain line. */
+export async function bankAdjust(p, tokens, shells, note = "") {
+  if (bankBlock(p, tokens, shells)) return null;
+  const before = copy(p), text = String(note || "").replace(/[<>\s]+/g, " ").trim().slice(0, C.BANK.note);
+  spend(p, C.BANK.kind, 0, Object.assign({ tokens, shells }, text ? { note: text } : {}));
+  return (await saveOrUndo(p, before, null)) ? true : null;
+}
+
 /* A dragon's aura on a pet's race stats: +DRAGON.aura each, up to the stat ceiling. */
 export const withAura = st => st.map(v => Math.min(C.RACE.statMax, v + C.DRAGON.aura));
 
 /* ---- pet races (rules in race.js) -------------------------------------------------- */
 /* Two kinds (rev 1.57.0): a purse race for one of p's pets in a class (C.RACE_CLASSES) at a
-   distance (C.DISTANCES): an entry fee in shells, a purse for the first three, no bets; and
+   distance (C.DISTANCES): free to enter (rev 1.58.0), a purse for the first three, no bets; and
    the house race: six strangers and a bet on any of them.
    The field is drawn for this pet, class, distance, day and race number, so a reload shows
    the same one; it does not follow the pet's own stats. */
 export const classOf = key => C.RACE_CLASSES.find(c => c.key === key) || C.RACE_CLASSES[0];
 export const distOf = key => C.DISTANCES.find(d => d.key === key) || C.DISTANCES[1];
-/* The highest class p's pet may enter (by its rating without a dragon's aura): the first whose cap it is under. */
-export const topClass = st => C.RACE_CLASSES.find(c => rating(st) <= c.max) || C.RACE_CLASSES.at(-1);
+/* The class to suggest for a pet (by its rating without a dragon's aura, rev 1.58.0): the highest
+   whose rivals start at least RACE_SUGGEST under it. Every class is open to every pet. */
+export const topClass = st => C.RACE_CLASSES.filter(c => c.lo <= rating(st) - C.RACE_SUGGEST).at(-1) || C.RACE_CLASSES[0];
+/* Other players' pets that may turn up as rivals in p's purse races (rev 1.58.1): living
+   racers as they are today, sorted by owner and kind so every screen draws the same.
+   Worked out once per data change and day. */
+let rivalMemo = { key: "", list: [] };
+export function rivalPets(p, day = todayKey()) {
+  const key = S.dataVer + "|" + day + "|" + S.participants.length;
+  if (rivalMemo.key !== key) {
+    const list = [];
+    for (const q of S.participants.slice().sort((a, b) => a.name.localeCompare(b.name))) {
+      const aura = holdsDragon(q);
+      for (const k of Object.keys(q.pets || {}).map(Number).sort((a, b) => a - b)) {
+        if (!has(q.pets, k) || isGrave(q, k) || !canRace(k)) continue;
+        const me = statsOf(q, k);
+        list.push({ owner: q.name, kind: k, hue: hueOf(q, k), st: aura ? withAura(me.st) : me.st, tricks: me.tricks, mood: moodOf(q, k, day), aura });
+      }
+    }
+    rivalMemo = { key, list };
+  }
+  return rivalMemo.list.filter(o => o.owner !== p.name);
+}
 const setups = new Map();
 export function raceSetup(p, k, day = todayKey(), cls = "", dist = "") {
   const house = k === C.RACE_HOUSE, me = house ? null : statsOf(p, k), n = racesOn(p, k, day), hue = house ? 0 : hueOf(p, k);
@@ -291,7 +336,7 @@ export function raceSetup(p, k, day = todayKey(), cls = "", dist = "") {
   if (!s) {
     const seed = "race|" + p.name + "|" + k + "|" + day + "|" + n + (house ? "" : "|" + c.key + "|" + d.key);
     const field = house ? makeField(null, seed)
-      : makeClassField(c, { kind: k, hue, st: aura ? withAura(me.st) : me.st, tricks: me.tricks, mood }, seed);
+      : makeClassField(c, { kind: k, hue, st: aura ? withAura(me.st) : me.st, tricks: me.tricks, mood }, seed, rivalPets(p, day));
     if (aura) field.find(x => x.me).aura = true;
     s = { key, field, odds: raceOdds(field, "odds|" + key, C.RACE.oddsRuns, d.len), me, n, cls: c, dist: d, mood, mine: field.findIndex(f => f.me) };
     if (setups.size > 60) setups.clear();
@@ -334,10 +379,8 @@ export function classBlock(p, k, cls, dist) {
   if (!has(p.pets, k) || isGrave(p, k)) return "Only a pet you have alive.";
   if (!canRace(k)) return "Pen rewards sit the races out.";
   if (!classLeft(p)) return "That's your " + C.RACE.perPlayer + " races for today.";
-  const me = statsOf(p, k), c = cls ? classOf(cls) : topClass(me.st);
-  if (rating(me.st) > c.max) return "Too strong for the " + c.name + ". Move up.";
+  if (cls && !C.RACE_CLASSES.some(c => c.key === cls)) return "Pick a class.";
   if (dist && !C.DISTANCES.some(d => d.key === dist)) return "Pick a distance.";
-  if (shellBalance(p) < c.fee) return "Needs " + c.fee + " shells to enter.";
   return "";
 }
 /* Takes the house race's stake, runs it and saves what it paid at once; the track only shows it. */
@@ -351,16 +394,17 @@ export async function racePlay(p, k, bet, seed = Math.floor(Math.random() * 4294
   return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, bet: Object.assign({}, bet),
            pay, won, place: 0, places: res.place, secs: res.secs, len: s.dist.len };
 }
-/* Enters p's pet k in class cls at distance dist: the fee goes, the race is run and the purse
-   saved at once. No stat changes: races pay, training builds. */
+/* Enters p's pet k in class cls at distance dist: the race is run and the purse saved at once.
+   Free to enter (rev 1.58.0; bet keeps 0, older races keep the fee they paid). No stat
+   changes: races pay, training builds. */
 export async function classPlay(p, k, cls, dist, seed = Math.floor(Math.random() * 4294967296)) {
   if (classBlock(p, k, cls, dist)) return null;
   const before = copy(p), s = raceSetup(p, k, todayKey(), cls, dist), res = runRace(s.field, seed, false, s.dist.len);
   const place = res.place[s.mine], won = s.cls.purse[place - 1] || 0;
-  const sp = spend(p, C.RACE_KIND, 0, { pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key });
+  const sp = spend(p, C.RACE_KIND, 0, { pet: k, cur: "shell", bet: 0, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key });
   if (!(await saveOrUndo(p, before, null))) return null;
-  return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, cls: s.cls, dist: s.dist,
-           bet: { cur: "shell", stake: s.cls.fee, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len };
+  return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, cls: s.cls, dist: s.dist, plain: s.me.st.slice(),
+           bet: { cur: "shell", stake: 0, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len };
 }
 
 /* ---- training (rules in train.js, rev 1.57.0) ------------------------------------------ */
@@ -715,7 +759,7 @@ export function casinoOn(p, key = "") {
     if (!on(s)) continue;
     const won = Number(s.won) || 0;
     if (s.role === "deal") c.hands++;
-    else if (s.res === "bj" || s.res === "win") c.handWins++;
+    else if (s.res === "bj" || s.res === "win" || s.res === "five") c.handWins++;
     c.shellIn += Number(s.bet) || 0; c.shellBack += won;
     top(won, "shell", s.at);
   }
@@ -813,7 +857,7 @@ function runs(p) {
   return out;
 }
 export const shellAward = run => Math.min(C.SHELL_MAX, Math.max(1, run));
-export function shellsEarned(p) { return Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p); }
+export function shellsEarned(p) { return Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells; }
 /* Shells won back on shell Plinko (the stakes are in shellsSpent). */
 export const splinkoWon = p => spendsBy(p, C.SPLINKO_KIND).reduce((a, s) => a + (Number(s.won) || 0), 0);
 /* Day wins pay WIN_SHELLS, split between that day's winners (model.dayWinners). */

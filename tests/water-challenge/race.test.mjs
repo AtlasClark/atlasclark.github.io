@@ -48,17 +48,17 @@ test("a race is the same on every screen: same field and seed, same result", () 
   assert.notDeepEqual(race.runRace(field, 54321).time, a.time);
 });
 
-test("every stat helps, and none decides the race alone", () => {
+test("every stat helps, and none decides the race alone (rev 1.58.0: stats count more, luck less)", () => {
   const even = Array.from({ length: 6 }, () => ({ st: [45, 45, 45, 45, 45] }));
   for (let i = 0; i < 5; i++) {
     const f = even.map(a => ({ st: a.st.slice() }));
     f[0].st[i] += 20;
     const w = race.raceOdds(f, 7, 1500).win[0];
-    assert.ok(w > 0.185 && w < 0.4, C.RACE_STATS[i] + " +20 wins " + w);
+    assert.ok(w > 0.185 && w < 0.6, C.RACE_STATS[i] + " +20 wins " + w);
   }
 });
 
-test("payouts keep a house edge on every bet, and one win stays small", () => {
+test("house race payouts come back about even (rev 1.58.0), and one win stays small", () => {
   let inS = 0, outS = 0, inT = 0, outT = 0;
   for (let i = 0; i < 40; i++) {
     const k = (i * 7) % C.PET_MAX, f = race.makeField({ kind: k, hue: 0, st: [...race.baseStats(k)] }, "pay|" + i), od = race.raceOdds(f, "o|" + i);
@@ -67,17 +67,18 @@ test("payouts keep a house edge on every bet, and one win stays small", () => {
         const ch = (type === "win" ? od.win : od.top3)[lane], pay = race.racePay("shell", type, ch, bet);
         if (!pay) continue;
         assert.ok(pay > bet && pay <= bet * R.maxMult, "more than the stake, under the cap");
-        assert.ok(pay * ch <= bet * R.edge + 1e-9, "never better than the edge");
+        assert.ok(pay * ch <= bet * R.edge + 1e-9 && pay * ch >= bet * R.fair - 1e-9, "between fair-ish and the edge");
         inS += bet; outS += pay * ch;
       }
       const t = race.racePay("token", "win", od.win[lane], 1);
-      if (t) { assert.ok(t >= 2 && t <= R.tokenMax); assert.ok(t * od.win[lane] <= R.tokenEdge + 1e-9); inT++; outT += t * od.win[lane]; }
+      if (t) { assert.ok(t >= 2 && t <= R.tokenMax); assert.ok(Math.abs(t - R.tokenEdge / od.win[lane]) <= 0.5 + 1e-9 || t === R.tokenMax, "to the nearest token"); inT++; outT += t * od.win[lane]; }
       assert.equal(race.racePay("token", "top3", od.top3[lane], 1), 0, "tokens only on the winner");
     }
   }
-  assert.ok(outS / inS > 0.7 && outS / inS < 0.9, "shells return " + (outS / inS).toFixed(3));
-  assert.ok(outT / inT > 0.6 && outT / inT < 0.93, "tokens return " + (outT / inT).toFixed(3));
-  assert.equal(race.racePay("shell", "win", 0.95, 10), 0, "a sure thing pays nothing more, so it is not offered");
+  assert.ok(outS / inS > 0.95 && outS / inS < 1.0, "shells return " + (outS / inS).toFixed(3));
+  assert.ok(outT / inT > 0.93 && outT / inT < 1.0, "tokens return " + (outT / inT).toFixed(3));
+  assert.equal(race.racePay("shell", "win", 0.97, 10), 0, "a sure thing pays nothing more, so it is not offered");
+  assert.equal(race.racePay("shell", "win", 0.02, 10), 0, "a long shot the cap would cut is not offered");
   assert.equal(R.shellBets.at(-1) * R.maxMult, 120, "the most one shell bet can win");
 });
 
@@ -104,6 +105,45 @@ test("purse classes: the rivals come from the class, not from the pet; distances
   assert.ok(odds(race.START, 60) > odds(race.START, 160) + 0.08, "the start wins sprints");
 });
 
+test("purse races: other players' pets in the class's band take up to three lanes, one per owner (rev 1.58.1)", () => {
+  const cls = C.RACE_CLASSES[2], me = { kind: 3, hue: 0, st: [58, 58, 58, 58, 58] };
+  const pet = (owner, kind, v) => ({ owner, kind, hue: 100, st: [v, v, v, v, v], tricks: ["draft"], mood: 1 });
+  const others = [pet("Ada", 5, 56), pet("Ada", 6, 57), pet("Ben", 7, 60), pet("Cy", 8, 30), pet("Dee", 9, 99),
+    pet("Eve", 3, 58), pet("Fay", 10, 55), pet("Gus", 10, 59), pet("Hal", 25, 58)];
+  for (let i = 0; i < 40; i++) {
+    const f = race.makeClassField(cls, me, "riv|" + i, others), riv = f.filter(x => x.owner);
+    assert.equal(f.length, R.lanes);
+    assert.equal(f.filter(x => x.me).length, 1);
+    assert.ok(riv.length >= 1 && riv.length <= R.ghosts, "up to three player pets");
+    assert.equal(new Set(riv.map(x => x.owner)).size, riv.length, "one pet per owner");
+    assert.equal(new Set(f.map(x => x.kind)).size, f.length, "no kind twice");
+    for (const g of riv) {
+      assert.ok(race.inBand(cls, g.st), g.owner + "'s pet is in the band");
+      assert.ok(!["Cy", "Dee", "Eve", "Hal"].includes(g.owner), "out of band, my kind and pen rewards stay home");
+      assert.deepEqual(g.tricks, ["draft"]);
+      assert.equal(g.mood, 1);
+    }
+  }
+  /* with no one to draw from, the field is the same as before */
+  assert.deepEqual(race.makeClassField(cls, me, "same"), race.makeClassField(cls, me, "same", [pet("Cy", 8, 30)]));
+});
+
+test("the race report: what happened in that race, and what each trick, the aura and the mood were worth (rev 1.58.0)", () => {
+  const cls = C.RACE_CLASSES[2], plain = [58, 58, 58, 58, 58];
+  const f = race.makeClassField(cls, { kind: 3, hue: 0, st: plain.map(v => v + 5), tricks: ["draft", "calm"], mood: 2 }, "rep");
+  const lane = f.findIndex(x => x.me);
+  f[lane].aura = true;
+  const r = race.raceReport(f, lane, 100, 777, plain, 120);
+  assert.equal(r.res.place[lane], race.runRace(f, 777, false, 100).place[lane], "the same race the page ran");
+  assert.deepEqual(r.parts.map(x => x.what + (x.key || "")), ["trickdraft", "trickcalm", "aura", "mood"]);
+  for (const x of r.parts) assert.ok(x.without.win >= 0 && x.without.win <= 1 && x.without.top3 >= x.without.win);
+  const aura = r.parts.find(x => x.what === "aura"), mood = r.parts.find(x => x.what === "mood");
+  assert.ok(r.now.win > aura.without.win, "the aura helps");
+  assert.ok(r.now.win > mood.without.win, "a great mood helps");
+  assert.ok(r.info.react > 0 && Math.abs(r.info.form) <= R.form / 2 + 1e-9 && r.info.mood === 2);
+  assert.ok(r.info.draft >= 0 && r.info.saved >= 0 && r.rivals.st.length === 5);
+});
+
 test("ranks and aptitude letters follow the stats", () => {
   assert.deepEqual([30, 36, 43, 50, 57, 64, 71, 78, 86, 99].map(v => race.rankOf(v)), ["G", "F", "E", "D", "C", "B", "A", "S", "SS", "SS"]);
   assert.equal(race.rankOf([50, 50, 50, 50, 50]), "D");
@@ -116,13 +156,13 @@ test("tricks change a race, and each one helps", () => {
   const field = () => Array.from({ length: 6 }, () => ({ st: [60, 60, 60, 60, 60] }));
   for (const t of C.TRICKS) {
     const best = Math.max(...C.DISTANCES.map(d => { const f = field(); f[0].tricks = [t.key]; return race.raceOdds(f, 11, 1500, d.len).win[0]; }));
-    assert.ok(best > 0.19 && best < 0.36, t.name + " at its best distance wins " + best.toFixed(3));
+    assert.ok(best > 0.19 && best < 0.45, t.name + " at its best distance wins " + best.toFixed(3));
   }
   const plain = field(), same = field();
   assert.deepEqual(race.runRace(plain, 4).place, race.runRace(same, 4).place, "no tricks: the same race as before");
 });
 
-test("a purse race: the fee goes, the first three take a purse, nothing changes the stats (rev 1.57.0)", async () => {
+test("a purse race: free to enter, any class, the first three take a purse, nothing changes the stats (rev 1.58.0)", async () => {
   const { S } = await loadWeb([]);
   const days = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"];
   const p = { name: "Race Test", color: "#60a5fa", created: "2026-11-01", away: [], pets: { 3: 120, 7: 40, 8: 40, 9: 40 }, graves: {}, spends: [],
@@ -131,23 +171,23 @@ test("a purse race: the fee goes, the first three take a purse, nothing changes 
   const start = shop.shellBalance(p), base = [...race.baseStats(3)];
   assert.equal(start, 15);
   const top = shop.topClass(base);
-  assert.ok(race.rating(base) <= top.max);
+  assert.ok(top.lo <= race.rating(base) - C.RACE_SUGGEST || top === C.RACE_CLASSES[0], "the suggested class sits under the pet");
   const setup = shop.raceSetup(p, 3, undefined, top.key, "sprint");
   assert.equal(shop.raceSetup(p, 3, undefined, top.key, "sprint"), setup, "the same field until the race is run");
   assert.equal(setup.field[setup.mine].kind, 3);
   assert.equal(setup.dist.len, 60);
   assert.equal(shop.classBlock(p, 9, top.key, "mile"), "", "any pet");
   assert.equal(shop.classBlock(p, 21, top.key, "mile"), "Only a pet you have alive.");
-  const under = C.RACE_CLASSES.find(c => c.max < race.rating(base));
-  if (under) assert.equal(shop.classBlock(p, 3, under.key, "mile"), "Too strong for the " + under.name + ". Move up.");
+  for (const c of C.RACE_CLASSES) assert.equal(shop.classBlock(p, 3, c.key, "mile"), "", "every class is open: " + c.key);
+  assert.equal(shop.classBlock(p, 3, "nope", "mile"), "Pick a class.");
 
   const a = await shop.classPlay(p, 3, top.key, "sprint", 11);
   assert.ok(a, "saved");
   const sp = p.spends.at(-1);
-  assert.deepEqual([sp.kind, sp.cost, sp.cur, sp.bet, sp.cls, sp.dist, sp.type], [C.RACE_KIND, 0, "shell", top.fee, top.key, "sprint", "purse"]);
+  assert.deepEqual([sp.kind, sp.cost, sp.cur, sp.bet, sp.cls, sp.dist, sp.type], [C.RACE_KIND, 0, "shell", 0, top.key, "sprint", "purse"]);
   assert.equal(sp.won, top.purse[a.place - 1] || 0, "the purse for its place");
   assert.equal(a.place, race.runRace(setup.field, 11, false, 60).place[setup.mine], "the page replays the saved result");
-  assert.equal(shop.shellBalance(p), start - top.fee + sp.won);
+  assert.equal(shop.shellBalance(p), start + sp.won, "no entry fee");
   assert.deepEqual(race.statsOf(p, 3).st, base, "racing grows nothing");
   assert.equal(race.statsOf(p, 3).races, 1);
   assert.notEqual(shop.raceSetup(p, 3, undefined, top.key, "sprint").key, setup.key, "a new field for the next race");
@@ -202,7 +242,8 @@ test("a house race: six strangers, a stake, no pet of yours, no experience, no d
   const start = shop.shellBalance(p);
   let won = 0;
   for (let i = 0; i < 5; i++) {
-    const s = shop.raceSetup(p, C.RACE_HOUSE), lane = s.odds.win.indexOf(Math.min(...s.odds.win));       /* the long shot always has a payout */
+    const s = shop.raceSetup(p, C.RACE_HOUSE), lane = s.field.findIndex((f, j) => shop.racePayFor(s, { cur: "shell", stake: 2, on: j, type: "win" }) > 0);
+    assert.ok(lane >= 0, "some racer has a payout");
     const r = await shop.racePlay(p, C.RACE_HOUSE, { cur: "shell", stake: 2, on: lane, type: "win" }, 100 + i);
     assert.ok(r, "race " + (i + 1) + " ran: no daily limit");
     won += r.won;
