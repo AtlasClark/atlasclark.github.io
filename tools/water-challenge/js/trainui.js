@@ -6,7 +6,7 @@ import * as C from "./config.js";
 import { findParticipant } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, todayKey } from "./util.js";
-import { statsOf, rating, rankOf, aptitude, canRace } from "./race.js";
+import { statsOf, rating, rankOf, aptitude, canRace, DIST_WEIGHTS } from "./race.js";
 import { energyOf, facilities, crewOf, crewPicked, bondOf, crewAt, moodOf, moodName, preview, trainBlock, trainsOf, sessionsOn } from "./train.js";
 import { trainPlay, treatBlock, treatPlay, learnBlock, learnTrick, setCrew, topClass } from "./shop.js";
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
@@ -284,7 +284,7 @@ function tour() {
     { el: q("#trEnergy"), title: "Energy", text: "Today&rsquo;s water fills it: " + n(T.energyMax) + " at your goal. Each session uses some. It starts again every day." },
     { el: q("#trPets"), title: "Pick a pet", text: "The letter is its rank. The coloured dot is its mood." },
     { el: q("#trCard .tr-stats"), title: "Its stats", text: "The thin mark is the species&rsquo; usual value, the gold mark its limit. The striped part shows what the next session should add." },
-    { el: q("#trCard .tr-apt"), title: "Distances", text: "How well it suits a Sprint, a Mile and a Long race. Pick races it suits." },
+    { el: q("#trCard .tr-apt"), title: "Distances", text: "How well it suits a Sprint, a Mile and a Long race. A Sprint is mostly Start, Speed and Burst; a Long race is Stamina first. The guide has the full table." },
     { el: q("#trCard [data-act=treat]"), title: "Treats", text: "Lifts its mood one step for " + n(T.treatCost) + " shells, once a day. A happy pet trains better and runs a little faster." },
     { el: q("#trFacs"), title: "Facilities", text: "One per stat, plus a little of a second. Each card shows the gain, the energy it costs and any chance to fail. Pets on a card are crew helping there this time." },
     { el: q("#trGo"), title: "Train", text: "One session at the picked facility. Double-click a facility to train there straight away." },
@@ -327,6 +327,11 @@ function guideHtml() {
       "A <b>treat</b> costs " + n(T.treatCost) + " shells and lifts mood one step. One a day per pet.",
       "Great sessions and purse wins lift it too. A failed session drops it.",
       "It drifts one step back to Normal every two quiet days."])) +
+    sec("Stats and distances", '<dl class="tg-tricks">' + STATS.map((s, i) => '<dt>' + s + '</dt><dd>' + C.STAT_TEXT[i] + '</dd>').join("") + '</dl>' +
+      '<table class="tg-tab"><thead><tr><th>How much it counts</th>' + C.DISTANCES.map(d => '<th>' + d.name + '</th>').join("") + '</tr></thead><tbody>' +
+      STATS.map((s, i) => '<tr><td>' + s + '</td>' + C.DISTANCES.map(d => { const v = Math.round(DIST_WEIGHTS[d.key][i] * 100); return '<td>' + (v ? v + '%' : '&ndash;') + '</td>'; }).join("") + '</tr>').join("") +
+      '</tbody></table>' + li(["The letter beside each distance on a pet&rsquo;s card is its stats weighed this way. Race the distances it suits.",
+        "In the Casino, a stat the picked distance doesn&rsquo;t use is greyed out."])) +
     sec("Ranks and limits", li([
       "Rank comes from the average of the five stats: " + C.RANKS.slice(1).map(r => r[0] + ' ' + r[1]).join(", ") + ".",
       "Each stat can grow " + n(C.RACE.grow) + " past the species&rsquo; usual value, up to " + C.RACE.statMax + ".",
@@ -339,7 +344,7 @@ function guideHtml() {
       "In the Casino. Your pet against five rivals from the class, some of them other players' pets. The top three get paid. Stats never change from a race.",
       "Each class has an entry fee. Any pet may race in any class; the one marked <b>Suggested</b> pays it the most on average.",
       n(C.RACE.perPlayer) + " purse races a day, with any of your pets.",
-      "<b>Sprint</b>: Start, Speed, Burst. <b>Mile</b>: everything. <b>Long</b>: Stamina first."]) +
+      "Each distance rewards different stats: see <b>Stats and distances</b>."]) +
       '<table class="tg-tab"><thead><tr><th>Class</th><th>Rivals rated</th><th>Fee</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
       C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + c.lo + '&ndash;' + c.hi + '</td><td>' + c.fee + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +
       '</tbody></table>');

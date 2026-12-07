@@ -33,18 +33,26 @@ async function team() {
   return { S, ada, ben, cy };
 }
 
-test("price: an unraced pet starts at 20; form and a busy week move it", () => {
+test("price: rank and results by class; a busy week moves it (rev 1.59.0)", () => {
   setNow(NOW);
-  assert.deepEqual(mk.priceAt([]).price, (M.base + M.span * M.prior) * M.idleFloor, "no races: the middle, idle");
-  const wins = Array.from({ length: 10 }, (_, i) => ({ at: ago(10 - i), place: 1 }));
-  const form = (10 + M.priorWeight * M.prior) / (10 + M.priorWeight);
-  assert.equal(mk.priceAt(wins).price, Math.round((M.base + M.span * form) * 100) / 100, "ten wins this week: full activity");
-  const lasts = wins.map(r => ({ at: r.at, place: 6 }));
-  assert.equal(mk.priceAt(lasts).price, Math.round((M.base + M.span * (M.priorWeight * M.prior) / (10 + M.priorWeight)) * 100) / 100, "ten last places sink it (12.50)");
-  const old = wins.map(r => ({ at: util.localStamp(new Date(new Date(r.at).getTime() - 10 * 86400000)), place: 1 }));
-  assert.equal(mk.priceAt(old).price, Math.round((M.base + M.span * form) * M.idleFloor * 100) / 100, "the same wins, but none this week");
-  const p = mk.priceAt(wins.slice(0, 5));
-  assert.deepEqual([p.races, p.week, p.avg], [5, 5, 1]);
+  const at = r => () => r, px = (races, r = 55) => mk.priceAt(races, undefined, at(r));
+  const unraced = px([]);
+  assert.equal(unraced.price, Math.round(M.mid * M.idleFloor * 100) / 100, "unraced at the middle rating: the middle price, idle");
+  assert.ok(px([], 70).price > px([], 55).price * 1.9 && px([], 45).price < unraced.price, "a higher rank is worth more");
+  const run = (cls, place, n = 10) => Array.from({ length: n }, (_, i) => ({ at: ago(n - i), place, cls }));
+  const wins = run("pond", 1), p = px(wins);
+  assert.ok(p.perf > 55 && p.activity === 1, "ten wins this week: perf up, full activity");
+  assert.deepEqual([p.races, p.week, p.avg], [10, 10, 1]);
+  assert.ok(px(run("pond", 6)).price < unraced.price, "ten last places sink it");
+  /* one more race, last of all: a Legend win lifts it most, a Puddle win a little, a Puddle last drops it */
+  const add = (cls, place) => px([...wins, { at: ago(0.5), place, cls }]).price;
+  const base = px(wins).price;
+  assert.ok(add("legend", 1) > add("puddle", 1) && add("puddle", 1) > base && add("puddle", 6) < add("ocean", 6) && add("ocean", 6) < base,
+    [add("legend", 1), add("puddle", 1), base, add("ocean", 6), add("puddle", 6)].join(" "));
+  assert.ok(add("legend", 1) / base > 1.08, "a Legend win shows (+8% or more)");
+  const old = wins.map(r => ({ ...r, at: util.localStamp(new Date(new Date(r.at).getTime() - 10 * 86400000)) }));
+  assert.equal(px(old).price, Math.round(p.price * M.idleFloor * 100) / 100, "the same wins, but none this week");
+  assert.equal(px(run("", 1)).perf, 55 + 10 * M.k * 0.5, "a race before the classes counts as an even race");
 });
 
 test("listing: only your own living racers; pen rewards and the drowned can't", async () => {
@@ -66,21 +74,34 @@ test("investing: 5% to the pot, shares at the price; a sale pays to the nearest 
   const key = mk.stockKey("Ada", 3);
   assert.equal(shop.buyBlock(ada, key, 5), "That's your own pet. You earn its kickbacks instead.");
   assert.equal(shop.buyBlock(ben, key, 41), "Not enough shells.");
-  const b = await shop.stockBuy(ben, key, 20);
-  assert.deepEqual([b.role, b.owner, b.pet, b.amt, b.fee, b.px], ["buy", "Ada", 3, 20, 1, 20]);
-  assert.equal(b.units, 0.95, "19 shells at 20");
+  const px0 = mk.stockOf(key).now.price, b = await shop.stockBuy(ben, key, 20);
+  assert.deepEqual([b.role, b.owner, b.pet, b.amt, b.fee, b.px], ["buy", "Ada", 3, 20, 1, px0]);
+  assert.ok(Math.abs(b.units - 19 / px0) < 1e-6, "19 shells at the price");
   assert.equal(shop.shellBalance(ben), 20);
   assert.equal(mk.kickback(ada, 3).pot, 1);
   /* Ada's Otter wins three this week: the price climbs */
   ada.spends.push(race("r1", 3, ago(3), 1), race("r2", 3, ago(2), 1), race("r3", 3, ago(1), 1)); model.dataChanged();
   const px = mk.stockOf(key).now.price;
-  assert.ok(px > 20, "wins lift it: " + px);
+  assert.ok(px > px0, "wins lift it: " + px0 + " -> " + px);
   const w = mk.worth(mk.holdings(ben)[key]);
-  assert.equal(w.cash, Math.round(0.95 * px), "rounded to the nearest shell");
+  assert.equal(w.cash, Math.round(Math.round(b.units * px * 100) / 100), "rounded to the nearest shell");
   const s = await shop.stockSell(ben, key);
   assert.deepEqual([s.role, s.got], ["sell", w.cash]);
   assert.equal(mk.holdings(ben)[key], undefined);
   assert.equal(shop.shellBalance(ben), 20 + w.cash);
+});
+
+test("investors: who holds shares in a pet and how many, most first (rev 1.58.5)", async () => {
+  const { ada, ben, cy } = await team();
+  await shop.listPet(ada, 3);
+  const key = mk.stockKey("Ada", 3);
+  assert.deepEqual(mk.investorsOf("Ada", 3), []);
+  const px = mk.stockOf(key).now.price;
+  await shop.stockBuy(ben, key, 10);
+  await shop.stockBuy(cy, key, 30);
+  assert.deepEqual(mk.investorsOf("Ada", 3).map(x => [x.name, +x.units.toFixed(4)]), [["Cy", +(28.5 / px).toFixed(4)], ["Ben", +(9.5 / px).toFixed(4)]]);
+  await shop.stockSell(cy, key);
+  assert.deepEqual(mk.investorsOf("Ada", 3).map(x => x.name), ["Ben"], "a sold-out investor drops off");
 });
 
 test("kickback: the pot fills from investments and each race pays the owner a quarter (at least 1)", async () => {
@@ -165,7 +186,7 @@ test("taking a pet off freezes its price; investors sell at that price", async (
   assert.equal(mk.stockOf(key).now.price, before, "later races and idle weeks don't move it");
   assert.equal(shop.buyBlock(ben, key, 5), "Its owner took it off the exchange. You can still sell.");
   const w = mk.worth(mk.holdings(ben)[key]);
-  assert.equal(w.cash, Math.round(0.95 * before));
+  assert.equal(w.cash, Math.round(Math.round(mk.holdings(ben)[key].units * before * 100) / 100));
   const s = await shop.stockSell(ben, key);
   assert.equal(s.got, w.cash);
   setNow(NOW + 60000);                                                          /* a minute on: those three races are behind us */

@@ -14,7 +14,7 @@ import * as C from "./config.js";
 import { S, findParticipant } from "./model.js";
 import { spendsBy, has, localStamp, todayKey } from "./util.js";
 import { isGrave, petLabel } from "./pets.js";
-import { canRace } from "./race.js";
+import { canRace, statsOf, rating } from "./race.js";
 
 const M = C.MARKET, LANES = C.RACE.lanes;
 export const isStock = s => !!s && s.kind === M.kind;
@@ -22,27 +22,44 @@ export const stockKey = (owner, k) => owner + "|" + k;
 const nowStamp = () => localStamp(new Date());
 
 /* ---- prices --------------------------------------------------------------------- */
-/* p's races with pet k (house races aside), oldest first: [{ at, place }]. */
+/* p's races with pet k (house races aside), oldest first: [{ at, place, cls }]. */
 export function racesOf(p, k) {
   return spendsBy(p, C.RACE_KIND).filter(s => Number(s.pet) === k && !s.house && Number(s.place) >= 1)
-    .map(s => ({ at: String(s.at), place: Number(s.place) })).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+    .map(s => ({ at: String(s.at), place: Number(s.place), cls: String(s.cls || "") })).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 }
 const weekBefore = stamp => localStamp(new Date(new Date(stamp).getTime() - M.week * 86400000));
-/* The price as it stood at `upto` (a local stamp), and what made it. */
-export function priceAt(races, upto = nowStamp()) {
-  const done = races.filter(r => r.at <= upto), recent = done.slice(-M.form);
-  const score = recent.reduce((a, r) => a + (LANES - r.place) / (LANES - 1), 0);
-  const form = (score + M.priorWeight * M.prior) / (recent.length + M.priorWeight);
+const CLASS_MID = Object.fromEntries(C.RACE_CLASSES.map(c => [c.key, (c.lo + c.hi) / 2]));
+/* How one race moves perf: its result (1st = 1 .. last = 0) against what perf expects in its class
+   (a race before the classes was drawn round the pet itself: an even race). */
+export const perfMove = (r, perf) => {
+  const mid = CLASS_MID[r.cls], want = mid === undefined ? 0.5 : 1 / (1 + Math.exp((mid - perf) / M.spread));
+  return M.k * ((LANES - r.place) / (LANES - 1) - want);
+};
+/* p's pet k's rating as it stood at a stamp (memo per stamp; make one per data version). */
+export function rateAtFor(p, k) {
+  const memo = new Map();
+  return stamp => {
+    if (!memo.has(stamp)) memo.set(stamp, rating(statsOf(p, k, null, stamp).st));
+    return memo.get(stamp);
+  };
+}
+/* The price as it stood at `upto` (a local stamp), and what made it. rateAt(stamp) = the pet's
+   rating then (none given: a plain 50). */
+export function priceAt(races, upto = nowStamp(), rateAt = () => 50) {
+  const done = races.filter(r => r.at <= upto), recent = done.slice(-M.avgOf), rank = rateAt(upto);
+  let perf = done.length ? rateAt(done[0].at) : rank;
+  for (const r of done) perf += perfMove(r, perf);
+  const value = M.rankW * rank + (1 - M.rankW) * perf;
   const since = weekBefore(upto), week = done.filter(r => r.at > since).length;
   const activity = M.idleFloor + (1 - M.idleFloor) * Math.min(1, week / M.busy);
   const avg = recent.length ? recent.reduce((a, r) => a + r.place, 0) / recent.length : 0;
-  return { price: Math.round((M.base + M.span * form) * activity * 100) / 100, form, activity, races: done.length, week, avg };
+  return { price: Math.round(M.mid * Math.pow(M.grow, (value - M.at) / 10) * activity * 100) / 100, rank, perf, value, activity, races: done.length, week, avg };
 }
 /* The price after each race (the chart), the last `n` of them, then now (or, for a pet off the
    exchange, the price it was frozen at). */
-export function priceSeries(races, n = 30, upto = "") {
-  const end = upto || nowStamp(), pts = races.filter(r => r.at <= end).slice(-n).map(r => [r.at, priceAt(races, r.at).price]);
-  pts.push([end, priceAt(races, end).price]);
+export function priceSeries(races, n = 30, upto = "", rateAt) {
+  const end = upto || nowStamp(), pts = races.filter(r => r.at <= end).slice(-n).map(r => [r.at, priceAt(races, r.at, rateAt).price]);
+  pts.push([end, priceAt(races, end, rateAt).price]);
   return pts;
 }
 
@@ -64,10 +81,10 @@ export function stocks() {
   for (const p of S.participants) {
     const kinds = new Set(spendsBy(p, M.kind).filter(s => s.role === "list").map(s => Number(s.pet)));
     for (const k of kinds) {
-      const races = racesOf(p, k), frozen = offSince(p, k);
-      const now = priceAt(races, frozen || undefined), open = frozen ? now : priceAt(races, dayStart);
+      const races = racesOf(p, k), frozen = offSince(p, k), rate = rateAtFor(p, k);
+      const now = priceAt(races, frozen || undefined, rate), open = frozen ? now : priceAt(races, dayStart, rate);
       out.push({ key: stockKey(p.name, k), owner: p.name, p, k, sym: symOf(p.name, k), name: p.name + "’s " + petLabel(k),
-                 listed: !frozen, frozen, alive: has(p.pets, k) && !isGrave(p, k), races, now, open,
+                 listed: !frozen, frozen, alive: has(p.pets, k) && !isGrave(p, k), races, rate, now, open,
                  move: open.price > 0 ? (now.price / open.price - 1) * 100 : 0 });
     }
   }
@@ -114,6 +131,15 @@ export function holdings(p) {
     if (h.units <= 1e-7) delete out[key];
   }
   return out;
+}
+/* Who holds shares in owner's pet k now (rev 1.58.5): [{ name, units, paid }], most shares first. */
+export function investorsOf(owner, k) {
+  const key = stockKey(owner, k), out = [];
+  for (const q of S.participants) {
+    const h = q.name !== owner && holdings(q)[key];
+    if (h) out.push({ name: q.name, units: h.units, paid: h.paid });
+  }
+  return out.sort((a, b) => b.units - a.units || a.name.localeCompare(b.name));
 }
 /* A holding at today's price: value, what selling it all pays (rounded), and the gain. */
 export function worth(h) {

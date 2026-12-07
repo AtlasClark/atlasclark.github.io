@@ -7,10 +7,10 @@ import * as C from "./config.js";
 import { S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc } from "./util.js";
-import { stocks, stockOf, stockKey, holdings, worth, kickback, listBlock, priceSeries, symOf, racesOf } from "./market.js";
+import { stocks, stockOf, stockKey, holdings, worth, kickback, listBlock, priceSeries, symOf, racesOf, investorsOf } from "./market.js";
 import { buyBlock, sellBlock, stockBuy, stockSell, listPet } from "./shop.js";
 import { petLabel, isGrave, penOf } from "./pets.js";
-import { canRace } from "./race.js";
+import { canRace, rankOf } from "./race.js";
 import { shownShells } from "./reveal.js";
 import { setMsg, setHtml, ui, purseHtml, ensureIcons } from "./ui.js";
 import { shopFor } from "./shopui.js";
@@ -23,6 +23,7 @@ const keep = () => { try { localStorage.setItem(PICK_KEY, JSON.stringify(pick));
 
 const shells = n => n + " shell" + (n === 1 ? "" : "s");
 const one = n => (Math.round(n * 10) / 10).toFixed(1);                 /* values to one decimal (rev 1.57.1) */
+const sharesTxt = u => u.toFixed(2) + (u.toFixed(2) === "1.00" ? " share" : " shares");   /* shares run small: two decimals */
 const px = n => n.toFixed(2);
 const pct = v => (v > 0 ? "+" : v < 0 ? "&minus;" : "") + Math.abs(v).toFixed(1) + "%";
 const tide = v => v > 0.005 ? "up" : v < -0.005 ? "down" : "flat";
@@ -113,14 +114,21 @@ function renderDesk(p) {
   setHtml("mkHead", '<p class="eyebrow">' + esc(s.sym) + ' &middot; owned by ' + esc(s.owner) + '</p><h2>' + icon(s.k) + esc(s.name) + '</h2>' +
     '<p class="mk-big"><b>' + px(n.price) + '</b> ' + (s.frozen ? '<span class="flat">off the board &middot; price frozen</span>'
       : '<span class="' + tide(s.move) + '">' + (s.move >= 0 ? "high tide &#9650; " : "low tide &#9660; ") + pct(s.move) + ' today</span>') + '</p>');
-  setHtml("mkForm", '<span><b>' + n.races + '</b> race' + (n.races === 1 ? '' : 's') + '</span>' +
-    (n.races ? '<span>average place <b>' + n.avg.toFixed(1) + '</b>' + (n.races > C.MARKET.form ? ' <span class="dim">(last ' + C.MARKET.form + ')</span>' : '') + '</span>' : '') +
+  setHtml("mkForm", '<span title="Its stats now">rank <b>' + rankOf(n.rank) + '</b></span>' +
+    (n.races ? '<span title="How its results stack up against the classes it ran in">races like <b>' + rankOf(Math.round(n.perf)) + '</b></span>' : '') +
+    '<span><b>' + n.races + '</b> race' + (n.races === 1 ? '' : 's') + '</span>' +
+    (n.races ? '<span>average place <b>' + n.avg.toFixed(1) + '</b>' + (n.races > C.MARKET.avgOf ? ' <span class="dim">(last ' + C.MARKET.avgOf + ')</span>' : '') + '</span>' : '') +
     '<span><b>' + n.week + '</b> this week' + (n.activity < 1 ? ' <span class="dim">&middot; idle pets slip</span>' : '') + '</span>' +
     '<span>' + kb.investors + ' investor' + (kb.investors === 1 ? '' : 's') + '</span>');
   const w = h ? worth(h) : null;
   setHtml("mkPos", h ? 'Your stake is worth <b>' + one(w.value) + ' shells</b>' + (Math.abs(w.value - w.cash) >= 0.05 ? ' <span class="dim">(sells for ' + w.cash + ')</span>' : '') + ' &middot; <span class="' + tide(w.gain) + '">' + gainTxt(w.gain) + '</span> on ' + shells(Math.round(h.paid)) + ' put in'
     : p && s.owner === p.name ? 'Your own pet. Race it to collect its pot: <b>' + kb.pot.toFixed(1) + '</b> shells waiting.'
     : 'You hold none. ' + Math.round(C.MARKET.fee * 100) + '% of what you put in goes to ' + esc(s.owner) + '&rsquo;s kickback pot.');
+  const inv = investorsOf(s.owner, s.k), all = inv.reduce((a, x) => a + x.units, 0);
+  setHtml("mkInv", inv.length ? '<p class="eyebrow">Investors &middot; ' + sharesTxt(all) + ' held</p><ul class="mk-inv-list">' + inv.map(x =>
+      '<li' + (p && x.name === p.name ? ' class="me"' : '') + '><b>' + esc(x.name) + '</b><span>' + sharesTxt(x.units) + '</span>' +
+      '<span class="dim">' + Math.round(x.units / all * 100) + '% &middot; ' + one(x.units * n.price) + ' shells</span></li>').join("") + '</ul>'
+    : '<p class="dim mk-inv-none">No investors yet.</p>');
   if (document.activeElement !== $("mkAmt")) $("mkAmt").value = pick.amt || "";
   renderTradeBits();
 }
@@ -157,7 +165,8 @@ function renderMine(p) {
     return '<li class="' + (live ? "on" : "") + '">' + icon(k) + '<span class="mk-id"><b>' + esc(petLabel(k)) + '</b><span>' +
       (s ? esc(s.sym) + ' &middot; ' + px(s.now.price) + (live ? '' : ' &middot; off the board, price frozen') : 'not listed') + '</span></span>' +
       (kb ? '<span class="mk-kb" title="Shells waiting in its pot; each race pays you a quarter"><b>' + kb.pot.toFixed(1) + '</b> in the pot<br>' +
-            '<span class="dim">' + kb.paid + ' paid &middot; ' + kb.investors + ' investor' + (kb.investors === 1 ? '' : 's') + '</span></span>' : '<span></span>') +
+            '<span class="dim">' + kb.paid + ' paid &middot; ' + kb.investors + ' investor' + (kb.investors === 1 ? '' : 's') +
+            (kb.investors ? ' &middot; ' + sharesTxt(investorsOf(p.name, k).reduce((a, x) => a + x.units, 0)) : '') + '</span></span>' : '<span></span>') +
       '<span class="mk-mine-acts">' + (s ? '<button type="button" class="btn small mk-view" data-view="' + esc(s.key) + '">View</button>' : '') +
       (live ? '<button type="button" class="btn small mk-sell" data-list="' + k + '" data-on="0">Take off</button>'
             : !listBlock(p, k) ? '<button type="button" class="btn primary small" data-list="' + k + '" data-on="1">List</button>' : '') + '</span></li>';
@@ -243,7 +252,7 @@ function paintSparks() {
   for (const cv of $("mkList").querySelectorAll("canvas[data-spark]")) {
     const s = stockOf(cv.dataset.spark), { ctx, w, h } = fit(cv);
     if (!s) continue;
-    const pts = priceSeries(s.races, 20, s.frozen);
+    const pts = priceSeries(s.races, 20, s.frozen, s.rate);
     if (pts.length < 2) continue;
     const [lo, hi] = range(pts.map(p => p[1])), up = pts[pts.length - 1][1] >= pts[0][1];
     const { X } = waterPath(ctx, pts, w, h, 2, lo, hi);
@@ -259,7 +268,7 @@ let chartT = 0;
 function paintChart(t = performance.now()) {
   const cv = $("mkChart"), s = current();
   if (!cv || !cv.offsetParent || !s) return;
-  const pts = priceSeries(s.races, 30, s.frozen), { ctx, w, h } = fit(cv);
+  const pts = priceSeries(s.races, 30, s.frozen, s.rate), { ctx, w, h } = fit(cv);
   if (pts.length < 2) {
     ctx.fillStyle = css("--muted") || "#888"; ctx.font = "600 13px system-ui"; ctx.textAlign = "center";
     ctx.fillText("No races yet. The price moves with every race.", w / 2, h / 2); ctx.textAlign = "left";

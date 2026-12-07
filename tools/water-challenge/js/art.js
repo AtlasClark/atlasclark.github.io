@@ -193,10 +193,11 @@ function drawCoin(ctx, x, y, d) {
    the drawing really covers is centred on the frame's centre (x, 0.6 r above y), wherever
    it was drawn (at the surface, deep, on the floor or flying above the water), and one
    bigger than the frame (2.8 r wide, 2.6 r tall) is shrunk to fit. fresh: the Studio,
-   measuring as it draws. */
+   measuring as it draws. hat: a hat key to wear (the race cut-outs), or true for none; with
+   either the swim drawing is used, as the crown spot belongs to it. */
 const portraitCache = new WeakMap();
-function drawPortrait(ctx, x, y, r, kind, hue, fresh) {
-  var def = defs[kind] || defs[0], shapes = def.portrait || def.swim;
+function drawPortrait(ctx, x, y, r, kind, hue, fresh, hat) {
+  var def = defs[kind] || defs[0], worn = typeof hat === "string" && hats[hat] ? hat : "", shapes = hat ? def.swim : def.portrait || def.swim;
   var holder = portraitCache.get(shapes);
   if (!holder) { holder = { swim: shapes }; portraitCache.set(shapes, holder); }
   var b = bodyBox(holder, false, fresh);
@@ -205,6 +206,7 @@ function drawPortrait(ctx, x, y, r, kind, hue, fresh) {
   ctx.translate(x - (b.x0 + b.x1) / 2 * r * k, y - 0.6 * r - (b.top + b.bottom) / 2 * r * k);
   ctx.scale(k, k);
   drawShapes(ctx, shapes, r, hue, def.pal, false);
+  if (worn) wearAt(ctx, r * def.crown[0], r * def.crown[1], def.crownRot, function () { critterCrown(ctx, 0, 0, r * (def.crownScale || 1), worn); });
   ctx.restore();
 }
 

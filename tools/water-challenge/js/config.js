@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.58.4";
-export const APP_VERSION = "web 1.58.4";   /* stamped as writerVersion */
+export const REV         = "rev 1.59.0";
+export const APP_VERSION = "web 1.59.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -82,6 +82,14 @@ export const PERSONAL_HATS = [{ key: "fedora", name: "Safari fedora" }, { key: "
 export const RACE_KIND  = "race";
 export const RACE_HOUSE = -1;                /* "pet" of a house race: six strangers, none of them yours (rev 1.47.0) */
 export const RACE_STATS = ["Start", "Speed", "Stamina", "Burst", "Focus"];
+/* What each stat does in a race (rev 1.59.0 tips; race.js runRace): reaction + acceleration, top speed,
+   how late and how much it fades, burst chance + strength, stumble chance + length. */
+export const STAT_TEXT = [
+  "Leaves the block sooner and gets up to speed faster.",
+  "Top speed. Counts in every race.",
+  "Keeps its speed late in the race. Counts most in a Long race, not at all in a Sprint.",
+  "More and stronger bursts of speed.",
+  "Fewer and shorter stumbles."];
 export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
                       base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], grow: 40, perPlayer: 6, drop: 5, statMax: 99,
                       xp: [30, 20, 14, 10, 8, 6], levelXp: 50, maxLevel: 50,
@@ -200,7 +208,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */
@@ -364,9 +372,14 @@ export const MONSTER = { since: "2026-12-01", hpShare: 0.75, shells: 20, tokens:
    A buy pays `fee` of its amount into the pet's kickback pot; each race the pet runs pays the
    owner `payout` of the pot. A sale pays the shares' worth rounded to the nearest shell. An
    owner lists up to `maxListed` pets; a pet taken off keeps the price it had at that moment. */
+/* Prices (rev 1.59.0; was form by place only, any class alike): value = rankW x rank (the pet's rating
+   then) + the rest x perf. perf starts at the rating and moves like a chess rating: a race's result
+   (1st = 1 .. 6th = 0) against what perf expects in that class (1 / (1 + e^((classMid - perf) / spread));
+   a race before the classes: even), times k. A Legend win moves it most, a Puddle loss drops it most.
+   price = mid x grow ^ ((value - at) / 10) x activity: a typical pet (value 55) ~25. */
 export const MARKET = {
   kind: "stock", maxTrade: 999, maxListed: 3, fee: 0.05, payout: 0.25,
-  base: 5, span: 40, form: 20, prior: 0.5, priorWeight: 6, week: 7, busy: 10, idleFloor: 0.8
+  mid: 25, at: 55, grow: 1.6, rankW: 0.5, k: 6, spread: 10, avgOf: 20, week: 7, busy: 10, idleFloor: 0.8
 };
 export const JOKE_KIND        = 5;
 export const GRAVE_LINES = [

@@ -10,12 +10,13 @@ import * as C from "./config.js";
 import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
-import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord } from "./shop.js";
+import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf } from "./shop.js";
 import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DIST_WEIGHTS, rating } from "./race.js";
 import { moodOf, moodName } from "./train.js";
-import { raceDone, racesHeld } from "./reveal.js";
+import { raceDone, racesHeld, hiddenIds } from "./reveal.js";
+import { housePot } from "./housepot.js";
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
-import { drawPortrait } from "./art.js";
+import { drawPortrait, hatClock } from "./art.js";
 import { lineArt } from "./petdefs.js";
 import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
 import { shopFor } from "./shopui.js";
@@ -91,11 +92,22 @@ export function initCasino(h) {
 }
 
 /* ---- rendering -------------------------------------------------------------- */
+/* The house pot (rev 1.59.0): every lost stake, for the lottery to come. Results still hidden here stay out. */
+function renderPot() {
+  const held = new Set();
+  for (const q of S.participants) for (const id of hiddenIds(q)) held.add(id);
+  const pot = housePot(held), n = v => Math.floor(v).toLocaleString();
+  const today = pot.today.shell || pot.today.token ? ' <span class="dim">+' + [pot.today.shell ? n(pot.today.shell) + ' shells' : '', pot.today.token ? n(pot.today.token) + ' tokens' : ''].filter(Boolean).join(', ') + ' today</span>' : '';
+  setHtml("housePot", '<span><b>House pot</b> <span class="shellico sm"></span><b>' + n(pot.shell) + '</b> shells' +
+    (pot.token ? ' &middot; <span class="coin sm"></span><b>' + n(pot.token) + '</b> token' + (pot.token === 1 ? '' : 's') : '') + today + '</span>' +
+    '<span>Every lost stake lands here. A lottery is coming.</span>');
+}
 export function renderCasino() {
   ensureIcons();
   const p = shopFor();
   $("casinoGrid").hidden = !p;
   setHtml("casinoBalance", purseHtml(p));
+  renderPot();
   if (!p) return;
   renderRace(p);
 }
@@ -145,14 +157,17 @@ function renderRace(p) {
   const setup = cur ? cur.setup : raceSetup(p, k, todayKey(), house ? "" : cls.key, dist.key);
   $("raceClass").hidden = house;
   $("raceBet").hidden = !house;
+  /* a stat the picked distance doesn't use is greyed out (rev 1.59.0: Stamina in a Sprint) */
+  const w = DIST_WEIGHTS[dist.key] || DIST_WEIGHTS.mile;
+  document.querySelectorAll("#raceBody .rc-stats .rs").forEach((el, i) => el.classList.toggle("off", !house && !w[i]));
   if (!house) {
     const best = topClass(me.st, me.tricks, dist.key).key;
-    setHtml("raceClass", '<div class="rcl-row"><b>Class</b>' + C.RACE_CLASSES.map(c => '<button type="button" class="rcl' + (c.key === cls.key ? ' on' : '') + '" data-cls="' + c.key + '"' +
+    setHtml("raceClass", '<div class="rcl-row"><b>Class</b><span class="rcl-set">' + C.RACE_CLASSES.map(c => '<button type="button" class="rcl' + (c.key === cls.key ? ' on' : '') + '" data-cls="' + c.key + '"' +
         (cur ? ' disabled' : '') + ' title="Rivals rated ' + c.lo + '-' + c.hi + '. ' + c.fee + ' shells in, purse ' + c.purse.join(' / ') + '."><b>' + esc(c.name) + '</b><small>' +
-        c.lo + '&ndash;' + c.hi + ' &middot; ' + c.fee + ' in &middot; ' + c.purse[0] + ' / ' + c.purse[1] + ' / ' + c.purse[2] + '</small>' +
-        (c.key === best ? '<em class="rcl-tip">Suggested</em>' : '') + '</button>').join("") + '</div>' +
-      '<div class="rcl-row"><b>Distance</b>' + C.DISTANCES.map(d => '<button type="button" class="rcl' + (d.key === dist.key ? ' on' : '') + '" data-dist="' + d.key + '"' + (cur ? ' disabled' : '') +
-        '><b>' + esc(d.name) + '</b><small>suits it: ' + aptitude(me.st, d.key) + '</small></button>').join("") + '</div>');
+        c.lo + '&ndash;' + c.hi + ' &middot; ' + c.fee + ' in</small><small>pays ' + c.purse[0] + ' / ' + c.purse[1] + ' / ' + c.purse[2] + '</small>' +
+        (c.key === best ? '<em class="rcl-tip">Suggested</em>' : '') + '</button>').join("") + '</span></div>' +
+      '<div class="rcl-row"><b>Distance</b><span class="rcl-set">' + C.DISTANCES.map(d => '<button type="button" class="rcl' + (d.key === dist.key ? ' on' : '') + '" data-dist="' + d.key + '"' + (cur ? ' disabled' : '') +
+        '><b>' + esc(d.name) + '</b><small>suits it: ' + aptitude(me.st, d.key) + '</small></button>').join("") + '</span></div>');
   }
   if (!cur && pick.key !== setup.key) { pick.key = setup.key; pick.on = setup.mine >= 0 ? setup.mine : setup.odds.win.indexOf(Math.max(...setup.odds.win)); pick.type = "win"; }
   const token = pick.cur === "token", bet = cur ? cur.out.bet : house ? betOf() : { cur: "shell", stake: cls.fee, on: setup.mine, type: "purse" }, done = shown ? shown.out.places : null;
@@ -362,17 +377,24 @@ function backdrop(dark, x0, x1, n) {
 /* A pet as a card cut-out: the drawing with a white border round its outline, facing
    right. Made once per pet and size. */
 const cuts = new Map();
+/* The hat a racer wears (rev 1.58.5): its owner's personal or Hat-shop hat; strangers wear none. */
+function hatFor(f) {
+  const who = f.me ? shopFor() : f.owner || f.who ? findParticipant(f.owner || f.who) : null;
+  return who ? hatOf(who) : "";
+}
 function cutout(f, pr) {
-  const key = [f.kind, f.hue, pr, DPR, lineArt.on, lineArt.style, lineArt.dark, canvasEpoch()].join("|");
+  const hat = hatFor(f), key = [f.kind, f.hue, hat, pr, DPR, lineArt.on, lineArt.style, lineArt.dark, canvasEpoch()].join("|");
   let s = cuts.get(key);
   if (s) return s;
-  const size = Math.ceil(pr * 3.5), edge = Math.max(2, pr * 0.11);
+  const size = Math.ceil(pr * (hat ? 4.4 : 3.5)), low = hat ? pr * 0.4 : 0, edge = Math.max(2, pr * 0.11);   /* room above for a hat */
   const pet = offscreen(size, size), pc = pet.getContext("2d");
-  const draw = r => {
+  const draw = (r, h) => {
     pc.setTransform(1, 0, 0, 1, 0, 0); pc.clearRect(0, 0, pet.width, pet.height);
     pc.setTransform(DPR, 0, 0, DPR, 0, 0);
-    pc.translate(size / 2, size / 2); pc.scale(-1, 1);                             /* pets are drawn facing left */
-    drawPortrait(pc, 0, 0.6 * r, r, f.kind, f.hue);
+    pc.translate(size / 2, size / 2 + low); pc.scale(-1, 1);                       /* pets are drawn facing left */
+    const was = hatClock.t; hatClock.t = 0;                                         /* a still picture: moving parts at rest */
+    drawPortrait(pc, 0, 0.6 * r, r, f.kind, f.hue, false, h);
+    hatClock.t = was;
   };
   /* the box the drawing covers, in px from the middle: { w, h, foot } */
   const box = () => {
@@ -381,10 +403,10 @@ function cutout(f, pr) {
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     return x1 < 0 ? { w: pr * 2, h: pr * 2, foot: pr } : { w: (x1 - x0) / DPR, h: (y1 - y0) / DPR, foot: y1 / DPR - size / 2 };
   };
-  draw(pr);
+  draw(pr, !!hat);                                                                  /* sized by the pet alone, hat left off */
   let b = box();
   const grow = Math.min(1.9, pr * 2.6 / Math.max(1, b.w), pr * 1.95 / Math.max(1, b.h));     /* every cut-out about the same size */
-  if (Math.abs(grow - 1) > 0.04) { draw(pr * grow); b = box(); }
+  if (hat || Math.abs(grow - 1) > 0.04) { draw(pr * grow, hat); b = box(); }
   const white = offscreen(size, size), wc = white.getContext("2d");
   wc.drawImage(pet, 0, 0);
   wc.globalCompositeOperation = "source-in"; wc.fillStyle = "#fbfbf7"; wc.fillRect(0, 0, white.width, white.height);

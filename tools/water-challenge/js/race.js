@@ -98,14 +98,15 @@ export function resetDay(p, k) {
    A drowning (resetDay) clears every point gained up to that day; races, wins and tricks stay.
    The dragon: each visit starts from its own level (dragonStart), and its race records count from
    the arrival day; its training and tricks stay with it from visit to visit (rev 1.57.3). */
-export function statsOf(p, k, skip) {
+/* upto (rev 1.59.0): a local stamp; records after it are left out (the stats as they stood then). */
+export function statsOf(p, k, skip, upto) {
   const base = baseStats(k), d = base.map(() => 0), cut = C.TRAIN.since, reset = resetDay(p, k);
   let races = 0, wins = 0, sessions = 0, since = "";
   if (k === C.MYSTERY_KIND) {
     since = dragonArrival(p);
     if (since) dragonStart(p.name, since).d.forEach((v, i) => { d[i] += v; });
   }
-  const left = s => !!(skip && skip.has(s.id));
+  const left = s => !!(skip && skip.has(s.id)) || (!!upto && String(s.at) > upto);
   const skipped = s => left(s) || (since && dayOf(s) < since);
   const counts = s => !reset || dayOf(s) > reset;                          /* points after the last drowning */
   for (const s of spendsBy(p, C.RACE_KIND)) {

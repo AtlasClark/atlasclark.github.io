@@ -18,7 +18,7 @@ import * as G from "./glass.js";
 import { diag, dir, cloud, sourceName } from "./store.js";
 import { defs as petDefs, hats as petHats, petSource, setLineArt, lineArt } from "./petdefs.js";
 import { shownKind, hiddenPets, shownBalance, shownShells, hiddenIds, rollHoldLeft, rollCardDone } from "./reveal.js";
-import { spendsOn, shopDay, lookOf, winShare, casinoOn, addCasino, petRanking } from "./shop.js";
+import { spendsOn, shopDay, lookOf, hatOf, winShare, casinoOn, addCasino, petRanking } from "./shop.js";
 import { COSMETICS, drawShell } from "./cosmetics.js";
 import { applyPrices, priceList, cleanPrices } from "./prices.js";
 import { isHydrationDay, teamSplash } from "./hydration.js";
@@ -273,8 +273,7 @@ function updateGlasses() {
        icon over the glass still marks only the leader. */
     const lead = best > 0 && dayScoreFor(total, p, key) >= best - C.RATIO_EPSILON, leadJester = lead && !over;
     /* when no other hat is on: a personal hat from Settings, else one bought in the Hat shop */
-    const bought = lookOf(p).hat ? "hat:" + lookOf(p).hat : "";
-    const own = [(S.settings.hats || {})[p.name], bought].find(k => k && petHats[k]) || "";
+    const own = hatOf(p);
     st.duckCrown = lead || holidayHats || !!own;
     st.duckJester = lead ? leadJester : holidayHats ? true : own || false;
     st.duckMedal = wearsMedal(p, key);

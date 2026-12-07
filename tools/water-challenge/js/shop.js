@@ -12,6 +12,7 @@ import { applyRoll, dayRng, grantReward, isGrave, petLabel, petBinIndex, penOf, 
 import { statsOf, racesOn, makeField, makeClassField, raceOdds, runRace, racePay, betHit, rng, canRace, rating, setPeople } from "./race.js";
 import { energyOf, rollSession, trainBlock, trickBlock, moodOf, treatsOn, sessionsOn, crewOk } from "./train.js";
 import { COSMETICS, SLOTS } from "./cosmetics.js";
+import { hats as petHats } from "./petdefs.js";
 import { live } from "./prices.js";
 import { draw as bjDraw, natural, closeHand } from "./blackjack.js";
 import { holdsDragon, hoardTotal } from "./dragon.js";
@@ -838,6 +839,14 @@ export async function wearCosmetic(p, id, on) {
   if (on) look[it.slot] = it.key; else if (look[it.slot] === it.key) delete look[it.slot];
   p.look = look;
   return saveOrUndo(p, before, null);
+}
+
+/* The hat p's pets wear when no other hat is on: a personal hat from Settings, else one
+   bought in the Hat shop, only when this page can draw it; "" for none. */
+export function hatOf(p) {
+  if (!p) return "";
+  const bought = lookOf(p).hat ? "hat:" + lookOf(p).hat : "";
+  return [(S.settings.hats || {})[p.name], bought].find(k => k && petHats[k]) || "";
 }
 
 /* What p's glass shows: worn and owned only. */

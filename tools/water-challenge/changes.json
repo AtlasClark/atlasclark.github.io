@@ -1,4 +1,15 @@
 [
+  { "rev": "1.59.0", "notes": [
+    "Exchange prices now follow a pet's rank and how it does against the class it races in. A Legend win lifts a price the most; a loss in an easy class costs the most.",
+    "The stock page shows a pet's rank and how it races.",
+    "New: the house pot. Every stake lost at the casino goes in, counted back to the first game. A lottery is coming.",
+    "In the Casino, a stat that doesn't count at the picked distance is greyed out. The Training guide has a new Stats and distances section."
+  ] },
+  { "rev": "1.58.5", "notes": [
+    "The Exchange shows who has invested in a pet and how many shares each holds.",
+    "Pets wear their owner's hat in the races.",
+    "The race class buttons line up on wide screens."
+  ] },
   { "rev": "1.58.4", "notes": [
     "The Suggested class is now the one that pays your pet the most on average.",
     "The Legend Run pays more: 90 / 46 / 23."

@@ -1533,8 +1533,12 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
   border: 1px solid var(--chip-line); font-weight: 600; white-space: nowrap; }
 .purse-chip b { font-size: 18px; color: var(--title); margin-right: 5px; }
 .purse-chip .coin, .purse-chip .shellico { margin-right: 6px; }
-.purse-note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 2px 0 0; font-size: 12.5px; color: var(--faint); }
+.purse-note { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+/* rev 1.59.0: --faint is under 4.5:1 on light pages; these lines use --muted, their .dim bits too */
+.purse-note .dim, .mk-form .dim { color: var(--muted); opacity: 1; }
 .purse-note:empty { display: none; }
+.house-pot b { color: var(--ink-2); }
+.house-pot .shellico, .house-pot .coin { vertical-align: -2px; margin: 0 2px 0 4px; }
 .purse-note .run { display: inline-flex; gap: 3px; margin-right: 7px; vertical-align: 1px; }
 .purse-note .run i { width: 8px; height: 8px; border-radius: 50%; background: var(--chip-line); }
 .purse-note .run i.on { background: #f6a98a; }
@@ -1992,7 +1996,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .mk-row .pi, .mk-mine-list .pi, .mk-hold .pi, .mk-desk h2 .pi { width: 32px; height: 32px; margin: 0; flex: none; }
 .mk-desk h2 .pi { width: 38px; height: 38px; align-self: center; }
 .mk-roll.mk-still { animation: none; padding: 0 16px; }
-.mk-form { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 12.5px; color: var(--faint); }
+.mk-form { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
 .mk-form b { color: var(--ink-2); }
 .mk-lower { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; margin-top: 22px; align-items: start; }
 @media (max-width: 980px) { .mk-lower { grid-template-columns: minmax(0, 1fr); } }
@@ -2025,6 +2029,15 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .mk-chartwrap canvas { width: 100%; height: 100%; display: block; }
 .mk-pos { margin: 12px 0 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.5; }
 .mk-wait { display: block; margin-top: 6px; padding: 6px 10px; border-radius: 10px; border: 1px dashed var(--accent); color: var(--accent-ink); font-size: 12.5px; font-weight: 600; }
+.mk-inv { margin-top: 12px; max-width: 480px; }
+.mk-inv .eyebrow { margin: 0 0 6px; }
+.mk-inv-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 14px; font-size: 13px; }
+.mk-inv-list li { display: contents; }
+.mk-inv-list b { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-inv-list li.me b { color: var(--accent-ink); }
+.mk-inv-list span { text-align: right; font-weight: 700; color: var(--ink-2); }
+.mk-inv-list span.dim { font-weight: 600; color: var(--muted); }
+.mk-inv-none { margin: 0; font-size: 12.5px; }
 .mk-trade { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
 .mk-amt { display: inline-flex; align-items: center; gap: 6px; }
 .mk-amt input { width: 74px; padding: 6px 8px; border: 1px solid var(--chip-line); border-radius: 10px; background: var(--card); color: var(--ink-2); font: inherit; font-weight: 700; }
@@ -2131,11 +2144,18 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .tt-cost { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; color: var(--gold-ink); font-size: 12px; }
 /* purse races (rev 1.57.0) */
 .race-class { display: grid; gap: 8px; margin: 10px 0 8px; }
-.rcl-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.rcl-row > b { min-width: 64px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+.rcl-row { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 6px; align-items: start; }
+.rcl-row > b { padding-top: 14px; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+/* every button the same width, wrapped rows line up (rev 1.58.5: Legend Run fell under the label on wide screens) */
+.rcl-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px 6px; padding-top: 6px; }
 .rcl { display: grid; padding: 4px 10px; border: 1px solid var(--chip-line); border-radius: 12px; background: var(--solid); color: var(--muted); font: inherit; font-size: 12px; text-align: left; cursor: pointer; line-height: 1.25; }
 .rcl b { color: var(--ink-2); font-size: 12.5px; }
-.rcl small { font-size: 10.5px; }
+.rcl small { font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rcl-set .rcl { min-width: 0; align-content: start; }
+/* a stat the picked distance doesn't use (rev 1.59.0): greyed out, its text still readable */
+.rc-stats .rs.off span, .rc-stats .rs.off b { color: var(--muted); }
+.rc-stats .rs.off .bar { filter: grayscale(1); opacity: .4; }
+.rc-stats .rs.off small { visibility: hidden; }
 .rcl.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 .rcl:disabled { opacity: .45; cursor: default; }
 .rf-odds { text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }

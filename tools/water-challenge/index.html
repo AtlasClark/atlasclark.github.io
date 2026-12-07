@@ -305,7 +305,7 @@
       </div>
       <div class="mk-grid">
         <div class="panel mk-board">
-          <div class="panel-heading"><p class="eyebrow">Priced by form and how often they race</p><h2>The board</h2></div>
+          <div class="panel-heading"><p class="eyebrow">Priced by rank, results and how often they race</p><h2>The board</h2></div>
           <div id="mkList" class="mk-list"></div>
         </div>
         <div id="mkDesk" class="panel mk-desk">
@@ -313,6 +313,7 @@
           <div class="mk-chartwrap"><canvas id="mkChart" aria-label="Price after each race"></canvas></div>
           <p id="mkForm" class="mk-form"></p>
           <p id="mkPos" class="mk-pos"></p>
+          <div id="mkInv" class="mk-inv"></div>
           <div class="mk-trade">
             <span class="mk-amt"><input id="mkAmt" type="number" min="1" max="999" step="1" inputmode="numeric" aria-label="Shells"><span class="seg-group"><button type="button" class="seg" data-amt="5">5</button><button type="button" class="seg" data-amt="25">25</button><button type="button" class="seg" data-amt="max">Max</button></span></span>
             <span class="mk-acts"><button type="button" id="mkBuy" class="btn primary" data-act="buy">Invest</button><button type="button" id="mkSell" class="btn mk-sell" data-act="sell">Sell</button><button type="button" id="mkSellAll" class="btn mk-sell" data-act="sellall">Sell all</button></span>
@@ -367,6 +368,7 @@
       <div class="panel purse">
         <div class="panel-heading"><p class="eyebrow">Tokens and shells. Mind your pets.</p><h2>Casino</h2></div>
         <p id="casinoBalance" class="purse-bal"></p>
+        <p id="housePot" class="purse-note house-pot"></p>
       </div>
       <div id="casinoGrid" class="casino-grid">
         <div class="panel casino-race">
