@@ -10,7 +10,7 @@ import * as C from "./config.js";
 import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
-import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf } from "./shop.js";
+import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf, duelOdds, duelPay, duelBetBlock, duelBet, duelBetOf, duelBets, betsClose, duelLead } from "./shop.js";
 import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DIST_WEIGHTS, rating } from "./race.js";
 import { moodOf, moodName } from "./train.js";
 import { raceDone, racesHeld, hiddenIds } from "./reveal.js";
@@ -220,7 +220,8 @@ function renderRace(p) {
 function resultHtml(o) {
   const f = o.field[o.mine], on = o.field[o.bet.on];
   if (o.cls) return '<p><b>' + esc(racer(f, true)) + ' finished ' + ORD[o.place - 1] + ' in the ' + esc(o.cls.name) + '</b> <span class="dim">(' + esc(o.dist.name) + ')</span>.</p>' +
-    '<p>' + (o.won ? '<span class="pill good">Purse: ' + money(o.won, "shell") + '</span>' : 'No purse this time. <span class="dim">Entry: ' + money(o.bet.stake, "shell") + '.</span>') + '</p>' + reportHtml(o);
+    '<p>' + (o.won ? '<span class="pill good">Purse: ' + money(o.won, "shell") + '</span>' : 'No purse this time. <span class="dim">Entry: ' + money(o.bet.stake, "shell") + '.</span>') + '</p>' +
+      (o.forgot ? '<p class="race-forgot">Your ' + esc(petLabel(o.kind)) + ' forgot ' + esc((C.TRICKS.find(t => t.key === o.forgot) || { name: "a trick" }).name) + '. Teach it again in Training.</p>' : '') + reportHtml(o);
   return '<p><b>' + esc(racer(o.field[o.places.indexOf(1)], true)) + ' won.</b>' + (o.places[o.bet.on] === 1 ? '' : ' ' + esc(racer(on, true)) + ' finished ' + ORD[o.places[o.bet.on] - 1] + '.') + '</p>' +
          '<p>' + esc(racer(on, true)) + (o.bet.type === "top3" ? ' in the top 3: ' : ' to win: ') +
          (o.won ? '<span class="pill good">won ' + money(o.won, o.bet.cur) + '</span>' : 'lost ' + money(o.bet.stake, o.bet.cur) + '.') + '</p>';
@@ -538,6 +539,17 @@ const nudge = () => { if (!store.cloud) emit("duel", {}); };
 
 function initDuels() {
   $("duelClose").addEventListener("click", closeDuel);
+  $("duelBets").addEventListener("click", e => {
+    const on = e.target.closest("[data-bon]"), amt = e.target.closest("[data-bamt]"), go = e.target.closest("[data-act=bet]");
+    if (on) { betPick.on = Number(on.dataset.bon); renderBets(); }
+    else if (amt) { betPick.stake = Number(amt.dataset.bamt); renderBets(); }
+    else if (go) placeBet();
+  });
+  $("duelBets").addEventListener("input", e => {
+    if (e.target.id !== "betAmt") return;
+    betPick.stake = Math.max(0, Math.min(C.DUEL.betMax, Math.floor(Number(e.target.value) || 0)));
+    renderBets(true);
+  });
   $("duelRow").addEventListener("change", e => { if (e.target.id === "duelWho") { pick.who = e.target.value; renderCasino(); } });
   $("duelRow").addEventListener("click", e => {
     const b = e.target.closest("[data-act]");
@@ -641,7 +653,7 @@ export function watchDuels() {
 }
 
 function startDuel(take, p, now) {
-  const field = duelField(take, p), lead = C.DUEL.lead * 1000;
+  const field = duelField(take, p), lead = duelLead(take) * 1000;    /* rev 1.60.0: a race with bets starts after its window */
   let start = Number(take.t) + lead;
   if (start - now > lead + 2000) start = now + lead;                 /* the accepter's clock runs ahead of this one */
   duel = { take, field, res: runRace(field, Number(take.seed), true), start, done: false, setup: { field }, out: {} };
@@ -651,7 +663,70 @@ function startDuel(take, p, now) {
   $("duelResult").textContent = "";
   $("duelStage").hidden = false;
   $("duelAsk").hidden = true;
+  duel.p = p; duel.sec = -1;
+  if (betPick.take !== take.id) Object.assign(betPick, { take: take.id, on: -1 });
+  renderBets();
   requestAnimationFrame(duelTick);
+}
+
+/* ---- 1v1 bets (rev 1.60.0): a window before the start; anyone backs either pet at the booker's odds ---- */
+const betPick = { take: "", on: -1, stake: 10 };
+let betBusy = false;
+function renderBets(typing) {
+  const el = $("duelBets");
+  if (!duel || !(Number(duel.take.lead) > 0)) { el.hidden = true; return; }
+  el.hidden = false;
+  const { take, p: taker, field } = duel, me = shopFor(), now = Date.now(), open = now < betsClose(take);
+  const odds = duelOdds(take, taker), mine = me ? duelBetOf(me, take.id) : null, all = duelBets(take.id);
+  const name = i => esc(field[i].who) + '&rsquo;s ' + esc(petLabel(field[i].kind));
+  const pool = all.reduce((a, b) => a + (Number(b.s.bet) || 0), 0);
+  const crowd = all.length ? all.length + ' bet' + (all.length === 1 ? '' : 's') + ' &middot; ' + pool + ' shells' : 'No bets yet';
+  if (mine) {
+    const i = Number(mine.on), done = duel.done;
+    setHtml("duelBets", '<p class="db-head"><b>Your bet:</b> ' + mine.bet + ' shells on ' + name(i) + ' &middot; pays ' + mine.pay +
+      (done ? (Number(mine.won) ? ' <span class="pill good">+' + mine.won + ' shells</span>' : ' <span class="dim">&middot; lost</span>') : '') +
+      '<span class="dim db-crowd">' + crowd + (open && !done ? ' &middot; closes in ' + Math.ceil((betsClose(take) - now) / 1000) + ' s' : '') + '</span></p>');
+    return;
+  }
+  if (!open) { setHtml("duelBets", '<p class="db-head dim">Bets are closed &middot; ' + crowd + '</p>'); return; }
+  const stake = betPick.stake, why = !me ? "Set your glass to bet." : betPick.on < 0 ? "" : duelBetBlock(me, take, taker, betPick.on, stake, now);
+  const side = i => {
+    const pay = duelPay(take, taker, i, stake || 1);
+    return '<button type="button" class="db-side' + (betPick.on === i ? ' on' : '') + '" data-bon="' + i + '"' + (pay ? '' : ' disabled') + '>' +
+      '<i class="dot" style="background:' + field[i].tint + '"></i><b>' + name(i) + '</b><small>' + Math.round(odds[i] * 100) + '% to win &middot; ' +
+      (pay ? 'x' + (Math.floor(Math.min(C.RACE.maxMult, C.RACE.edge / odds[i]) * 100) / 100).toFixed(2) : 'no bets') + '</small></button>';
+  };
+  const html = '<p class="db-head"><b>Place your bets</b><span class="dim db-crowd">' + crowd + ' &middot; closes in ' + Math.ceil((betsClose(take) - now) / 1000) + ' s</span></p>' +
+    '<div class="db-sides">' + side(0) + side(1) + '</div>' +
+    '<div class="db-stake"><label for="betAmt">Shells</label><input id="betAmt" type="number" min="1" max="' + C.DUEL.betMax + '" step="1" inputmode="numeric" value="' + (stake || '') + '">' +
+    '<span class="seg-group">' + [5, 10, 25, C.DUEL.betMax].map(v => '<button type="button" class="seg' + (v === stake ? ' on' : '') + '" data-bamt="' + v + '">' + v + '</button>').join("") + '</span>' +
+    '<button type="button" class="btn primary small" data-act="bet"' + (betPick.on < 0 || why || betBusy ? ' disabled' : '') + '>' +
+      (betPick.on < 0 ? 'Pick a pet' : 'Bet ' + (stake || 0) + ' &middot; pays ' + (duelPay(take, taker, betPick.on, stake) || 0)) + '</button></div>' +
+    (why ? '<p class="dim db-why">' + esc(why) + '</p>' : '');
+  if (typing) {                                                     /* keep the box being typed in: change only the rest */
+    const keep = $("betAmt"), focus = document.activeElement === keep, at = keep ? keep.selectionStart : 0;
+    setHtml("duelBets", html);
+    if (focus && $("betAmt")) { $("betAmt").focus(); try { $("betAmt").setSelectionRange(at, at); } catch (e) { /* number inputs */ } }
+  } else setHtml("duelBets", html);
+}
+async function placeBet() {
+  if (!duel || betBusy || betPick.on < 0 || !hooks.guard()) return;
+  const me = shopFor();
+  if (!me) return;
+  const { take, p: taker } = duel, on = betPick.on, stake = betPick.stake;
+  betBusy = true; renderBets();
+  let ok = false, why = "";
+  try {
+    await store.serial(async () => {
+      const q = fresh(me);
+      why = duelBetBlock(q, take, taker, on, stake);
+      ok = !why && !!(await duelBet(q, take, taker, on, stake));
+      if (ok) await hooks.settle();
+    });
+  } finally { betBusy = false; }
+  setMsg(ok ? "Bet placed." : why || "That didn't save.", ok);
+  render();
+  renderBets();
 }
 
 function drawDuel() {
@@ -662,20 +737,26 @@ function drawDuel() {
 
 function duelTick() {
   if (!duel) return;
+  const sec = Math.floor(Date.now() / 1000);
+  if (sec !== duel.sec) { duel.sec = sec; if (document.activeElement !== $("betAmt")) renderBets(); }
   const rt = drawDuel();
   if (rt < duel.res.secs) { requestAnimationFrame(duelTick); return; }
   if (duel.done) return;
   duel.done = true;
-  const w = duel.field[duel.res.place[0] === 1 ? 0 : 1], id = duel.take.id;
+  raceDone.add(duel.take.id);                                         /* bets on it may show now (reveal.js) */
+  const w = duel.field[duel.res.place[0] === 1 ? 0 : 1], id = duel.take.id, me = shopFor(), mine = me ? duelBetOf(me, id) : null;
   $("duelResult").innerHTML = whoOf(w) + " wins.";
-  setMsg(w.who + "'s " + petLabel(w.kind) + " won the race.", true);
+  renderBets();
+  setMsg(w.who + "'s " + petLabel(w.kind) + " won the race." + (mine ? Number(mine.won) ? " Your bet paid " + mine.won + " shells." : " Your bet lost." : ""), true);
   render();                                                           /* the activity line and the records show now */
   setTimeout(() => { if (duel && duel.take.id === id) closeDuel(); }, C.DUEL.endSecs * 1000);
 }
 
 function closeDuel() {
+  if (duel && duel.done) raceDone.add(duel.take.id);
   duel = null;
   $("duelStage").hidden = true;
+  $("duelBets").hidden = true;
   watchDuels();                                                       /* another race may be waiting, or a challenge */
 }
 
@@ -735,7 +816,8 @@ function finish() {
   }
   render();                                          /* balances, the Pets tab, the activity list */
   const who = o.kind === HOUSE ? o.name + " backed the " + petLabel(o.field[o.bet.on].kind) + ", which" : o.name + "'s " + petLabel(o.kind);
-  setMsg(who + " finished " + ORD[(o.kind === HOUSE ? o.places[o.bet.on] : o.place) - 1] + (o.cls ? " in the " + o.cls.name : "") + (o.won ? ": +" + money(o.won, o.bet.cur) + "." : "."), !!o.won);
+  setMsg(who + " finished " + ORD[(o.kind === HOUSE ? o.places[o.bet.on] : o.place) - 1] + (o.cls ? " in the " + o.cls.name : "") + (o.won ? ": +" + money(o.won, o.bet.cur) + "." : ".") +
+         (o.forgot ? " It forgot " + (C.TRICKS.find(t => t.key === o.forgot) || { name: "a trick" }).name + "." : ""), !!o.won);
 }
 
 /* ---- the race button ------------------------------------------------------------ */

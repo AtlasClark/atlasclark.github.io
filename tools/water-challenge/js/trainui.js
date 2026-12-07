@@ -338,7 +338,8 @@ function guideHtml() {
       "<b>Drowning</b> puts a pet&rsquo;s stats back to its species&rsquo; values. It keeps its tricks and its race record.",
       "If the dragon visits you again, it keeps the training and tricks you gave it. Every player's dragon is their own."])) +
     sec("Tricks", li([
-      n(C.TRICKS[0].cost) + " shells each. Two slots per pet; the second opens at rank " + rankAt(C.TRICK_SLOT2) + "."]) +
+      n(C.TRICKS[0].cost) + " shells each. Two slots per pet; the second opens at rank " + rankAt(C.TRICK_SLOT2) + ".",
+      "A Legend Run can make a pet forget one: " + n(Math.round(C.TRICK_FORGET.chance * 100) + "%") + " a run. Teach it again here."]) +
       '<dl class="tg-tricks">' + C.TRICKS.map(t => '<dt>' + t.name + '</dt><dd>' + t.text + '</dd>').join("") + '</dl>') +
     sec("Purse races", li([
       "In the Casino. Your pet against five rivals from the class, some of them other players' pets. The top three get paid. Stats never change from a race.",

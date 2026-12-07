@@ -76,8 +76,13 @@ const dayOf = s => String(s.at).slice(0, 10);
 /* The tricks p's pet k knows: [slot 0, slot 1], "" for an empty slot. The newest learn per slot wins. */
 export function tricksOf(p, k, since = "") {
   const out = ["", ""];
-  for (const s of spendsBy(p, C.TRICK_KIND)) {
-    if (Number(s.pet) !== k || (since && dayOf(s) < since)) continue;
+  /* learned (trick spends) and forgotten (a Legend run's `forgot` slot, rev 1.60.0), in time order */
+  const ev = spendsBy(p, C.TRICK_KIND).filter(s => Number(s.pet) === k)
+    .concat(spendsBy(p, C.RACE_KIND).filter(s => Number(s.pet) === k && (s.forgot === 0 || s.forgot === 1)))
+    .sort((a, b) => String(a.at) < String(b.at) ? -1 : String(a.at) > String(b.at) ? 1 : 0);
+  for (const s of ev) {
+    if (since && dayOf(s) < since) continue;
+    if (s.kind === C.RACE_KIND) { out[s.forgot] = ""; continue; }
     const slot = Number(s.slot) === 1 ? 1 : 0;
     if (C.TRICKS.some(t => t.key === s.trick)) out[slot] = s.trick;
   }
@@ -193,8 +198,11 @@ export function makeClassField(cls, me, seed, others = []) {
       if (st[q] + dd >= 10 && st[q] + dd <= R.statMax) { st[q] += dd; off -= dd; }
     }
     const tricks = [];
-    if (r() < cls.tricks) tricks.push(C.TRICKS[Math.floor(r() * C.TRICKS.length)].key);
-    if (cls.tricks > 0.7 && r() < cls.tricks - 0.55) { const t = C.TRICKS[Math.floor(r() * C.TRICKS.length)].key; if (!tricks.includes(t)) tricks.push(t); }
+    if (cls.both) {                                                     /* Legend (rev 1.60.0): two tricks each */
+      const a = Math.floor(r() * C.TRICKS.length), b = (a + 1 + Math.floor(r() * (C.TRICKS.length - 1))) % C.TRICKS.length;
+      tricks.push(C.TRICKS[a].key, C.TRICKS[b].key);
+    } else if (r() < cls.tricks) tricks.push(C.TRICKS[Math.floor(r() * C.TRICKS.length)].key);
+    if (!cls.both && cls.tricks > 0.7 && r() < cls.tricks - 0.55) { const t = C.TRICKS[Math.floor(r() * C.TRICKS.length)].key; if (!tricks.includes(t)) tricks.push(t); }
     out.push({ kind: k, hue: k === C.JOKE_KIND ? 28 : Math.floor(r() * 360), st, tricks });
   }
   if (taken.size) for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }   /* player pets in any lane */

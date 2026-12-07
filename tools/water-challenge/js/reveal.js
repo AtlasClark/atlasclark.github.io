@@ -32,6 +32,13 @@ export function racesHeld(p, now = Date.now()) {
       if (age > -5000 && age < hold) out.push(s);
     }
   }
+  /* 1v1 bets (rev 1.60.0): held until their race ends (`ends`), or it finished on this page (raceDone has the race) */
+  const bets = spendsBy(p, C.DUEL.betKind), bcut = localStamp(new Date(now - (C.DUEL.betLead + 120) * 1000));
+  for (let i = bets.length - 1; i >= 0; i--) {
+    const s = bets[i];
+    if (String(s.at) < bcut) break;
+    if (!raceDone.has(s.take) && now < Number(s.ends)) out.push(s);
+  }
   return out;
 }
 const heldWon = (p, cur) => racesHeld(p).reduce((a, s) => a + ((s.cur || "shell") === cur ? Number(s.won) || 0 : 0), 0);   /* a toss has no cur: shells */

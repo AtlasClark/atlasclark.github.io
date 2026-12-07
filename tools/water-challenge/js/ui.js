@@ -470,7 +470,7 @@ export function setHapFilter(key) {
   try { localStorage.setItem(HAP_KEY, key); } catch { }
   renderActivity();
 }
-const CASINO_KINDS = () => ["plinko", C.SPLINKO_KIND, C.RACE_KIND, C.TOSS.kind, C.BJ.kind, C.DUEL.kind];
+const CASINO_KINDS = () => ["plinko", C.SPLINKO_KIND, C.RACE_KIND, C.TOSS.kind, C.BJ.kind, C.DUEL.kind, C.DUEL.betKind];
 const TRAINING_KINDS = () => [C.TRAIN.kind, C.TRAIN.treatKind, C.TRICK_KIND];
 function hapGroup(a) {
   if (a.kind === "medal" || a.kind === "roll" || a.kind === "grave" || a.kind === "boss") return "pets";
@@ -1032,14 +1032,19 @@ function raceLine(p, races, when) {
     const s = races[0], won = Number(s.won) || 0;
     return head + (s.house ? ' backed the ' + esc(petLabel(Number(s.on))) + ', which' : '&rsquo;s ' + esc(petLabel(Number(s.pet)))) +
            ' finished ' + (PLACES[Number(s.place) - 1] || '?') + (s.cls ? ' in the ' + esc((C.RACE_CLASSES.find(c => c.key === s.cls) || { name: "race" }).name) : '') +
-           (won ? ' <span class="pill good">+' + coins(won, s.cur) + '</span>' : ' <span class="dim">&middot; lost ' + coins(Number(s.bet) || 0, s.cur) + '</span>');
+           (won ? ' <span class="pill good">+' + coins(won, s.cur) + '</span>' : ' <span class="dim">&middot; lost ' + coins(Number(s.bet) || 0, s.cur) + '</span>') + forgotText(races);
   }
   const wins = races.filter(s => !s.house && Number(s.place) === 1).length, bits = [];
   for (const cur of ["shell", "token"]) {
     const mine = races.filter(s => s.cur === cur);
     if (mine.length) bits.push(coins(mine.reduce((a, s) => a + (Number(s.bet) || 0), 0), cur) + ' in, ' + mine.reduce((a, s) => a + (Number(s.won) || 0), 0) + ' back');
   }
-  return head + ' ran ' + races.length + ' races' + (wins ? ', won ' + wins : '') + ' <span class="dim">&middot; ' + bits.join(' &middot; ') + '</span>';
+  return head + ' ran ' + races.length + ' races' + (wins ? ', won ' + wins : '') + ' <span class="dim">&middot; ' + bits.join(' &middot; ') + '</span>' + forgotText(races);
+}
+/* Tricks forgotten in Legend runs (rev 1.60.0). */
+function forgotText(races) {
+  const f = races.filter(s => (s.forgot === 0 || s.forgot === 1) && s.trick);
+  return f.length ? ' <span class="pill">the ' + f.map(s => esc(petLabel(Number(s.pet))) + ' forgot ' + esc((C.TRICKS.find(t => t.key === s.trick) || { name: "a trick" }).name)).join(', the ') + '</span>' : '';
 }
 const tierLabel = t => (C.PET_BINS[Number(t)] || { name: "?" }).name;
 /* What a "shard" spend paid: "a Rare shard", "2 Rare shards". */
@@ -1060,6 +1065,12 @@ function spendLine(p, s, when) {
   if (s.kind === "reroll") return '<span class="tag">reroll</span>' + when + name + 'rerolled the ' + esc(petLabel(Number(s.from))) +
                                   ' into ' + (k >= 0 ? (s.fresh ? "the " : "another ") + esc(petLabel(k)) : "nothing");
   if (s.kind === C.SPLINKO_KIND) return splinkoLine(p, [s], when);
+  if (s.kind === C.DUEL.betKind) {                                  /* rev 1.60.0 */
+    const won = Number(s.won) || 0;
+    return '<span class="tag">1v1</span>' + when + name + 'bet ' + coins(Number(s.bet) || 0, "shell") + ' on ' + (s.of ? '<strong>' + esc(String(s.of)) + '</strong>&rsquo;s ' : 'the ') + esc(petLabel(k)) + ' in a 1v1' +
+           (won ? ' <span class="pill good">+' + coins(won, "shell") + '</span>' : ' <span class="dim">&middot; lost</span>');
+  }
+  if (s.kind === C.SWAP.kind) return '<span class="tag">shop</span>' + when + name + 'traded ' + (Number(s.shells) || 0).toLocaleString() + ' shells for ' + (Number(s.tokens) || 1) + ' token';
   if (s.kind === C.RACE_KIND) return raceLine(p, [s], when);
   if (s.kind === C.TOSS.kind) return tossLine(p, [s], when);
   if (s.kind === C.BJ.kind) return bjLine(p, [s], when);

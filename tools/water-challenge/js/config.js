@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.59.0";
-export const APP_VERSION = "web 1.59.0";   /* stamped as writerVersion */
+export const REV         = "rev 1.60.0";
+export const APP_VERSION = "web 1.60.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -136,7 +136,10 @@ export const RACE_CLASSES = [
   { key: "lake",   name: "Lake Derby",  lo: 54, hi: 63, fee: 6,  purse: [19, 11, 5],  tricks: 0.2 },
   { key: "sea",    name: "Sea Cup",     lo: 61, hi: 70, fee: 8,  purse: [27, 14, 7],  tricks: 0.4 },
   { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, fee: 10, purse: [42, 22, 11], tricks: 0.6 },
-  { key: "legend", name: "Legend Run",  lo: 74, hi: 86, fee: 12, purse: [90, 46, 23], tricks: 0.85 }];
+  { key: "legend", name: "Legend Run",  lo: 74, hi: 86, fee: 12, purse: [90, 46, 23], tricks: 0.85, both: true }];
+/* Legend runs (rev 1.60.0): every rival knows two tricks (`both`), and after each run your pet has
+   `chance` to forget one of its tricks for good (the race record keeps forgot = the slot). */
+export const TRICK_FORGET = { cls: "legend", chance: 0.05 };
 /* "Suggested" (rev 1.58.4): the class that pays the pet the most on average, from `runs` test races
    per class on fixed seeds; only classes it can reach are tried (lo <= rating + above, hi >= rating - below). */
 export const RACE_SUGGEST = { runs: 80, above: 3, below: 18 };
@@ -159,7 +162,13 @@ export const TRICK_SLOT2 = 64;           /* rating for the second slot (rank B) 
    vs, st, vst, hue, vhue, seed, win, secs, t } (accepted: the race, replayed from its seed
    by every open page). lead: seconds from the accept to the start, so every page has the
    record by then; endSecs: how long the result stays up. */
-export const DUEL = { kind: "duel", lead: 7, endSecs: 6, perDay: 3 };   /* perDay: 1v1 races a pet may run a day, apart from its normal 3 (rev 1.56.0) */
+export const DUEL = { kind: "duel", lead: 7, endSecs: 6, perDay: 3,
+                      /* rev 1.60.0: a betting window. A race accepted now starts betLead s after it is taken (it keeps
+                         `lead` in its record; older ones start after `lead`); bets close betClose s before the start.
+                         Anyone may back either pet at the booker's odds, 1..betMax shells (kind betKind). */
+                      betLead: 67, betClose: 7, betMax: 50, betKind: "duelbet" };
+/* Shells for a token (rev 1.60.0): a "swap" spend { shells, tokens: 1 } in the player's own file. */
+export const SWAP = { kind: "swap", shells: 1000 };   /* perDay: 1v1 races a pet may run a day, apart from its normal 3 (rev 1.56.0) */
 export const LIVE_SUBDIR  = "_live";       /* drops shared with every open shop */
 export const LIVE_POLL_MS = 1000;
 export const LIVE_KEEP_MS = 120000;        /* drop files older than this are cleared */

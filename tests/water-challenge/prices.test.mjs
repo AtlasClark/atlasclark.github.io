@@ -14,11 +14,19 @@ const PR = await import(pathToFileURL(path.join(JS, "prices.js")));
 const COS = await import(pathToFileURL(path.join(JS, "cosmetics.js")));
 const { C, model } = web;
 
-test("the list covers reroll, shards, recolour and every Style and Hat shop item", () => {
+test("the list covers reroll, shards, recolour, tricks and every Style and Hat shop item", () => {
   const keys = PR.priceList().map(p => p.key);
-  for (const k of ["reroll", "shard1", "shard2", "shard3", "paint", "hat:wizard", "finish:gold", "decor:sub", "theme:atlas"]) assert.ok(keys.includes(k), k);
+  for (const k of ["reroll", "shard1", "shard2", "shard3", "paint", "trick", "hat:wizard", "finish:gold", "decor:sub", "theme:atlas"]) assert.ok(keys.includes(k), k);
   assert.equal(keys.length, new Set(keys).size);
-  assert.equal(keys.length, 5 + Object.values(COS.COSMETICS).filter(i => !i.dragon).length, "every item sold (the dragon's theme is not)");
+  assert.equal(keys.length, 6 + Object.values(COS.COSMETICS).filter(i => !i.dragon).length, "every item sold (the dragon's theme is not)");
+});
+
+test("the trick price applies to every trick and goes back (rev 1.60.0)", () => {
+  const was = C.TRICKS[0].cost;
+  PR.applyPrices({ trick: 45 });
+  assert.ok(C.TRICKS.every(t => t.cost === 45));
+  PR.applyPrices({});
+  assert.ok(C.TRICKS.every(t => t.cost === was));
 });
 
 test("cleanPrices keeps whole numbers 1-999 for known keys that differ from the usual price", () => {

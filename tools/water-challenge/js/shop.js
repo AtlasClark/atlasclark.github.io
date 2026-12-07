@@ -25,20 +25,24 @@ const isShard = s => C.SHARD_KINDS.includes(s.kind);
 const isSplinko = s => s.kind === C.SPLINKO_KIND;
 const isToss = s => s.kind === C.TOSS.kind;
 const isBJ = s => s.kind === C.BJ.kind;
+const isDuelBet = s => s.kind === C.DUEL.betKind;                    /* rev 1.60.0 */
+const isSwap = s => s.kind === C.SWAP.kind;
 /* Training spends (rev 1.57.0) cost 0; a treat or a trick keeps its price in `shells`, so a
    page older than 1.57.0 counts nothing for them. */
 const TRAIN_KINDS = [C.TRAIN.kind, C.TRAIN.treatKind, C.TRAIN.crewKind, C.TRICK_KIND];
 const isTrainy = s => TRAIN_KINDS.includes(s.kind);
-const notTokens = s => isShell(s) || isShard(s) || isSplinko(s) || isToss(s) || isBJ(s) || isTrainy(s);
+const notTokens = s => isShell(s) || isShard(s) || isSplinko(s) || isToss(s) || isBJ(s) || isTrainy(s) || isDuelBet(s) || isSwap(s);
 const isRace = s => s.kind === C.RACE_KIND;
 /* Games staked in shells, whose spend keeps { bet, won } and costs 0. */
-const shellGame = s => isSplinko(s) || isToss(s) || isBJ(s) || (isRace(s) && s.cur === "shell");
+const shellGame = s => isSplinko(s) || isToss(s) || isBJ(s) || isDuelBet(s) || (isRace(s) && s.cur === "shell");
 const raceWon = (p, cur) => spendsBy(p, C.RACE_KIND).reduce((a, s) => a + (s.cur === cur ? Number(s.won) || 0 : 0), 0);
 export const spentTotal = p => (p.spends || []).reduce((a, s) => a + (notTokens(s) ? 0 : Number(s.cost) || 0), 0);
 export const chestWinnings = p => (p.spends || []).reduce((a, s) => a + (s.chest ? Number(s.chest.won) || 0 : 0), 0);
 /* Tokens won on race bets (a token stake is the spend's cost, so spentTotal has it). */
 export const raceTokensWon = p => raceWon(p, "token");
-export const earnedTotal = p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens + bankOf(p).tokens;
+export const earnedTotal = p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens + bankOf(p).tokens + swapTokens(p);
+/* Tokens bought with shells (rev 1.60.0). */
+export const swapTokens = p => spendsBy(p, C.SWAP.kind).reduce((a, s) => a + (Number(s.tokens) || 0), 0);
 
 /* The Community Chest holds every token put in by a centre landing, less every win.
    It lives in the spend records, so it merges like everything else. Two wins at the
@@ -84,7 +88,7 @@ setSpendCheck((m, disk) => {
     if ((s.kind === "fuse" || s.kind === "shard") && n[Number(s.tier)] < 0) return "not enough " + (C.PET_BINS[Number(s.tier)] || {}).name + " shards";
   }
   if (added.some(s => !notTokens(s) && Number(s.cost) > 0) && balance(m) < 0) return "not enough tokens";
-  if (added.some(s => (isShell(s) && Number(s.cost) > 0) || (shellGame(s) && Number(s.bet) > 0) || (isStock(s) && s.role === "buy") || (isTrainy(s) && Number(s.shells) > 0)) && shellBalance(m) < 0) return "not enough shells";
+  if (added.some(s => (isShell(s) && Number(s.cost) > 0) || (shellGame(s) && Number(s.bet) > 0) || (isStock(s) && s.role === "buy") || (isTrainy(s) && Number(s.shells) > 0) || isSwap(s)) && shellBalance(m) < 0) return "not enough shells";
   for (const s of added) {                                         /* training and purse races (rev 1.57.0) */
     const day = String(s.at).slice(0, 10);
     if (s.kind === C.TRAIN.kind && energyOf(m, day).left < 0) return "not enough energy";
@@ -95,6 +99,7 @@ setSpendCheck((m, disk) => {
   if (added.some(s => s.kind === C.BANK.kind && Number(s.shells) < 0) && shellBalance(m) < 0) return "not enough shells";
   if (added.some(isStock)) { const why = tradeCheck(m); if (why) return why; }
   for (const s of added) if (isToss(s) && tossesOn(m, String(s.at).slice(0, 10)) > C.TOSS.perDay) return "no tosses left today";
+  for (const s of added) if (isDuelBet(s) && spendsBy(m, C.DUEL.betKind).filter(x => x.take === s.take).length > 1) return "one bet a race";
   for (const s of added) if (isBJ(s) && s.role === "deal" && bjHandsOn(m, String(s.at).slice(0, 10)) > C.BJ.perDay) return "no hands left today";
   return "";
 });
@@ -425,10 +430,15 @@ export async function classPlay(p, k, cls, dist, seed = Math.floor(Math.random()
   if (classBlock(p, k, cls, dist)) return null;
   const before = copy(p), s = raceSetup(p, k, todayKey(), cls, dist), res = runRace(s.field, seed, false, s.dist.len);
   const place = res.place[s.mine], won = s.cls.purse[place - 1] || 0;
-  const sp = spend(p, C.RACE_KIND, 0, { pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key });
+  /* a Legend run (rev 1.60.0): a chance the pet forgets one of its tricks for good */
+  const known = s.me.tricks.map((t, i) => t ? i : -1).filter(i => i >= 0), fr = rng("forget|" + seed);
+  const forgot = s.cls.key === C.TRICK_FORGET.cls && known.length && fr() < C.TRICK_FORGET.chance ? known[Math.floor(fr() * known.length)] : -1;
+  const sp = spend(p, C.RACE_KIND, 0, Object.assign({ pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key },
+                                                    forgot >= 0 ? { forgot, trick: s.me.tricks[forgot] } : {}));
   if (!(await saveOrUndo(p, before, null))) return null;
   return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, cls: s.cls, dist: s.dist, plain: s.me.st.slice(),
-           bet: { cur: "shell", stake: s.cls.fee, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len };
+           bet: { cur: "shell", stake: s.cls.fee, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len,
+           forgot: forgot >= 0 ? s.me.tricks[forgot] : "" };
 }
 
 /* ---- training (rules in train.js, rev 1.57.0) ------------------------------------------ */
@@ -528,7 +538,7 @@ export async function duelTake(p, from, ask, k, seed = Math.floor(Math.random() 
   const tr = mine.tricks.filter(Boolean), vtr = theirs.tricks.filter(Boolean);
   const res = runRace([{ st: vst, tricks: vtr }, { st, tricks: tr }], seed), win = res.place[1] === 1;
   return duelNote(p, { role: "take", ask: ask.id, from: from.name, pet: k, vs: Number(ask.pet), st, vst, tr, vtr, hue, vhue, seed,
-                       win, secs: Math.round(res.secs * 10) / 10, t: Date.now() });
+                       win, secs: Math.round(res.secs * 10) / 10, t: Date.now(), lead: C.DUEL.betLead });
 }
 /* The two lanes of a "take" record written by `taker`: the challenger first. */
 export function duelField(take, taker) {
@@ -539,7 +549,59 @@ export function duelField(take, taker) {
 }
 const wholeTake = s => isDuel(s) && s.role === "take" && Array.isArray(s.st) && Array.isArray(s.vst) && s.st.length === 5 && s.vst.length === 5 && isFinite(Number(s.t));
 /* When a 1v1 race's result may show, in ms. */
-export const duelEnds = s => Number(s.t) + (C.DUEL.lead + (Number(s.secs) || 0) / C.RACE.rate) * 1000;
+export const duelLead = s => Number(s.lead) > 0 ? Number(s.lead) : C.DUEL.lead;   /* rev 1.60.0: a race with a betting window keeps its own */
+export const duelEnds = s => Number(s.t) + (duelLead(s) + (Number(s.secs) || 0) / C.RACE.rate) * 1000;
+/* ---- 1v1 bets (rev 1.60.0) ---------------------------------------------------------------
+   A bet is a "duelbet" spend in the bettor's own file: { take (the race's id), by (the accepter, whose
+   file holds the race), on (lane: 0 the challenger, 1 the accepter), of (the backed pet's owner), pet, bet (shells), pay (what a win
+   pays), won, ends (ms: when the result may show) }. The result is known when the race is taken, so the
+   win is saved with the bet and kept out of sight until the race ends (reveal.js). */
+export const betsClose = take => Number(take.t) + (duelLead(take) - C.DUEL.betClose) * 1000;
+const oddsMemo = new Map();
+/* The booker's odds for a 1v1: each lane's chance to win, from both pets' stats and tricks. */
+export function duelOdds(take, taker) {
+  let o = oddsMemo.get(take.id);
+  if (!o) {
+    o = raceOdds(duelField(take, taker), "odds|" + take.id, C.RACE.oddsRuns).win;
+    if (oddsMemo.size > 40) oddsMemo.clear();
+    oddsMemo.set(take.id, o);
+  }
+  return o;
+}
+/* What backing lane `on` with `stake` shells pays if it wins (0 = not offered). */
+export const duelPay = (take, taker, on, stake) => racePay("shell", "win", duelOdds(take, taker)[on], stake);
+export const duelBetOf = (p, takeId) => spendsBy(p, C.DUEL.betKind).find(s => s.take === takeId) || null;
+/* Every bet on a race: [{ p, s }]. */
+export function duelBets(takeId) {
+  const out = [];
+  for (const q of S.participants) for (const s of spendsBy(q, C.DUEL.betKind)) if (s.take === takeId) out.push({ p: q, s });
+  return out;
+}
+export function duelBetBlock(p, take, taker, on, stake, now = Date.now()) {
+  if (!take || !wholeTake(take)) return "No race to bet on.";
+  if (!(Number(take.lead) > 0) || now >= betsClose(take)) return "Bets are closed.";
+  if (duelBetOf(p, take.id)) return "One bet a race.";
+  if (on !== 0 && on !== 1) return "Pick a pet.";
+  if (!Number.isInteger(stake) || stake < 1 || stake > C.DUEL.betMax) return "Bet 1 to " + C.DUEL.betMax + " shells.";
+  if (shellBalance(p) < stake) return "Not enough shells.";
+  if (!duelPay(take, taker, on, stake)) return "The booker won't take that one.";
+  return "";
+}
+export async function duelBet(p, take, taker, on, stake) {
+  if (duelBetBlock(p, take, taker, on, stake)) return null;
+  const pay = duelPay(take, taker, on, stake), winner = take.win ? 1 : 0;
+  const before = copy(p), sp = spend(p, C.DUEL.betKind, 0, { take: take.id, by: taker.name, on, of: on ? taker.name : String(take.from), pet: on ? Number(take.pet) : Number(take.vs),
+                                                            bet: stake, pay, won: on === winner ? pay : 0, ends: duelEnds(take) });
+  return (await saveOrUndo(p, before, null)) ? sp : null;
+}
+
+/* ---- shells for a token (rev 1.60.0) ---------------------------------------------------- */
+export const swapBlock = p => !p ? "Set your glass first." : shellBalance(p) < C.SWAP.shells ? "Needs " + C.SWAP.shells.toLocaleString() + " shells." : "";
+export async function swapShells(p) {
+  if (swapBlock(p)) return null;
+  const before = copy(p), sp = spend(p, C.SWAP.kind, 0, { shells: C.SWAP.shells, tokens: 1 });
+  return (await saveOrUndo(p, before, null)) ? sp : null;
+}
 /* 1v1 races not finished yet on the clock: [{ take, p }]. */
 export function duelsNow(now = Date.now()) {
   const out = [];
@@ -767,6 +829,11 @@ export function casinoOn(p, key = "") {
     if (s.cur === "token") { c.tokenIn += bet; c.tokenBack += won; } else { c.shellIn += bet; c.shellBack += won; }
     top(won, s.cur === "token" ? "token" : "shell", s.at);
   }
+  for (const s of spendsBy(p, C.DUEL.betKind)) {                       /* 1v1 bets (rev 1.60.0) */
+    if (!on(s)) continue;
+    c.shellIn += Number(s.bet) || 0; c.shellBack += Number(s.won) || 0;
+    top(Number(s.won) || 0, "shell", s.at);
+  }
   for (const s of spendsBy(p, C.SPLINKO_KIND)) {
     if (!on(s)) continue;
     c.drops++; c.shellIn += Number(s.bet) || 0; c.shellBack += Number(s.won) || 0;
@@ -889,7 +956,9 @@ function runs(p) {
   return out;
 }
 export const shellAward = run => Math.min(C.SHELL_MAX, Math.max(1, run));
-export function shellsEarned(p) { return Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells; }
+export function shellsEarned(p) { return Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + duelBetWon(p) + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells; }
+/* Shells won on 1v1 bets (rev 1.60.0; stakes are in shellsSpent). */
+export const duelBetWon = p => spendsBy(p, C.DUEL.betKind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 /* Shells won back on shell Plinko (the stakes are in shellsSpent). */
 export const splinkoWon = p => spendsBy(p, C.SPLINKO_KIND).reduce((a, s) => a + (Number(s.won) || 0), 0);
 /* Day wins pay WIN_SHELLS, split between that day's winners (model.dayWinners). */
@@ -900,7 +969,7 @@ export function winShells(p) {
   for (const d of days) { const w = dayWinners(d); if (w.includes(p.name)) n += winShare(w.length); }
   return n;
 }
-export const shellsSpent = p => (p.spends || []).reduce((a, s) => a + (isShell(s) ? Number(s.cost) || 0 : shellGame(s) ? Number(s.bet) || 0 : isTrainy(s) ? Number(s.shells) || 0 : 0), 0) + stockSpent(p);
+export const shellsSpent = p => (p.spends || []).reduce((a, s) => a + (isShell(s) ? Number(s.cost) || 0 : shellGame(s) ? Number(s.bet) || 0 : isTrainy(s) || isSwap(s) ? Number(s.shells) || 0 : 0), 0) + stockSpent(p);
 export const shellBalance = p => shellsEarned(p) - shellsSpent(p);
 /* The run of pour days in a row up to today (or the last pour day before it, across
    any weekend days without a pour, before today's first pour). */

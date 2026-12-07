@@ -6,7 +6,7 @@ import * as C from "./config.js";
 import { S, findParticipant, tokensEarned, capBonus } from "./model.js";
 import * as store from "./store.js";
 import { balance, spentTotal, rerollBlock, reroll, plinkoBlock, plinkoPlay, plinkoOdds, chestOdds, chestWinnings, splinkoBlock, splinkoPlay,
-         fuseBlock, fuse, pickBlock, pickPet, shardCost, shardsText, tierOf, shellRun, shellAward, pouredOn } from "./shop.js";
+         fuseBlock, fuse, pickBlock, pickPet, shardCost, shardsText, tierOf, shellRun, shellAward, pouredOn, swapBlock, swapShells } from "./shop.js";
 import { landed as landedIds, setFlying, HOLD_MS, hiddenPets, shownBalance, shownChest, anyPending, rollHoldLeft, shownShards, shownShells } from "./reveal.js";
 import { onLive, emit } from "./live.js";
 import { petLabel, petGridOrder, rarityLabel, petBinIndex, isGrave, announce, penOf, pensOf, penAlive, rewardMsg, rewardPen } from "./pets.js";
@@ -51,6 +51,7 @@ export function initShop(h) {
     keepDrop(); renderPlinko();
   });
   $("rerollBox").addEventListener("click", e => { if (e.target.closest("#rerollBtn")) doReroll(); });
+  $("shopPurseNote").addEventListener("click", e => { if (e.target.closest("[data-act=swap]")) doSwap(); });
   $("buyPens").addEventListener("click", e => {
     const b = e.target.closest("[data-pen]");
     if (b) { ui.shopPen = Number(b.dataset.pen); renderShop(); }
@@ -106,7 +107,9 @@ export function renderShop() {
     '<span><span class="run" title="' + run + ' day' + (run === 1 ? '' : 's') + ' in a row">' +
     [1, 2, 3, 4, 5].map(i => '<i' + (i <= Math.min(run, C.SHELL_MAX) ? ' class="on"' : '') + '></i>').join("") + '</span>' +
     (today ? 'Poured today (+' + shells(shellAward(run)) + '). Pour tomorrow for +' + shellAward(run + 1) + '.'
-           : 'Your first pour today earns +' + shells(shellAward(run + 1)) + (run ? ' (' + (run + 1) + ' days in a row)' : '') + ', up to +' + C.SHELL_MAX + ' a day.') + '</span>');
+           : 'Your first pour today earns +' + shells(shellAward(run + 1)) + (run ? ' (' + (run + 1) + ' days in a row)' : '') + ', up to +' + C.SHELL_MAX + ' a day.') + '</span>' +
+    '<span class="swap"><button type="button" class="btn small muted" data-act="swap"' + (swapBlock(p) || shownShells(p) < C.SWAP.shells ? ' disabled' : '') + '>Trade ' +
+      C.SWAP.shells.toLocaleString() + ' shells for a token</button></span>');
   $("rerollEyebrow").innerHTML = live.reroll + " token" + (live.reroll === 1 ? "" : "s") + " &middot; once a day";
   const rb = rerollBlock(p), k = Number(p.rollKind), rolledToday = p.petRollDay === todayKey() && k >= 0, held = rollHoldLeft(p);
   setHtml("rerollBox", (rolledToday
@@ -260,6 +263,23 @@ async function doReroll() {
     await hooks.settle();
   });
   renderShop();
+}
+
+/* Shells for a token (rev 1.60.0). */
+async function doSwap() {
+  if (!hooks.guard()) return;
+  const p = shopFor();
+  if (!p || swapBlock(p)) return;
+  const ok = await hooks.askConfirm("Trade " + C.SWAP.shells.toLocaleString() + " shells for a token?", "You can't trade it back.", "Trade");
+  if (!ok) return;
+  await store.serial(async () => {
+    const q = fresh(p), why = swapBlock(q);
+    if (why) { setMsg(why, false); return; }
+    const sp = await swapShells(q);
+    setMsg(sp ? "1 token for " + C.SWAP.shells.toLocaleString() + " shells." : "That didn't save.", !!sp);
+    if (sp) await hooks.settle();
+  });
+  render();
 }
 
 async function doPick(kind) {

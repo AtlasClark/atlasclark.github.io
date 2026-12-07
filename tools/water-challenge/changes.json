@@ -1,4 +1,10 @@
 [
+  { "rev": "1.60.0", "notes": [
+    "Every Legend Run rival now knows two tricks, and a Legend Run can make your pet forget one of its tricks (1 in 20).",
+    "Bet on 1v1 races: once a race is accepted, everyone has a minute to back either pet at the booker's odds (up to 50 shells).",
+    "Trade 1,000 shells for a token in the Shop.",
+    "Admins can set the trick price in Settings."
+  ] },
   { "rev": "1.59.0", "notes": [
     "Exchange prices now follow a pet's rank and how it does against the class it races in. A Legend win lifts a price the most; a loss in an easy class costs the most.",
     "The stock page shows a pet's rank and how it races.",

@@ -2,7 +2,7 @@
    loses to the house goes in, all of it, from the first casino game on (user choices 2026-12-07):
    - purse races, house races and the old races: the stake (shells, or a token race's cost)
      less what came back, when that is less (a purse under the fee loses the difference);
-   - shell Plinko and the shell toss: the stake less the payout, when less;
+   - shell Plinko, the shell toss and 1v1 bets (rev 1.60.0): the stake less the payout, when less;
    - Blackjack: a hand's stake (the deal, plus a double) less what it paid; a hand left
      unfinished loses its whole stake.
    Wins come out of the house's own bank, never the pot, so the pot only grows (until the
@@ -32,7 +32,7 @@ export function lostBy(p, skip) {
     if (s.cur === "token") add(s, "token", lost(s.cost, s.won));
     else add(s, "shell", lost(s.bet, s.won));
   }
-  for (const kind of [C.SPLINKO_KIND, C.TOSS.kind])
+  for (const kind of [C.SPLINKO_KIND, C.TOSS.kind, C.DUEL.betKind])
     for (const s of spendsBy(p, kind)) if (!left(s)) add(s, "shell", lost(s.bet, s.won));
   const deals = new Map();
   for (const s of spendsBy(p, C.BJ.kind)) if (s.role === "deal") deals.set(s.id, s);
