@@ -947,7 +947,8 @@ function wire() {
   });
   $("updateBtn").onclick = () => { $("updateBtn").disabled = true; freshReload(); };
   if ($("notesBtn") && $("notesDialog")) {                 /* a stale cached page may lack them: skip, never stop the wiring */
-    $("notesBtn").onclick = () => { if (!$("notesDialog").open) $("notesDialog").showModal(); };
+    $("notesBtn").onclick = () => { if (!$("notesDialog").open) showNotes("What\u2019s new", ui.newVers || [], true); };
+    if ($("sbLog")) $("sbLog").onclick = openChangeLog;
     $("notesDialog").addEventListener("close", () => {
       if ($("notesDialog").returnValue === "reload") { $("updateBtn").disabled = true; freshReload(); }
     });
@@ -1067,8 +1068,6 @@ async function checkVersion(atBoot) {
   if (ui.staleRev !== rev) {
     ui.newVers = await newNotes();
     ui.newNotes = ui.newVers.flatMap(v => v.notes).slice(0, CHANGE_LINES);
-    if ($("notesBody")) $("notesBody").innerHTML = ui.newVers.map(v => '<p class="notes-ver">' + esc(v.rev) + '</p><ul class="notes-list">' +
-      v.notes.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>").join("");
     if ($("notesBtn")) $("notesBtn").hidden = !ui.newVers.length;
   }
   ui.staleRev = rev;
@@ -1082,6 +1081,27 @@ async function checkVersion(atBoot) {
 const CHANGE_LINES = 6, CHANGE_VERS = 8;
 const revParts = r => String(r).replace(/^\D+/, "").split(".").map(Number);
 const revNewer = (a, b) => { const x = revParts(a), y = revParts(b); for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+const notesHtml = list => list.map(v => '<p class="notes-ver">' + esc(v.rev) + '</p><ul class="notes-list">' +
+  v.notes.map(n => "<li>" + esc(n) + "</li>").join("") + "</ul>").join("");
+/* One dialog for both: the update's new lines (with Reload now) and the whole change log (rev 1.58.3). */
+function showNotes(title, list, reload) {
+  const d = $("notesDialog");
+  if (!d || d.open) return;
+  $("notesTitle").textContent = title;
+  $("notesBody").innerHTML = list.length ? notesHtml(list) : '<p class="dim">Nothing to show.</p>';
+  $("notesReload").hidden = !reload;
+  d.showModal();
+  $("notesBody").scrollTop = 0;
+}
+/* The footer's change log: every changes.json entry, newest first; this page's own version marked. */
+async function openChangeLog() {
+  let list = [];
+  try { list = await (await fetch("changes.json?log=" + Date.now(), { cache: "no-store" })).json(); } catch { }
+  const mine = C.REV.replace(/^\D+/, "");
+  list = (Array.isArray(list) ? list : []).filter(v => v && Array.isArray(v.notes) && v.notes.length)
+    .map(v => ({ rev: String(v.rev) + (String(v.rev) === mine ? " \u00b7 this page" : ""), notes: v.notes.map(String) }));
+  showNotes("Change log", list, false);
+}
 async function newNotes() {
   try {
     const list = await (await fetch("changes.json?check=" + Date.now(), { cache: "no-store" })).json();

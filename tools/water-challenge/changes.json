@@ -1,4 +1,12 @@
 [
+  { "rev": "1.58.4", "notes": [
+    "The Suggested class is now the one that pays your pet the most on average.",
+    "The Legend Run pays more: 90 / 46 / 23."
+  ] },
+  { "rev": "1.58.3", "notes": [
+    "Purse races have their entry fee back, and the purses are back to their full size. Any pet can still race in any class.",
+    "The footer has a change log link."
+  ] },
   { "rev": "1.58.2", "notes": [
     "Monster health bars go from green to red as they take damage.",
     "New personal hat: the Plunger."

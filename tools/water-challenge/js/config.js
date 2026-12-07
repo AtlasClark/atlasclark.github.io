@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.58.2";
-export const APP_VERSION = "web 1.58.2";   /* stamped as writerVersion */
+export const REV         = "rev 1.58.4";
+export const APP_VERSION = "web 1.58.4";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -123,13 +123,15 @@ export const RANKS = [["G", 0], ["F", 36], ["E", 43], ["D", 50], ["C", 57], ["B"
    Rivals (rev 1.58.1, user): up to RACE.ghosts of the five are other players' pets rated
    lo..hi, racing as they are today (stats, tricks, mood, dragon aura); the rest are strangers. */
 export const RACE_CLASSES = [
-  { key: "puddle", name: "Puddle Cup",  lo: 40, hi: 49, purse: [4, 2, 1],    tricks: 0 },
-  { key: "pond",   name: "Pond Stakes", lo: 47, hi: 56, purse: [6, 4, 2],    tricks: 0 },
-  { key: "lake",   name: "Lake Derby",  lo: 54, hi: 63, purse: [10, 6, 3],   tricks: 0.2 },
-  { key: "sea",    name: "Sea Cup",     lo: 61, hi: 70, purse: [14, 7, 4],   tricks: 0.4 },
-  { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, purse: [21, 11, 6],  tricks: 0.6 },
-  { key: "legend", name: "Legend Run",  lo: 74, hi: 86, purse: [35, 18, 9],  tricks: 0.85 }];
-export const RACE_SUGGEST = 5;
+  { key: "puddle", name: "Puddle Cup",  lo: 40, hi: 49, fee: 2,  purse: [7, 3, 1],    tricks: 0 },
+  { key: "pond",   name: "Pond Stakes", lo: 47, hi: 56, fee: 4,  purse: [12, 7, 3],   tricks: 0 },
+  { key: "lake",   name: "Lake Derby",  lo: 54, hi: 63, fee: 6,  purse: [19, 11, 5],  tricks: 0.2 },
+  { key: "sea",    name: "Sea Cup",     lo: 61, hi: 70, fee: 8,  purse: [27, 14, 7],  tricks: 0.4 },
+  { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, fee: 10, purse: [42, 22, 11], tricks: 0.6 },
+  { key: "legend", name: "Legend Run",  lo: 74, hi: 86, fee: 12, purse: [90, 46, 23], tricks: 0.85 }];
+/* "Suggested" (rev 1.58.4): the class that pays the pet the most on average, from `runs` test races
+   per class on fixed seeds; only classes it can reach are tried (lo <= rating + above, hi >= rating - below). */
+export const RACE_SUGGEST = { runs: 80, above: 3, below: 18 };
 /* Distances: the track's length in the race's units (100 = the house race). */
 export const DISTANCES = [{ key: "sprint", name: "Sprint", len: 60 }, { key: "mile", name: "Mile", len: 100 }, { key: "long", name: "Long", len: 160 }];
 /* Tricks (rev 1.57.0): learned for shells, two per pet (slot 2 from rank B). */

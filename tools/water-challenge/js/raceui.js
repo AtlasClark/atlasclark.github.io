@@ -1,6 +1,6 @@
 /* The Casino tab: balances and the pet races (Plinko's panel is drawn by shopui.js).
-   Your own pet runs purse races (rev 1.57.0): pick a class and a distance (free to enter and
-   open to every pet since rev 1.58.0), and the first three take a purse. After the race a
+   Your own pet runs purse races (rev 1.57.0): pick a class and a distance (open to every pet
+   since rev 1.58.0), pay the entry fee, and the first three take a purse. After the race a
    report shows what happened and what its tricks, aura and mood were worth (rev 1.58.0).
    A house race is six strangers and a stake on any of them. The result is saved when the race starts (shop.js classPlay / racePlay); the
    track replays it from its seed and reveal.js keeps the winnings out of sight until the finish. */
@@ -42,7 +42,7 @@ try {
 } catch { }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ pet: pick.pet, cur: pick.cur, stake: pick.stake, dist: pick.dist })); } catch { } };
 /* The class p's pet races in: the one picked if it may enter it, else its own top class. */
-const clsFor = (p, k) => C.RACE_CLASSES.find(x => x.key === pick.cls) || topClass(statsOf(p, k).st);   /* every class is open (rev 1.58.0) */
+const clsFor = (p, k) => { const me = statsOf(p, k); return C.RACE_CLASSES.find(x => x.key === pick.cls) || topClass(me.st, me.tricks, pick.dist); };   /* every class is open (rev 1.58.0) */
 const pct = v => Math.round(v * 100) + "%";
 
 const fresh = p => findParticipant(p.name) || p;
@@ -146,16 +146,16 @@ function renderRace(p) {
   $("raceClass").hidden = house;
   $("raceBet").hidden = !house;
   if (!house) {
-    const best = topClass(me.st).key;
+    const best = topClass(me.st, me.tricks, dist.key).key;
     setHtml("raceClass", '<div class="rcl-row"><b>Class</b>' + C.RACE_CLASSES.map(c => '<button type="button" class="rcl' + (c.key === cls.key ? ' on' : '') + '" data-cls="' + c.key + '"' +
-        (cur ? ' disabled' : '') + ' title="Rivals rated ' + c.lo + '-' + c.hi + '. Purse ' + c.purse.join(' / ') + ' shells."><b>' + esc(c.name) + '</b><small>' +
-        c.lo + '&ndash;' + c.hi + ' &middot; ' + c.purse[0] + ' / ' + c.purse[1] + ' / ' + c.purse[2] + '</small>' +
+        (cur ? ' disabled' : '') + ' title="Rivals rated ' + c.lo + '-' + c.hi + '. ' + c.fee + ' shells in, purse ' + c.purse.join(' / ') + '."><b>' + esc(c.name) + '</b><small>' +
+        c.lo + '&ndash;' + c.hi + ' &middot; ' + c.fee + ' in &middot; ' + c.purse[0] + ' / ' + c.purse[1] + ' / ' + c.purse[2] + '</small>' +
         (c.key === best ? '<em class="rcl-tip">Suggested</em>' : '') + '</button>').join("") + '</div>' +
       '<div class="rcl-row"><b>Distance</b>' + C.DISTANCES.map(d => '<button type="button" class="rcl' + (d.key === dist.key ? ' on' : '') + '" data-dist="' + d.key + '"' + (cur ? ' disabled' : '') +
         '><b>' + esc(d.name) + '</b><small>suits it: ' + aptitude(me.st, d.key) + '</small></button>').join("") + '</div>');
   }
   if (!cur && pick.key !== setup.key) { pick.key = setup.key; pick.on = setup.mine >= 0 ? setup.mine : setup.odds.win.indexOf(Math.max(...setup.odds.win)); pick.type = "win"; }
-  const token = pick.cur === "token", bet = cur ? cur.out.bet : house ? betOf() : { cur: "shell", stake: 0, on: setup.mine, type: "purse" }, done = shown ? shown.out.places : null;
+  const token = pick.cur === "token", bet = cur ? cur.out.bet : house ? betOf() : { cur: "shell", stake: cls.fee, on: setup.mine, type: "purse" }, done = shown ? shown.out.places : null;
   const cell = (i, type, label) => {
     const pay = racePayFor(setup, Object.assign({}, bet, { on: i, type }));
     const on = bet.on === i && bet.type === type;
@@ -182,7 +182,7 @@ function renderRace(p) {
   $("raceGo").style.setProperty("--pc", p.color);
   setHtml("raceGo", shown ? "Next race" : run ? "They&rsquo;re off" : house
     ? 'Race &middot; ' + money(bet.stake, bet.cur) + ' on ' + esc(racer(on)) + (bet.type === "top3" ? ' in the top 3' : ' to win')
-    : 'Race in the ' + esc(cls.name));
+    : 'Enter the ' + esc(cls.name) + ' &middot; ' + money(cls.fee, "shell"));
   $("raceNote").textContent = why || (house ? "" : classLeft(p) + " of " + R.perPlayer + " purse races left today");
   setHtml("raceResult", shown ? resultHtml(shown.out) : "");
   $("raceResult").hidden = !shown;
@@ -205,7 +205,7 @@ function renderRace(p) {
 function resultHtml(o) {
   const f = o.field[o.mine], on = o.field[o.bet.on];
   if (o.cls) return '<p><b>' + esc(racer(f, true)) + ' finished ' + ORD[o.place - 1] + ' in the ' + esc(o.cls.name) + '</b> <span class="dim">(' + esc(o.dist.name) + ')</span>.</p>' +
-    '<p>' + (o.won ? '<span class="pill good">Purse: ' + money(o.won, "shell") + '</span>' : 'No purse this time.') + '</p>' + reportHtml(o);
+    '<p>' + (o.won ? '<span class="pill good">Purse: ' + money(o.won, "shell") + '</span>' : 'No purse this time. <span class="dim">Entry: ' + money(o.bet.stake, "shell") + '.</span>') + '</p>' + reportHtml(o);
   return '<p><b>' + esc(racer(o.field[o.places.indexOf(1)], true)) + ' won.</b>' + (o.places[o.bet.on] === 1 ? '' : ' ' + esc(racer(on, true)) + ' finished ' + ORD[o.places[o.bet.on] - 1] + '.') + '</p>' +
          '<p>' + esc(racer(on, true)) + (o.bet.type === "top3" ? ' in the top 3: ' : ' to win: ') +
          (o.won ? '<span class="pill good">won ' + money(o.won, o.bet.cur) + '</span>' : 'lost ' + money(o.bet.stake, o.bet.cur) + '.') + '</p>';

@@ -113,7 +113,7 @@ function renderCard(p, k) {
   const me = statsOf(p, k), m = moodOf(p, k), tier = penOf(k) > 0 ? petBinIndex(k) : 4, pv = preview(p, k, pick.fac);
   const kindOf = penOf(k) > 0 ? rarityLabel(k) : k === C.MYSTERY_KIND ? "One of a kind" : "Pen reward";
   const pop = flash && flash.k === k && Date.now() - flash.t < 2600 ? flash : null, why = treatBlock(p, k);
-  const top = topClass(me.st);
+  const top = topClass(me.st, me.tricks);
   setHtml("trCard", '<div class="tr-head"><div class="tr-port' + (pop ? (pop.ok ? ' joy' : ' sad') : '') + '"><i class="pi pi-' + k + '"></i>' +
     (pop ? '<span class="tr-pop' + (pop.ok ? '' : ' bad') + '">' + (pop.ok ? (pop.hit ? 'Great!' : 'Nice!') : 'Oops') + '</span>' : '') + '</div>' +
     '<div class="tr-id"><b>' + esc(petLabel(k)) + '</b> <span class="rar r' + tier + '">' + esc(kindOf) + '</span>' +
@@ -337,11 +337,11 @@ function guideHtml() {
       '<dl class="tg-tricks">' + C.TRICKS.map(t => '<dt>' + t.name + '</dt><dd>' + t.text + '</dd>').join("") + '</dl>') +
     sec("Purse races", li([
       "In the Casino. Your pet against five rivals from the class, some of them other players' pets. The top three get paid. Stats never change from a race.",
-      "Free to enter, and any pet may race in any class. The class marked <b>Suggested</b> fits its rating.",
+      "Each class has an entry fee. Any pet may race in any class; the one marked <b>Suggested</b> pays it the most on average.",
       n(C.RACE.perPlayer) + " purse races a day, with any of your pets.",
       "<b>Sprint</b>: Start, Speed, Burst. <b>Mile</b>: everything. <b>Long</b>: Stamina first."]) +
-      '<table class="tg-tab"><thead><tr><th>Class</th><th>Rivals rated</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
-      C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + c.lo + '&ndash;' + c.hi + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +
+      '<table class="tg-tab"><thead><tr><th>Class</th><th>Rivals rated</th><th>Fee</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
+      C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + c.lo + '&ndash;' + c.hi + '</td><td>' + c.fee + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +
       '</tbody></table>');
 }
 

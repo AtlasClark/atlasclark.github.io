@@ -128,6 +128,14 @@ test("purse races: other players' pets in the class's band take up to three lane
   assert.deepEqual(race.makeClassField(cls, me, "same"), race.makeClassField(cls, me, "same", [pet("Cy", 8, 30)]));
 });
 
+test("Suggested is the class that pays the pet the most on average (rev 1.58.4)", () => {
+  const at = v => shop.topClass([v, v, v, v, v]).key;
+  assert.equal(at(42), "puddle", "a fresh pet");
+  assert.equal(at(95), "legend", "a pet at the top");
+  const order = [42, 55, 65, 75, 85, 95].map(v => C.RACE_CLASSES.findIndex(c => c.key === at(v)));
+  assert.deepEqual(order, order.slice().sort((a, b) => a - b), "a stronger pet never gets a lower class: " + order);
+});
+
 test("the race report: what happened in that race, and what each trick, the aura and the mood were worth (rev 1.58.0)", () => {
   const cls = C.RACE_CLASSES[2], plain = [58, 58, 58, 58, 58];
   const f = race.makeClassField(cls, { kind: 3, hue: 0, st: plain.map(v => v + 5), tricks: ["draft", "calm"], mood: 2 }, "rep");
@@ -162,7 +170,7 @@ test("tricks change a race, and each one helps", () => {
   assert.deepEqual(race.runRace(plain, 4).place, race.runRace(same, 4).place, "no tricks: the same race as before");
 });
 
-test("a purse race: free to enter, any class, the first three take a purse, nothing changes the stats (rev 1.58.0)", async () => {
+test("a purse race: a fee, any class, the first three take a purse, nothing changes the stats (rev 1.58.0)", async () => {
   const { S } = await loadWeb([]);
   const days = ["2026-11-02", "2026-11-03", "2026-11-04", "2026-11-05", "2026-11-06"];
   const p = { name: "Race Test", color: "#60a5fa", created: "2026-11-01", away: [], pets: { 3: 120, 7: 40, 8: 40, 9: 40 }, graves: {}, spends: [],
@@ -171,7 +179,8 @@ test("a purse race: free to enter, any class, the first three take a purse, noth
   const start = shop.shellBalance(p), base = [...race.baseStats(3)];
   assert.equal(start, 15);
   const top = shop.topClass(base);
-  assert.ok(top.lo <= race.rating(base) - C.RACE_SUGGEST || top === C.RACE_CLASSES[0], "the suggested class sits under the pet");
+  assert.ok(C.RACE_CLASSES.includes(top), "a class");
+  assert.equal(shop.topClass(base), top, "the same every time");
   const setup = shop.raceSetup(p, 3, undefined, top.key, "sprint");
   assert.equal(shop.raceSetup(p, 3, undefined, top.key, "sprint"), setup, "the same field until the race is run");
   assert.equal(setup.field[setup.mine].kind, 3);
@@ -180,14 +189,16 @@ test("a purse race: free to enter, any class, the first three take a purse, noth
   assert.equal(shop.classBlock(p, 21, top.key, "mile"), "Only a pet you have alive.");
   for (const c of C.RACE_CLASSES) assert.equal(shop.classBlock(p, 3, c.key, "mile"), "", "every class is open: " + c.key);
   assert.equal(shop.classBlock(p, 3, "nope", "mile"), "Pick a class.");
+  const big = C.RACE_CLASSES.at(-1);
+  assert.equal(shop.classBlock({ ...p, entries: [] }, 3, big.key, "mile"), "Needs " + big.fee + " shells to enter.");
 
   const a = await shop.classPlay(p, 3, top.key, "sprint", 11);
   assert.ok(a, "saved");
   const sp = p.spends.at(-1);
-  assert.deepEqual([sp.kind, sp.cost, sp.cur, sp.bet, sp.cls, sp.dist, sp.type], [C.RACE_KIND, 0, "shell", 0, top.key, "sprint", "purse"]);
+  assert.deepEqual([sp.kind, sp.cost, sp.cur, sp.bet, sp.cls, sp.dist, sp.type], [C.RACE_KIND, 0, "shell", top.fee, top.key, "sprint", "purse"]);
   assert.equal(sp.won, top.purse[a.place - 1] || 0, "the purse for its place");
   assert.equal(a.place, race.runRace(setup.field, 11, false, 60).place[setup.mine], "the page replays the saved result");
-  assert.equal(shop.shellBalance(p), start + sp.won, "no entry fee");
+  assert.equal(shop.shellBalance(p), start - top.fee + sp.won, "the fee goes, the purse comes");
   assert.deepEqual(race.statsOf(p, 3).st, base, "racing grows nothing");
   assert.equal(race.statsOf(p, 3).races, 1);
   assert.notEqual(shop.raceSetup(p, 3, undefined, top.key, "sprint").key, setup.key, "a new field for the next race");

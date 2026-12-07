@@ -296,15 +296,36 @@ export const withAura = st => st.map(v => Math.min(C.RACE.statMax, v + C.DRAGON.
 
 /* ---- pet races (rules in race.js) -------------------------------------------------- */
 /* Two kinds (rev 1.57.0): a purse race for one of p's pets in a class (C.RACE_CLASSES) at a
-   distance (C.DISTANCES): free to enter (rev 1.58.0), a purse for the first three, no bets; and
+   distance (C.DISTANCES): an entry fee in shells, a purse for the first three, no bets; and
    the house race: six strangers and a bet on any of them.
    The field is drawn for this pet, class, distance, day and race number, so a reload shows
    the same one; it does not follow the pet's own stats. */
 export const classOf = key => C.RACE_CLASSES.find(c => c.key === key) || C.RACE_CLASSES[0];
 export const distOf = key => C.DISTANCES.find(d => d.key === key) || C.DISTANCES[1];
-/* The class to suggest for a pet (by its rating without a dragon's aura, rev 1.58.0): the highest
-   whose rivals start at least RACE_SUGGEST under it. Every class is open to every pet. */
-export const topClass = st => C.RACE_CLASSES.filter(c => c.lo <= rating(st) - C.RACE_SUGGEST).at(-1) || C.RACE_CLASSES[0];
+/* The class to suggest for a pet (rev 1.58.4): the one that pays it the most on average, purse
+   less fee, at that distance with its tricks (strangers only, no aura or mood). Measured on the
+   same fixed seeds every time, so every screen agrees; memo per stats / tricks / distance.
+   Every class is open to every pet. */
+const suggestMemo = new Map();
+export function topClass(st, tricks = [], dist = "mile") {
+  const d = distOf(dist), t = (tricks || []).filter(Boolean), key = st.join(".") + "|" + t.join(".") + "|" + d.key;
+  let best = suggestMemo.get(key);
+  if (best) return best;
+  const r = rating(st), G = C.RACE_SUGGEST, me = { kind: 3, hue: 0, st, tricks: t, mood: 0 };
+  const near = C.RACE_CLASSES.filter(c => c.lo <= r + G.above && c.hi >= r - G.below);
+  let top = -Infinity;
+  for (const c of near.length ? near : [C.RACE_CLASSES[0]]) {
+    let net = 0;
+    for (let i = 0; i < G.runs; i++) {
+      const f = makeClassField(c, me, "suggest|" + c.key + "|" + i), lane = f.findIndex(x => x.me);
+      net += (c.purse[runRace(f, "suggest|" + i, false, d.len).place[lane] - 1] || 0) - c.fee;
+    }
+    if (net > top) { top = net; best = c; }
+  }
+  if (suggestMemo.size > 200) suggestMemo.clear();
+  suggestMemo.set(key, best);
+  return best;
+}
 /* Other players' pets that may turn up as rivals in p's purse races (rev 1.58.1): living
    racers as they are today, sorted by owner and kind so every screen draws the same.
    Worked out once per data change and day. */
@@ -381,6 +402,8 @@ export function classBlock(p, k, cls, dist) {
   if (!classLeft(p)) return "That's your " + C.RACE.perPlayer + " races for today.";
   if (cls && !C.RACE_CLASSES.some(c => c.key === cls)) return "Pick a class.";
   if (dist && !C.DISTANCES.some(d => d.key === dist)) return "Pick a distance.";
+  const c = cls ? classOf(cls) : topClass(statsOf(p, k).st);
+  if (shellBalance(p) < c.fee) return "Needs " + c.fee + " shells to enter.";
   return "";
 }
 /* Takes the house race's stake, runs it and saves what it paid at once; the track only shows it. */
@@ -394,17 +417,17 @@ export async function racePlay(p, k, bet, seed = Math.floor(Math.random() * 4294
   return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, bet: Object.assign({}, bet),
            pay, won, place: 0, places: res.place, secs: res.secs, len: s.dist.len };
 }
-/* Enters p's pet k in class cls at distance dist: the race is run and the purse saved at once.
-   Free to enter (rev 1.58.0; bet keeps 0, older races keep the fee they paid). No stat
-   changes: races pay, training builds. */
+/* Enters p's pet k in class cls at distance dist: the fee goes, the race is run and the purse
+   saved at once. Every class is open to every pet (rev 1.58.0); the fee came back in rev 1.58.3
+   (races from 1.58.0-1.58.2 kept bet 0). No stat changes: races pay, training builds. */
 export async function classPlay(p, k, cls, dist, seed = Math.floor(Math.random() * 4294967296)) {
   if (classBlock(p, k, cls, dist)) return null;
   const before = copy(p), s = raceSetup(p, k, todayKey(), cls, dist), res = runRace(s.field, seed, false, s.dist.len);
   const place = res.place[s.mine], won = s.cls.purse[place - 1] || 0;
-  const sp = spend(p, C.RACE_KIND, 0, { pet: k, cur: "shell", bet: 0, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key });
+  const sp = spend(p, C.RACE_KIND, 0, { pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key });
   if (!(await saveOrUndo(p, before, null))) return null;
   return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, cls: s.cls, dist: s.dist, plain: s.me.st.slice(),
-           bet: { cur: "shell", stake: 0, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len };
+           bet: { cur: "shell", stake: s.cls.fee, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len };
 }
 
 /* ---- training (rules in train.js, rev 1.57.0) ------------------------------------------ */
