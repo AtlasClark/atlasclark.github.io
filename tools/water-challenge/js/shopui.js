@@ -7,7 +7,7 @@ import { S, findParticipant, tokensEarned, capBonus } from "./model.js";
 import * as store from "./store.js";
 import { balance, spentTotal, rerollBlock, reroll, plinkoBlock, plinkoPlay, plinkoOdds, chestOdds, chestWinnings, splinkoBlock, splinkoPlay,
          fuseBlock, fuse, pickBlock, pickPet, shardCost, shardsText, tierOf, shellRun, shellAward, pouredOn, swapBlock, swapShells } from "./shop.js";
-import { landed as landedIds, setFlying, HOLD_MS, hiddenPets, shownBalance, shownChest, anyPending, rollHoldLeft, shownShards, shownShells } from "./reveal.js";
+import { landed as landedIds, setFlying, HOLD_MS, hiddenPets, shownBalance, shownChest, anyPending, rollHoldLeft, shownShards, shownShells, hiddenIds } from "./reveal.js";
 import { onLive, emit } from "./live.js";
 import { petLabel, petGridOrder, rarityLabel, petBinIndex, isGrave, announce, penOf, pensOf, penAlive, rewardMsg, rewardPen } from "./pets.js";
 import { PlinkoBoard } from "./plinko.js";
@@ -16,6 +16,7 @@ import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
 import { initStyle, renderStyle } from "./styleui.js";
 import { initHats, renderHats } from "./hatui.js";
 import { live } from "./prices.js";
+import { luckBoost } from "./luck.js";
 
 let hooks = null;            /* { settle, guard, askConfirm, pollSoon } from app.js */
 let board = null, holdTimer = 0;
@@ -172,7 +173,8 @@ export function renderPlinko() {
   $("plinkoEyebrow").textContent = shell ? drop.bet + " shells per drop" : "1 token per drop";
   $("plinkoDrop").disabled = !!pb;
   setHtml("plinkoDrop", shell ? 'Drop ' + drop.bet + ' shells for ' + esc(p.name) : 'Drop a token for ' + esc(p.name));
-  $("plinkoNote").textContent = pb || (shell ? "You have " + shownShells(p) + " shells." : "");
+  const lk = shell ? Math.round(luckBoost(p, "splinko", hiddenIds(p)) * 100) : 0;      /* rev 1.61.0 */
+  $("plinkoNote").textContent = pb || (shell ? "You have " + shownShells(p) + " shells." + (lk ? " Luck adds " + lk + "% to a win." : "") : "");
   $("plinkoDrop").style.setProperty("--pc", p.color);
 
   clearTimeout(holdTimer);

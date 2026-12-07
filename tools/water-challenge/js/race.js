@@ -318,7 +318,7 @@ export function racePay(cur, type, chance, bet) {
   if (!(chance > 0) || !(bet > 0)) return 0;
   if (cur === "token") {
     if (type !== "win") return 0;
-    const m = Math.min(R.tokenMax, Math.round(R.tokenEdge / chance));          /* to the nearest token (rev 1.58.0; was rounded down) */
+    const m = Math.min(R.tokenMax, Math.floor(R.tokenEdge / chance));          /* rounded down again (rev 1.61.0; 1.58.0-1.60.0 to the nearest) */
     return m >= 2 && m * chance >= R.fair ? m * bet : 0;
   }
   const pay = Math.floor(bet * Math.min(R.maxMult, R.edge / chance) + 1e-9);

@@ -1538,6 +1538,12 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .purse-note .dim, .mk-form .dim { color: var(--muted); opacity: 1; }
 .purse-note:empty { display: none; }
 .house-pot b { color: var(--ink-2); }
+/* luck meter (rev 1.61.0) */
+.luck { align-items: center; }
+.luck-row { display: inline-flex; align-items: center; gap: 8px; }
+.luck b { color: var(--ink-2); }
+.luck-bar { width: 120px; height: 8px; border-radius: 999px; background: var(--chip-line); overflow: hidden; }
+.luck-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #34c77b, #f2c94c); }
 /* 1v1 bets on the live stage (rev 1.60.0) */
 .duel-bets { margin: 6px 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--chip-line); background: var(--accent-soft); }
 .db-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-size: 13px; color: var(--ink-2); }

@@ -15,6 +15,7 @@ import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DI
 import { moodOf, moodName } from "./train.js";
 import { raceDone, racesHeld, hiddenIds } from "./reveal.js";
 import { housePot } from "./housepot.js";
+import { luckOf, luckPay } from "./luck.js";
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
 import { drawPortrait, hatClock } from "./art.js";
 import { lineArt } from "./petdefs.js";
@@ -102,12 +103,20 @@ function renderPot() {
     (pot.token ? ' &middot; <span class="coin sm"></span><b>' + n(pot.token) + '</b> token' + (pot.token === 1 ? '' : 's') : '') + today + '</span>' +
     '<span>Every lost stake lands here. A lottery is coming.</span>');
 }
+/* Luck meter (rev 1.61.0): how much luck p has and what it adds to a win now. */
+function renderLuck(p) {
+  if (!p) { setHtml("luckMeter", ""); return; }
+  const l = luckOf(p, hiddenIds(p)), pct = Math.round(l.share * 100), add = g => Math.round(C.LUCK.boost[g] * l.share * 100);
+  setHtml("luckMeter", '<span class="luck-row"><b>Luck</b><span class="luck-bar"><i style="width:' + pct + '%"></i></span><b>' + pct + '%</b></span>' +
+    '<span>' + (pct ? '+' + add("race") + '% on house race and 1v1 wins &middot; +' + add("splinko") + '% on shell Plinko' : 'Builds when the house wins') + '</span>');
+}
 export function renderCasino() {
   ensureIcons();
   const p = shopFor();
   $("casinoGrid").hidden = !p;
   setHtml("casinoBalance", purseHtml(p));
   renderPot();
+  renderLuck(p);
   if (!p) return;
   renderRace(p);
 }
@@ -172,7 +181,7 @@ function renderRace(p) {
   if (!cur && pick.key !== setup.key) { pick.key = setup.key; pick.on = setup.mine >= 0 ? setup.mine : setup.odds.win.indexOf(Math.max(...setup.odds.win)); pick.type = "win"; }
   const token = pick.cur === "token", bet = cur ? cur.out.bet : house ? betOf() : { cur: "shell", stake: cls.fee, on: setup.mine, type: "purse" }, done = shown ? shown.out.places : null;
   const cell = (i, type, label) => {
-    const pay = racePayFor(setup, Object.assign({}, bet, { on: i, type }));
+    const raw = racePayFor(setup, Object.assign({}, bet, { on: i, type })), pay = house && bet.cur !== "token" ? luckPay(p, raw, "race", hiddenIds(p)) : raw;
     const on = bet.on === i && bet.type === type;
     return '<button type="button" class="rf-bet' + (on ? ' on' : '') + '" data-on="' + i + '" data-type="' + type + '"' + (pay && !cur ? '' : ' disabled') +
            ' title="' + (pay ? money(bet.stake, bet.cur) + ' pays ' + pay : 'No payout on this one') + '"><span>' + label + '</span><b>' + (pay || '&ndash;') + '</b></button>';
@@ -691,7 +700,7 @@ function renderBets(typing) {
   if (!open) { setHtml("duelBets", '<p class="db-head dim">Bets are closed &middot; ' + crowd + '</p>'); return; }
   const stake = betPick.stake, why = !me ? "Set your glass to bet." : betPick.on < 0 ? "" : duelBetBlock(me, take, taker, betPick.on, stake, now);
   const side = i => {
-    const pay = duelPay(take, taker, i, stake || 1);
+    const pay = me ? luckPay(me, duelPay(take, taker, i, stake || 1), "duel", hiddenIds(me)) : duelPay(take, taker, i, stake || 1);
     return '<button type="button" class="db-side' + (betPick.on === i ? ' on' : '') + '" data-bon="' + i + '"' + (pay ? '' : ' disabled') + '>' +
       '<i class="dot" style="background:' + field[i].tint + '"></i><b>' + name(i) + '</b><small>' + Math.round(odds[i] * 100) + '% to win &middot; ' +
       (pay ? 'x' + (Math.floor(Math.min(C.RACE.maxMult, C.RACE.edge / odds[i]) * 100) / 100).toFixed(2) : 'no bets') + '</small></button>';
@@ -701,7 +710,7 @@ function renderBets(typing) {
     '<div class="db-stake"><label for="betAmt">Shells</label><input id="betAmt" type="number" min="1" max="' + C.DUEL.betMax + '" step="1" inputmode="numeric" value="' + (stake || '') + '">' +
     '<span class="seg-group">' + [5, 10, 25, C.DUEL.betMax].map(v => '<button type="button" class="seg' + (v === stake ? ' on' : '') + '" data-bamt="' + v + '">' + v + '</button>').join("") + '</span>' +
     '<button type="button" class="btn primary small" data-act="bet"' + (betPick.on < 0 || why || betBusy ? ' disabled' : '') + '>' +
-      (betPick.on < 0 ? 'Pick a pet' : 'Bet ' + (stake || 0) + ' &middot; pays ' + (duelPay(take, taker, betPick.on, stake) || 0)) + '</button></div>' +
+      (betPick.on < 0 ? 'Pick a pet' : 'Bet ' + (stake || 0) + ' &middot; pays ' + ((me ? luckPay(me, duelPay(take, taker, betPick.on, stake), "duel", hiddenIds(me)) : duelPay(take, taker, betPick.on, stake)) || 0)) + '</button></div>' +
     (why ? '<p class="dim db-why">' + esc(why) + '</p>' : '');
   if (typing) {                                                     /* keep the box being typed in: change only the rest */
     const keep = $("betAmt"), focus = document.activeElement === keep, at = keep ? keep.selectionStart : 0;

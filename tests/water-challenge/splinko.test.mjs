@@ -20,22 +20,22 @@ function slotChances() {
   return out;
 }
 
-test("cups pay the multiplier, rounded to the nearest shell (rev 1.58.0 cups)", () => {
-  assert.equal(shop.splinkoPay(C.CHEST, 10), 4);
-  assert.equal(shop.splinkoPay(C.CHEST, 2), 1, "0.8 rounds up");
-  assert.equal(shop.splinkoPay(0, 2), 1, "1.2 rounds down");
-  assert.equal(shop.splinkoPay(0, 5), 3);
-  assert.equal(shop.splinkoPay(1, 5), 7);
-  assert.equal(shop.splinkoPay(2, 5), 13, "12.5 rounds up");
-  assert.equal(shop.splinkoPay(3, 10), 40);
-  assert.equal(shop.splinkoPay(4, 10), 100, "the most one drop can win");
+test("cups pay the multiplier, rounded to the nearest shell (rev 1.61.0 cups)", () => {
+  assert.equal(shop.splinkoPay(C.CHEST, 10), 2);
+  assert.equal(shop.splinkoPay(C.CHEST, 2), 0, "0.4 rounds down");
+  assert.equal(shop.splinkoPay(0, 2), 1, "0.8 rounds up");
+  assert.equal(shop.splinkoPay(0, 5), 2);
+  assert.equal(shop.splinkoPay(1, 5), 6);
+  assert.equal(shop.splinkoPay(2, 5), 15);
+  assert.equal(shop.splinkoPay(3, 10), 60);
+  assert.equal(shop.splinkoPay(4, 10), 250, "the most one drop can win");
 });
 
-test("every stake comes back about even on average (rev 1.58.0)", () => {
+test("the house keeps an edge before luck (rev 1.61.0: 85-95%)", () => {
   const ch = slotChances();
   for (const bet of C.SPLINKO_BETS) {
     const ev = ch.reduce((a, pr, slot) => a + pr * shop.splinkoPay(C.PLINKO_SLOTS[slot], bet), 0);
-    assert.ok(ev <= bet * 1.0 && ev > bet * 0.97, bet + " shells returns " + (ev / bet * 100).toFixed(1) + "%");
+    assert.ok(ev < bet * 0.95 && ev > bet * 0.85, bet + " shells returns " + (ev / bet * 100).toFixed(1) + "%");
   }
   assert.ok(!C.SPLINKO_BETS.includes(1), "a 1-shell drop could never lose once rounded up");
 });
@@ -52,21 +52,21 @@ test("a drop takes the stake at once and pays what the cup says; too few shells 
   const allRight = () => 0.9;                                           /* ten bounces right: slot 10, a ??? cup */
   const r = await shop.splinkoPlay(p, 5, allRight);
   assert.ok(r, "saved");
-  assert.deepEqual(r.shell, { bet: 5, won: 50 });
+  assert.deepEqual(r.shell, { bet: 5, won: 125 });
   assert.equal(r.bin, 4);
   const s = p.spends.at(-1);
-  assert.deepEqual([s.kind, s.cost, s.bet, s.won], [C.SPLINKO_KIND, 0, 5, 50], "cost 0: an older page counts nothing for it");
-  assert.equal(shop.shellBalance(p), start - 5 + 50);
+  assert.deepEqual([s.kind, s.cost, s.bet, s.won], [C.SPLINKO_KIND, 0, 5, 125], "cost 0: an older page counts nothing for it");
+  assert.equal(shop.shellBalance(p), start - 5 + 125);
   assert.equal(shop.balance(p), 0, "tokens untouched");
   let i = 0;
   const half = () => (i++ % 2 ? 0.9 : 0.1);                             /* five right: the centre cup */
   const before = shop.shellBalance(p), c = await shop.splinkoPlay(p, 10, half);
   assert.equal(c.bin, C.CHEST);
-  assert.equal(c.shell.won, 4, "10 x 0.4");
-  assert.equal(shop.shellBalance(p), before - 10 + 4);
+  assert.equal(c.shell.won, 2, "10 x 0.2");
+  assert.equal(shop.shellBalance(p), before - 10 + 2);
   const poor = { name: "Poor Test", entries: [], spends: [] };
   assert.equal(shop.splinkoBlock(poor, 10), "Needs 10 shells.");
   assert.equal(await shop.splinkoPlay(poor, 10, half), null);
   const day = shop.shopDay(p, String(p.spends[0].at).slice(0, 10));
-  assert.deepEqual([day.sDrops, day.sBet, day.sWon, day.spent], [2, 15, 54, 0], "50 + 4 back");
+  assert.deepEqual([day.sDrops, day.sBet, day.sWon, day.spent], [2, 15, 127, 0], "125 + 2 back");
 });

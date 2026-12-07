@@ -58,7 +58,7 @@ test("every stat helps, and none decides the race alone (rev 1.58.0: stats count
   }
 });
 
-test("house race payouts come back about even (rev 1.58.0), and one win stays small", () => {
+test("house race payouts keep the house edge (rev 1.61.0, as before 1.58.0), and one win stays small", () => {
   let inS = 0, outS = 0, inT = 0, outT = 0;
   for (let i = 0; i < 40; i++) {
     const k = (i * 7) % C.PET_MAX, f = race.makeField({ kind: k, hue: 0, st: [...race.baseStats(k)] }, "pay|" + i), od = race.raceOdds(f, "o|" + i);
@@ -67,18 +67,17 @@ test("house race payouts come back about even (rev 1.58.0), and one win stays sm
         const ch = (type === "win" ? od.win : od.top3)[lane], pay = race.racePay("shell", type, ch, bet);
         if (!pay) continue;
         assert.ok(pay > bet && pay <= bet * R.maxMult, "more than the stake, under the cap");
-        assert.ok(pay * ch <= bet * R.edge + 1e-9 && pay * ch >= bet * R.fair - 1e-9, "between fair-ish and the edge");
+        assert.ok(pay * ch <= bet * R.edge + 1e-9, "never past the edge");
         inS += bet; outS += pay * ch;
       }
       const t = race.racePay("token", "win", od.win[lane], 1);
-      if (t) { assert.ok(t >= 2 && t <= R.tokenMax); assert.ok(Math.abs(t - R.tokenEdge / od.win[lane]) <= 0.5 + 1e-9 || t === R.tokenMax, "to the nearest token"); inT++; outT += t * od.win[lane]; }
+      if (t) { assert.ok(t >= 2 && t <= R.tokenMax); assert.ok(t === Math.min(R.tokenMax, Math.floor(R.tokenEdge / od.win[lane])), "rounded down"); inT++; outT += t * od.win[lane]; }
       assert.equal(race.racePay("token", "top3", od.top3[lane], 1), 0, "tokens only on the winner");
     }
   }
-  assert.ok(outS / inS > 0.95 && outS / inS < 1.0, "shells return " + (outS / inS).toFixed(3));
-  assert.ok(outT / inT > 0.93 && outT / inT < 1.0, "tokens return " + (outT / inT).toFixed(3));
-  assert.equal(race.racePay("shell", "win", 0.97, 10), 0, "a sure thing pays nothing more, so it is not offered");
-  assert.equal(race.racePay("shell", "win", 0.02, 10), 0, "a long shot the cap would cut is not offered");
+  assert.ok(outS / inS > 0.78 && outS / inS < 0.88, "shells return " + (outS / inS).toFixed(3));
+  assert.ok(outT / inT > 0.68 && outT / inT < 0.92, "tokens return " + (outT / inT).toFixed(3));
+  assert.equal(race.racePay("shell", "win", 0.9, 10), 0, "a near-sure thing pays nothing more, so it is not offered");
   assert.equal(R.shellBets.at(-1) * R.maxMult, 120, "the most one shell bet can win");
 });
 
