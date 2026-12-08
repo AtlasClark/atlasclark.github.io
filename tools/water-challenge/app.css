@@ -1,9 +1,11 @@
 /* Water Challenge (web). Two themes: "water" (light aqua) and
-   "night water" (dark). Theme follows the system unless the header toggle pins one. */
+   "night water" (dark). Theme follows the system unless the header toggle pins one.
+   Text tokens, worst case on any page, card, panel, solid or Happenings row fill (rev 1.59.1):
+   --muted >= 6.2:1, --faint >= 5.2:1, --fainter >= 4.6:1. Keep that order in every theme. */
 
 :root {
   --page-a: #dcf1ff; --page-b: #f4fbff; --page-c: #e6f6ff;
-  --ink: #17324d; --ink-2: #264f6d; --muted: #4f789a; --faint: #7793a8; --fainter: #9aaebc;
+  --ink: #17324d; --ink-2: #264f6d; --muted: #375a79; --faint: #4a667d; --fainter: #566e82;
   --head: #0f5c99; --title: #174f78;
   --line: #e2edf4; --line-2: #cfe0ec;
   --card: rgba(255,255,255,.62); --card-edge: rgba(255,255,255,.95);
@@ -32,7 +34,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --page-a: #06121e; --page-b: #0a1b2b; --page-c: #071827;
-    --ink: #d9e9f5; --ink-2: #c3dbec; --muted: #8db3d0; --faint: #7c9bb3; --fainter: #557189;
+    --ink: #d9e9f5; --ink-2: #c3dbec; --muted: #8fb5d1; --faint: #87a5ba; --fainter: #829aae;
     --head: #7cc4f5; --title: #b9dcf5;
     --line: #17324a; --line-2: #1f4260;
     --card: rgba(20,46,70,.55); --card-edge: rgba(90,150,200,.18);
@@ -57,7 +59,7 @@
 }
 :root[data-theme="dark"] {
   --page-a: #06121e; --page-b: #0a1b2b; --page-c: #071827;
-  --ink: #d9e9f5; --ink-2: #c3dbec; --muted: #8db3d0; --faint: #7c9bb3; --fainter: #557189;
+  --ink: #d9e9f5; --ink-2: #c3dbec; --muted: #8fb5d1; --faint: #87a5ba; --fainter: #829aae;
   --head: #7cc4f5; --title: #b9dcf5;
   --line: #17324a; --line-2: #1f4260;
   --card: rgba(20,46,70,.55); --card-edge: rgba(90,150,200,.18);
@@ -84,7 +86,7 @@
 /* Spring. Light: fresh green and blossom. Dark: a garden at night. */
 :root[data-holiday="spring"] {
   --page-a: #e9f6e6; --page-b: #fbfdf7; --page-c: #fde8ef;
-  --ink: #1f3a2b; --ink-2: #2f5640; --muted: #5d8069; --faint: #7a9483; --fainter: #a9bcae;
+  --ink: #1f3a2b; --ink-2: #2f5640; --muted: #3f5e4b; --faint: #4e6858; --fainter: #587061;
   --head: #c23d78; --title: #2f6b46;
   --line: #e3eee2; --line-2: #cfe2cf;
   --card: rgba(255,255,255,.66); --card-edge: rgba(255,255,255,.95);
@@ -100,7 +102,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="spring"]:not([data-theme="light"]) {
     --page-a: #08130c; --page-b: #0d1c13; --page-c: #1a1019;
-    --ink: #e6f3ea; --ink-2: #cde6d6; --muted: #95c0a4; --faint: #80a28c; --fainter: #4f705b;
+    --ink: #e6f3ea; --ink-2: #cde6d6; --muted: #95c0a4; --faint: #88a994; --fainter: #849d8c;
     --head: #ff8fbe; --title: #c3ead0;
     --line: #15301f; --line-2: #1e432b;
     --card: rgba(22,52,34,.55); --card-edge: rgba(160,220,180,.16);
@@ -118,7 +120,7 @@
 }
 :root[data-holiday="spring"][data-theme="dark"] {
   --page-a: #08130c; --page-b: #0d1c13; --page-c: #1a1019;
-  --ink: #e6f3ea; --ink-2: #cde6d6; --muted: #95c0a4; --faint: #80a28c; --fainter: #4f705b;
+  --ink: #e6f3ea; --ink-2: #cde6d6; --muted: #95c0a4; --faint: #88a994; --fainter: #849d8c;
   --head: #ff8fbe; --title: #c3ead0;
   --line: #15301f; --line-2: #1e432b;
   --card: rgba(22,52,34,.55); --card-edge: rgba(160,220,180,.16);
@@ -137,7 +139,7 @@
 /* Summer. Light: sky, sun and sand. Dark: a warm night by the sea. */
 :root[data-holiday="summer"] {
   --page-a: #dcf2ff; --page-b: #fffcef; --page-c: #ffe8c4;
-  --ink: #183247; --ink-2: #26506d; --muted: #4f7896; --faint: #7593a8; --fainter: #a2b5c2;
+  --ink: #183247; --ink-2: #26506d; --muted: #375973; --faint: #486479; --fainter: #556c7d;
   --head: #e36b12; --title: #155f8f;
   --line: #e6eef2; --line-2: #d6e2ea;
   --card: rgba(255,255,255,.64); --card-edge: rgba(255,255,255,.95);
@@ -153,7 +155,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="summer"]:not([data-theme="light"]) {
     --page-a: #06111f; --page-b: #0b1b2d; --page-c: #1f1a29;
-    --ink: #e2eef8; --ink-2: #c7dcec; --muted: #93b6cf; --faint: #7c9bb3; --fainter: #546f86;
+    --ink: #e2eef8; --ink-2: #c7dcec; --muted: #93b6cf; --faint: #88a4bb; --fainter: #839aac;
     --head: #ffb557; --title: #bfe0f7;
     --line: #16304a; --line-2: #1f4361;
     --card: rgba(20,44,70,.55); --card-edge: rgba(140,190,235,.18);
@@ -171,7 +173,7 @@
 }
 :root[data-holiday="summer"][data-theme="dark"] {
   --page-a: #06111f; --page-b: #0b1b2d; --page-c: #1f1a29;
-  --ink: #e2eef8; --ink-2: #c7dcec; --muted: #93b6cf; --faint: #7c9bb3; --fainter: #546f86;
+  --ink: #e2eef8; --ink-2: #c7dcec; --muted: #93b6cf; --faint: #88a4bb; --fainter: #839aac;
   --head: #ffb557; --title: #bfe0f7;
   --line: #16304a; --line-2: #1f4361;
   --card: rgba(20,44,70,.55); --card-edge: rgba(140,190,235,.18);
@@ -190,7 +192,7 @@
 /* Autumn. Light: russet and amber. Dark: a bonfire night. */
 :root[data-holiday="autumn"] {
   --page-a: #fbeedd; --page-b: #fff9f1; --page-c: #f4dcc2;
-  --ink: #3a2516; --ink-2: #57361f; --muted: #8a6248; --faint: #9a7a64; --fainter: #c4ab98;
+  --ink: #3a2516; --ink-2: #57361f; --muted: #684833; --faint: #705542; --fainter: #745e4d;
   --head: #b6460f; --title: #6b3a1a;
   --line: #f2e4d6; --line-2: #e6d0bb;
   --card: rgba(255,252,248,.66); --card-edge: rgba(255,255,255,.95);
@@ -206,7 +208,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="autumn"]:not([data-theme="light"]) {
     --page-a: #120b07; --page-b: #1a120c; --page-c: #22140c;
-    --ink: #f4e7da; --ink-2: #e3cfbc; --muted: #c2a084; --faint: #a48a74; --fainter: #6e5a4a;
+    --ink: #f4e7da; --ink-2: #e3cfbc; --muted: #c8a88e; --faint: #b29b86; --fainter: #a39283;
     --head: #ff9d50; --title: #f2d2b4;
     --line: #2e1f14; --line-2: #44301f;
     --card: rgba(56,36,22,.55); --card-edge: rgba(240,180,120,.16);
@@ -224,7 +226,7 @@
 }
 :root[data-holiday="autumn"][data-theme="dark"] {
   --page-a: #120b07; --page-b: #1a120c; --page-c: #22140c;
-  --ink: #f4e7da; --ink-2: #e3cfbc; --muted: #c2a084; --faint: #a48a74; --fainter: #6e5a4a;
+  --ink: #f4e7da; --ink-2: #e3cfbc; --muted: #c8a88e; --faint: #b29b86; --fainter: #a39283;
   --head: #ff9d50; --title: #f2d2b4;
   --line: #2e1f14; --line-2: #44301f;
   --card: rgba(56,36,22,.55); --card-edge: rgba(240,180,120,.16);
@@ -243,7 +245,7 @@
 /* Winter. Light: frost blue. Dark: a clear winter night. */
 :root[data-holiday="winter"] {
   --page-a: #e6f0fa; --page-b: #f8fbfe; --page-c: #e3ecf6;
-  --ink: #1b2f45; --ink-2: #2a4866; --muted: #587592; --faint: #7790a8; --fainter: #a6b6c6;
+  --ink: #1b2f45; --ink-2: #2a4866; --muted: #3f5872; --faint: #4c637a; --fainter: #596b7e;
   --head: #2a68a6; --title: #234a70;
   --line: #e1e9f2; --line-2: #ccdaea;
   --card: rgba(255,255,255,.66); --card-edge: rgba(255,255,255,.95);
@@ -259,7 +261,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="winter"]:not([data-theme="light"]) {
     --page-a: #050b15; --page-b: #0a1322; --page-c: #0f1a2c;
-    --ink: #e3eefa; --ink-2: #c8d9ec; --muted: #93aecb; --faint: #7d95b0; --fainter: #506884;
+    --ink: #e3eefa; --ink-2: #c8d9ec; --muted: #98b2ce; --faint: #8ca2bb; --fainter: #8498ae;
     --head: #a8d6ff; --title: #cfe4fa;
     --line: #16263c; --line-2: #203654;
     --card: rgba(24,40,66,.55); --card-edge: rgba(170,200,240,.16);
@@ -277,7 +279,7 @@
 }
 :root[data-holiday="winter"][data-theme="dark"] {
   --page-a: #050b15; --page-b: #0a1322; --page-c: #0f1a2c;
-  --ink: #e3eefa; --ink-2: #c8d9ec; --muted: #93aecb; --faint: #7d95b0; --fainter: #506884;
+  --ink: #e3eefa; --ink-2: #c8d9ec; --muted: #98b2ce; --faint: #8ca2bb; --fainter: #8498ae;
   --head: #a8d6ff; --title: #cfe4fa;
   --line: #16263c; --line-2: #203654;
   --card: rgba(24,40,66,.55); --card-edge: rgba(170,200,240,.16);
@@ -297,7 +299,7 @@
    sky, plum ink, pumpkin accents. Dark: a haunted night. Same order of rules as above. */
 :root[data-holiday="halloween"] {
   --page-a: #eadcf7; --page-b: #fbeee6; --page-c: #ffdcbc;
-  --ink: #2e1a40; --ink-2: #43285a; --muted: #7a5a8f; --faint: #8d7799; --fainter: #b3a1bd;
+  --ink: #2e1a40; --ink-2: #43285a; --muted: #604474; --faint: #685377; --fainter: #6f5c7d;
   --head: #c2560c; --title: #5a2f7a;
   --line: #efe3f2; --line-2: #e2cfe8;
   --card: rgba(255,250,246,.66); --card-edge: rgba(255,255,255,.95);
@@ -313,7 +315,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="halloween"]:not([data-theme="light"]) {
     --page-a: #0b0614; --page-b: #150b22; --page-c: #1e0f1d;
-    --ink: #efe4f9; --ink-2: #dccbef; --muted: #b496d0; --faint: #9a82b0; --fainter: #6c587e;
+    --ink: #efe4f9; --ink-2: #dccbef; --muted: #bca1d6; --faint: #aa95be; --fainter: #9d8dac;
     --head: #ff9a3c; --title: #e9c8ff;
     --line: #2a1a3c; --line-2: #3a2552;
     --card: rgba(40,22,60,.58); --card-edge: rgba(190,140,240,.16);
@@ -331,7 +333,7 @@
 }
 :root[data-holiday="halloween"][data-theme="dark"] {
   --page-a: #0b0614; --page-b: #150b22; --page-c: #1e0f1d;
-  --ink: #efe4f9; --ink-2: #dccbef; --muted: #b496d0; --faint: #9a82b0; --fainter: #6c587e;
+  --ink: #efe4f9; --ink-2: #dccbef; --muted: #bca1d6; --faint: #aa95be; --fainter: #9d8dac;
   --head: #ff9a3c; --title: #e9c8ff;
   --line: #2a1a3c; --line-2: #3a2552;
   --card: rgba(40,22,60,.58); --card-edge: rgba(190,140,240,.16);
@@ -350,7 +352,7 @@
 /* Christmas. Light: a snowy morning, pine ink, cranberry accents. Dark: a silent night. */
 :root[data-holiday="christmas"] {
   --page-a: #e9f4f7; --page-b: #f7fbfc; --page-c: #e4f1ea;
-  --ink: #173a2c; --ink-2: #21503d; --muted: #4f7a68; --faint: #6f8f81; --fainter: #a0b8ad;
+  --ink: #173a2c; --ink-2: #21503d; --muted: #375f4f; --faint: #486a5c; --fainter: #537165;
   --head: #b3202e; --title: #1d5a40;
   --line: #e0ece6; --line-2: #cfe2d8;
   --card: rgba(255,255,255,.66); --card-edge: rgba(255,255,255,.95);
@@ -366,7 +368,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="christmas"]:not([data-theme="light"]) {
     --page-a: #061512; --page-b: #0a1f1b; --page-c: #0e1a24;
-    --ink: #e8f4ee; --ink-2: #cfe6da; --muted: #8fbca7; --faint: #7fa392; --fainter: #4f7464;
+    --ink: #e8f4ee; --ink-2: #cfe6da; --muted: #8fbca7; --faint: #87a999; --fainter: #819e91;
     --head: #ff6f73; --title: #bfe8d2;
     --line: #143329; --line-2: #1d4637;
     --card: rgba(18,50,40,.55); --card-edge: rgba(140,210,180,.16);
@@ -384,7 +386,7 @@
 }
 :root[data-holiday="christmas"][data-theme="dark"] {
   --page-a: #061512; --page-b: #0a1f1b; --page-c: #0e1a24;
-  --ink: #e8f4ee; --ink-2: #cfe6da; --muted: #8fbca7; --faint: #7fa392; --fainter: #4f7464;
+  --ink: #e8f4ee; --ink-2: #cfe6da; --muted: #8fbca7; --faint: #87a999; --fainter: #819e91;
   --head: #ff6f73; --title: #bfe8d2;
   --line: #143329; --line-2: #1d4637;
   --card: rgba(18,50,40,.55); --card-edge: rgba(140,210,180,.16);
@@ -403,7 +405,7 @@
 /* New Year. Light: champagne, indigo ink, violet accents. Dark: midnight with gold. */
 :root[data-holiday="newyear"] {
   --page-a: #f6efe0; --page-b: #fffaf0; --page-c: #efe7fb;
-  --ink: #262040; --ink-2: #3a3160; --muted: #6a5f8f; --faint: #857b9f; --fainter: #b4abc6;
+  --ink: #262040; --ink-2: #3a3160; --muted: #594f7b; --faint: #645c7e; --fainter: #6c6582;
   --head: #a8740a; --title: #3a2f7a;
   --line: #ece6f2; --line-2: #ddd3ea;
   --card: rgba(255,253,248,.68); --card-edge: rgba(255,255,255,.95);
@@ -419,7 +421,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="newyear"]:not([data-theme="light"]) {
     --page-a: #05060f; --page-b: #0b0c22; --page-c: #141033;
-    --ink: #f1efff; --ink-2: #dcd8f5; --muted: #a9a2d6; --faint: #8f89b8; --fainter: #5c5788;
+    --ink: #f1efff; --ink-2: #dcd8f5; --muted: #ada7d8; --faint: #9e99c3; --fainter: #9490b4;
     --head: #ffd56a; --title: #d9d2ff;
     --line: #1c1c40; --line-2: #2a2858;
     --card: rgba(30,28,70,.55); --card-edge: rgba(200,190,255,.16);
@@ -437,7 +439,7 @@
 }
 :root[data-holiday="newyear"][data-theme="dark"] {
   --page-a: #05060f; --page-b: #0b0c22; --page-c: #141033;
-  --ink: #f1efff; --ink-2: #dcd8f5; --muted: #a9a2d6; --faint: #8f89b8; --fainter: #5c5788;
+  --ink: #f1efff; --ink-2: #dcd8f5; --muted: #ada7d8; --faint: #9e99c3; --fainter: #9490b4;
   --head: #ffd56a; --title: #d9d2ff;
   --line: #1c1c40; --line-2: #2a2858;
   --card: rgba(30,28,70,.55); --card-edge: rgba(200,190,255,.16);
@@ -462,7 +464,7 @@
 /* Atlas: the tools hub's cream, ink and lime, set in Geist. */
 :root[data-holiday="atlas"] {
   --page-a: #F3F3EE; --page-b: #F3F3EE; --page-c: #ECECE5;
-  --ink: #10110E; --ink-2: #2A2B26; --muted: #74756C; --faint: #8A8B82; --fainter: #B4B5AC;
+  --ink: #10110E; --ink-2: #2A2B26; --muted: #56574f; --faint: #61625b; --fainter: #696a64;
   --head: #10110E; --title: #10110E;
   --line: #E6E6DE; --line-2: #DCDCD3;
   --card: rgba(251,251,248,.9); --card-edge: #DCDCD3;
@@ -480,7 +482,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="atlas"]:not([data-theme="light"]) {
     --page-a: #0B0C0A; --page-b: #0B0C0A; --page-c: #10110E;
-    --ink: #ECEDE6; --ink-2: #B9BAB1; --muted: #8E8F86; --faint: #7D7E75; --fainter: #4E4F48;
+    --ink: #ECEDE6; --ink-2: #B9BAB1; --muted: #aaaba3; --faint: #9b9c94; --fainter: #91928b;
     --head: #ECEDE6; --title: #ECEDE6;
     --line: #1C1D18; --line-2: #24251F;
     --card: rgba(19,20,17,.92); --card-edge: #24251F;
@@ -498,7 +500,7 @@
 }
 :root[data-holiday="atlas"][data-theme="dark"] {
     --page-a: #0B0C0A; --page-b: #0B0C0A; --page-c: #10110E;
-    --ink: #ECEDE6; --ink-2: #B9BAB1; --muted: #8E8F86; --faint: #7D7E75; --fainter: #4E4F48;
+    --ink: #ECEDE6; --ink-2: #B9BAB1; --muted: #aaaba3; --faint: #9b9c94; --fainter: #91928b;
     --head: #ECEDE6; --title: #ECEDE6;
     --line: #1C1D18; --line-2: #24251F;
     --card: rgba(19,20,17,.92); --card-edge: #24251F;
@@ -527,7 +529,7 @@
    four line tones: lit, edge, mid, and what recedes. */
 :root[data-holiday="hairline"] {
     --page-a: #fafafa; --page-b: #fafafa; --page-c: #fafafa;
-    --ink: #09090b; --ink-2: #27272a; --muted: #52525b; --faint: #71717a; --fainter: #a1a1aa;
+    --ink: #09090b; --ink-2: #27272a; --muted: #52525b; --faint: #66666e; --fainter: #6e6e75;
     --head: #09090b; --title: #09090b;
     --line: #f4f4f5; --line-2: #e4e4e7; --card-edge: #e4e4e7;
     --panel: #fafafa; --solid: #ffffff; --solid-2: #f4f4f5;
@@ -549,7 +551,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="hairline"]:not([data-theme="light"]) {
     --page-a: #08090a; --page-b: #08090a; --page-c: #08090a;
-    --ink: #fafafa; --ink-2: #d4d4d8; --muted: #a1a1aa; --faint: #71717a; --fainter: #52525b;
+    --ink: #fafafa; --ink-2: #d4d4d8; --muted: #a1a1aa; --faint: #8a8a92; --fainter: #818188;
     --head: #fafafa; --title: #fafafa;
     --line: #18181b; --line-2: #27272a; --card-edge: #27272a;
     --panel: #08090a; --solid: #0c0c0e; --solid-2: #18181b;
@@ -571,7 +573,7 @@
 }
 :root[data-holiday="hairline"][data-theme="dark"] {
     --page-a: #08090a; --page-b: #08090a; --page-c: #08090a;
-    --ink: #fafafa; --ink-2: #d4d4d8; --muted: #a1a1aa; --faint: #71717a; --fainter: #52525b;
+    --ink: #fafafa; --ink-2: #d4d4d8; --muted: #a1a1aa; --faint: #8a8a92; --fainter: #818188;
     --head: #fafafa; --title: #fafafa;
     --line: #18181b; --line-2: #27272a; --card-edge: #27272a;
     --panel: #08090a; --solid: #0c0c0e; --solid-2: #18181b;
@@ -616,7 +618,7 @@
    Shares Hairline's line-art rules above; the water is section-hatched (petdefs.js tones). */
 :root[data-holiday="blueprint"] {
     --page-a: #f4f7fb; --page-b: #f4f7fb; --page-c: #f4f7fb;
-    --ink: #0b2e59; --ink-2: #1f4e8c; --muted: #4f7bb3; --faint: #6f93c4; --fainter: #a9c1e0;
+    --ink: #0b2e59; --ink-2: #1f4e8c; --muted: #30578a; --faint: #406391; --fainter: #4d6c92;
     --head: #0b2e59; --title: #0b2e59;
     --line: #e3ebf6; --line-2: #cddbee; --card: #f4f7fb; --card-edge: #b9cde6;
     --panel: #f4f7fb; --solid: #ffffff; --solid-2: #eaf0f8; --shadow: none;
@@ -636,7 +638,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="blueprint"]:not([data-theme="light"]) {
     --page-a: #0f3a6e; --page-b: #0f3a6e; --page-c: #0f3a6e;
-    --ink: #eaf3ff; --ink-2: #cfe3ff; --muted: #9fc0e8; --faint: #7fa7d9; --fainter: #4f7bb3;
+    --ink: #eaf3ff; --ink-2: #cfe3ff; --muted: #c6dbf4; --faint: #b0caea; --fainter: #a5bedd;
     --head: #ffffff; --title: #ffffff;
     --line: #1b4a82; --line-2: #2a5a92; --card: #0f3a6e; --card-edge: #3a6aa3;
     --panel: #0f3a6e; --solid: #12427a; --solid-2: #174b87; --shadow: none;
@@ -656,7 +658,7 @@
 }
 :root[data-holiday="blueprint"][data-theme="dark"] {
     --page-a: #0f3a6e; --page-b: #0f3a6e; --page-c: #0f3a6e;
-    --ink: #eaf3ff; --ink-2: #cfe3ff; --muted: #9fc0e8; --faint: #7fa7d9; --fainter: #4f7bb3;
+    --ink: #eaf3ff; --ink-2: #cfe3ff; --muted: #c6dbf4; --faint: #b0caea; --fainter: #a5bedd;
     --head: #ffffff; --title: #ffffff;
     --line: #1b4a82; --line-2: #2a5a92; --card: #0f3a6e; --card-edge: #3a6aa3;
     --panel: #0f3a6e; --solid: #12427a; --solid-2: #174b87; --shadow: none;
@@ -680,7 +682,7 @@
 /* Synthwave: neon dusk (dark) or pastel vaporwave (light). Pets and water keep their colours. */
 :root[data-holiday="synthwave"] {
     --page-a: #ffe3f3; --page-b: #f6e6ff; --page-c: #dff4ff;
-    --ink: #3b2156; --ink-2: #4f2f70; --muted: #7a5f99; --faint: #9a82b5; --fainter: #c4b2d8;
+    --ink: #3b2156; --ink-2: #4f2f70; --muted: #644982; --faint: #6f568a; --fainter: #765f8e;
     --head: #e23d9b; --title: #4a2d7a;
     --line: #f1e2f6; --line-2: #e6d0f0;
     --card: rgba(255,255,255,.62); --card-edge: rgba(255,255,255,.95);
@@ -699,7 +701,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="synthwave"]:not([data-theme="light"]) {
     --page-a: #12051f; --page-b: #1a0830; --page-c: #2a0b3d;
-    --ink: #f6e9ff; --ink-2: #e2cdf5; --muted: #b48fd6; --faint: #9a78bd; --fainter: #5e4580;
+    --ink: #f6e9ff; --ink-2: #e2cdf5; --muted: #be9ddc; --faint: #ad8fca; --fainter: #9e89b5;
     --head: #ff5fc8; --title: #8ef6ff;
     --line: #2a1442; --line-2: #3d1d5e;
     --card: rgba(30,10,50,.66); --card-edge: rgba(255,95,200,.35);
@@ -719,7 +721,7 @@
 }
 :root[data-holiday="synthwave"][data-theme="dark"] {
     --page-a: #12051f; --page-b: #1a0830; --page-c: #2a0b3d;
-    --ink: #f6e9ff; --ink-2: #e2cdf5; --muted: #b48fd6; --faint: #9a78bd; --fainter: #5e4580;
+    --ink: #f6e9ff; --ink-2: #e2cdf5; --muted: #be9ddc; --faint: #ad8fca; --fainter: #9e89b5;
     --head: #ff5fc8; --title: #8ef6ff;
     --line: #2a1442; --line-2: #3d1d5e;
     --card: rgba(30,10,50,.66); --card-edge: rgba(255,95,200,.35);
@@ -750,7 +752,7 @@
 /* Dither (rev 1.53.0): two blues, ordered dots, hard edges. Light = ink on pale aqua; dark = aqua on navy. */
 :root[data-holiday="dither"] {
     --page-a: #e2f6f7; --page-b: #e2f6f7; --page-c: #e2f6f7;
-    --ink: #12305a; --ink-2: #1b416f; --muted: #3f6a8f; --faint: #6489a6; --fainter: #a3bfd2;
+    --ink: #12305a; --ink-2: #1b416f; --muted: #325980; --faint: #436587; --fainter: #506d8d;
     --head: #12305a; --title: #12305a;
     --line: #c7e5e9; --line-2: #9ccbd4;
     --card: #eefafa; --card-edge: #18487a;
@@ -769,7 +771,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="dither"]:not([data-theme="light"]) {
     --page-a: #081930; --page-b: #081930; --page-c: #081930;
-    --ink: #c9f3f6; --ink-2: #a6e6ec; --muted: #63b9c6; --faint: #4c90a2; --fainter: #2e5c72;
+    --ink: #c9f3f6; --ink-2: #a6e6ec; --muted: #73c2cd; --faint: #74b0bd; --fainter: #77a3b0;
     --head: #7fe3e8; --title: #7fe3e8;
     --line: #12304f; --line-2: #1c4468;
     --card: #0b2240; --card-edge: #56cdd8;
@@ -789,7 +791,7 @@
 }
 :root[data-holiday="dither"][data-theme="dark"] {
     --page-a: #081930; --page-b: #081930; --page-c: #081930;
-    --ink: #c9f3f6; --ink-2: #a6e6ec; --muted: #63b9c6; --faint: #4c90a2; --fainter: #2e5c72;
+    --ink: #c9f3f6; --ink-2: #a6e6ec; --muted: #73c2cd; --faint: #74b0bd; --fainter: #77a3b0;
     --head: #7fe3e8; --title: #7fe3e8;
     --line: #12304f; --line-2: #1c4468;
     --card: #0b2240; --card-edge: #56cdd8;
@@ -820,7 +822,7 @@
 /* Dragon's hoard (rev 1.53.0, worn while a dragon stays): gold in a cave (dark) or a sunlit treasure room (light). */
 :root[data-holiday="hoard"] {
     --page-a: #fff6e2; --page-b: #fbeac2; --page-c: #f5dca0;
-    --ink: #3d2607; --ink-2: #573a10; --muted: #8a6a35; --faint: #a98a55; --fainter: #d4bd8e;
+    --ink: #3d2607; --ink-2: #573a10; --muted: #65491f; --faint: #6f552b; --fainter: #755e39;
     --head: #b8740c; --title: #6b3f05;
     --line: #f0dfb8; --line-2: #e6cd96;
     --card: rgba(255,250,236,.9); --card-edge: rgba(255,255,255,.95);
@@ -837,7 +839,7 @@
 @media (prefers-color-scheme: dark) {
   :root[data-holiday="hoard"]:not([data-theme="light"]) {
     --page-a: #120a06; --page-b: #1d0f07; --page-c: #2a1608;
-    --ink: #fbe9c2; --ink-2: #f1d9a4; --muted: #c9a56a; --faint: #a6844f; --fainter: #6b5232;
+    --ink: #fbe9c2; --ink-2: #f1d9a4; --muted: #c9a56a; --faint: #b79766; --fainter: #a58f6c;
     --head: #ffcf4a; --title: #ffd76a;
     --line: #2c1d10; --line-2: #3e2a15;
     --card: rgba(30,18,8,.9); --card-edge: rgba(255,196,80,.35);
@@ -855,7 +857,7 @@
 }
 :root[data-holiday="hoard"][data-theme="dark"] {
     --page-a: #120a06; --page-b: #1d0f07; --page-c: #2a1608;
-    --ink: #fbe9c2; --ink-2: #f1d9a4; --muted: #c9a56a; --faint: #a6844f; --fainter: #6b5232;
+    --ink: #fbe9c2; --ink-2: #f1d9a4; --muted: #c9a56a; --faint: #b79766; --fainter: #a58f6c;
     --head: #ffcf4a; --title: #ffd76a;
     --line: #2c1d10; --line-2: #3e2a15;
     --card: rgba(30,18,8,.9); --card-edge: rgba(255,196,80,.35);
@@ -1931,7 +1933,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
    health bar's colours (--boss-a / --boss-b). */
 :root:is([data-holiday="m-kraken"], [data-holiday="m-leviathan"], [data-holiday="m-pirate"], [data-holiday="m-ai"]) {
   --page-a: #050a12; --page-b: #08111c; --page-c: #0b1622;
-  --ink: #eef4fa; --ink-2: #d6e2ee; --muted: #9fb2c6; --faint: #8295aa; --fainter: #556678;
+  --ink: #eef4fa; --ink-2: #d6e2ee; --muted: #9fb2c6; --faint: #8b9db1; --fainter: #8693a1;
   --head: #ffb35c; --title: #f4f8fc;
   --line: #1b2836; --line-2: #263648;
   --card: rgba(10,18,30,.55); --card-edge: rgba(200,225,255,.12);

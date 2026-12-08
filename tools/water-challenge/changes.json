@@ -1,4 +1,7 @@
 [
+  { "rev": "1.61.1", "notes": [
+    "Small grey text is easier to read in every theme, light and dark."
+  ] },
   { "rev": "1.61.0", "notes": [
     "The casino keeps a house edge again: house races, 1v1 bets and shell Plinko pay a little less on average.",
     "New: luck. It builds as you lose shells at the casino and as you meet your goal, and adds up to 25% to race and 1v1 wins (14% on shell Plinko). Wins wear it down, and a big win uses it up.",
