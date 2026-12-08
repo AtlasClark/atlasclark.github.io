@@ -8,7 +8,7 @@
 (function () {
   "use strict";
   const WI = window.WI, X = WI.exp;
-  const REV = "rev 1.1.0";
+  const REV = "rev 1.2.0";
   const LS_UI = "workInstr.ui";
   const $ = id => document.getElementById(id);
   const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -51,7 +51,7 @@
   // ---------- model ----------
   const blankDoc = () => ({
     format: "atlas-wi", v: 1,
-    meta: { title: "", docNo: "", rev: "", product: "", author: "", date: today(), purpose: "", tools: "", safety: "", page: "letter" },
+    meta: { title: "", docNo: "", rev: "", product: "", author: "", date: today(), purpose: "", tools: "", safety: "", page: "letter", orient: "portrait" },
     history: [], steps: []
   });
   const newStep = () => ({ id: uid(), title: "", text: "", noteKind: "none", note: "", img: null, crop: null, anns: [] });
@@ -384,7 +384,7 @@
   $("pngBtn").addEventListener("click", exportPng);
 
   // ---------- tools toolbar ----------
-  const TOOL_KEYS = { v: "select", a: "arrow", l: "line", r: "rect", e: "ellipse", h: "hl", p: "pen", t: "text", n: "num", b: "blur", s: "spot", c: "crop" };
+  const TOOL_KEYS = { v: "select", a: "arrow", l: "line", r: "rect", e: "ellipse", h: "hl", p: "pen", k: "curve", t: "text", n: "num", b: "blur", s: "spot", c: "crop" };
   $("tools").querySelectorAll("[data-tool]").forEach(b => b.addEventListener("click", () => ed.setTool(b.dataset.tool)));
   function paintTools() {
     const has = !!bmpOf(step()), t = ed.tool();
@@ -463,10 +463,16 @@
       '<div class="field"><span class="lbl" style="font:500 10.5px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--text-faint)">Revision history</span>' +
       '<table class="hist-tbl"><thead><tr><th style="width:70px">Rev</th><th style="width:120px">Date</th><th style="width:110px">By</th><th>Change</th><th style="width:30px"></th></tr></thead><tbody id="histBody">' + histRows() + "</tbody></table>" +
       '<div><button class="btn btn-sm" id="histAdd">＋ Add revision</button></div></div>' +
-      '<div class="field" style="max-width:220px"><label for="m_page">PDF page size</label><select id="m_page" data-k="page"><option value="letter">Letter (8.5 × 11 in)</option><option value="a4">A4 (210 × 297 mm)</option></select></div>';
+      '<div class="field-row"><div class="field"><label for="m_page">Page size</label><select id="m_page">' +
+      Object.entries(X.PAGES).map(([k, v]) => '<option value="' + k + '">' + v.name + "</option>").join("") + "</select></div>" +
+      '<div class="field"><span class="lbl">Orientation</span><div><div class="seg" id="m_orient" role="group" aria-label="Orientation">' +
+      '<button type="button" data-o="portrait">Portrait</button><button type="button" data-o="landscape">Landscape</button></div></div></div></div>' +
+      '<p class="hint">Used by the PDF and Word exports, and when you print the HTML.</p>';
     openModal("Document", body, [{ label: "Done", cls: "btn-primary", onClick: closeModal }], true);
     const mb = $("modalBody");
-    $("m_page").value = m.page === "a4" ? "a4" : "letter";
+    $("m_page").value = X.PAGES[m.page] ? m.page : "letter";
+    const paintOrient = () => $("m_orient").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.o === (m.orient === "landscape" ? "landscape" : "portrait"))));
+    paintOrient();
     mb.addEventListener("input", e => {
       const t = e.target;
       if (t.dataset.k) { m[t.dataset.k] = t.value; paintDocId(); touched(); }
@@ -474,6 +480,8 @@
     });
     mb.addEventListener("change", e => { if (e.target.id === "m_page") { m.page = e.target.value; touched(); } });
     mb.addEventListener("click", e => {
+      const ob = e.target.closest("[data-o]");
+      if (ob) { m.orient = ob.dataset.o; paintOrient(); touched(); return; }
       const del = e.target.closest("[data-hdel]");
       if (del) { doc.history.splice(+del.dataset.hdel, 1); $("histBody").innerHTML = histRows(); touched(); }
       if (e.target.id === "histAdd") {
@@ -733,8 +741,8 @@
     openModal("Keyboard shortcuts", '<div class="keys-tbl">' + [
       k(["Ctrl", "V"], "Paste screenshot"), k(["V"], "Select / move"),
       k(["A"], "Arrow"), k(["L"], "Line"), k(["R"], "Box"), k(["E"], "Ellipse"),
-      k(["H"], "Highlight"), k(["P"], "Freehand"), k(["T"], "Text"), k(["N"], "Numbered callout"),
-      k(["B"], "Pixelate"), k(["S"], "Spotlight"), k(["C"], "Crop"), k(["F"], "Fill on / off"),
+      k(["H"], "Highlight"), k(["P"], "Freehand"), k(["K"], "Spline: click points, double-click or Enter ends"), k(["T"], "Text"), k(["N"], "Numbered callout"),
+      k(["B"], "Pixelate"), k(["S"], "Spotlight"), k(["C"], "Crop"), k(["F"], "Fill on / off (spline: arrowhead)"),
       k(["1–4"], "Size"), k(["Shift"], "Snap 45° / square"),
       k(["Del"], "Delete annotation"), k(["←", "→"], "Nudge (Shift: 10 px)"),
       k(["["], "Send to back"), k(["]"], "Bring to front"),
@@ -761,6 +769,7 @@
       else if (k === "e") { e.preventDefault(); exportPng(); }
       else if (k === "c" && e.shiftKey) { e.preventDefault(); copyImage(); }
       else if (k === "enter") { e.preventDefault(); addStep(); }
+      else if (!inField && k === "z" && !e.shiftKey && ed.building()) { e.preventDefault(); ed.dropPoint(); }
       else if (!inField && k === "z") { e.preventDefault(); e.shiftKey ? travel(redo, undo) : travel(undo, redo); }
       else if (!inField && k === "y") { e.preventDefault(); travel(redo, undo); }
       return;
@@ -772,6 +781,10 @@
       return;
     }
     if (e.key === " ") { e.preventDefault(); ed.setSpace(true); return; }
+    if (ed.building()) {
+      if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); ed.finishCurve(); paintDel(); return; }
+      if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); ed.dropPoint(); paintDel(); return; }
+    }
     if (e.key === "Delete" || e.key === "Backspace") { if (ed.deleteSel()) { e.preventDefault(); paintDel(); } return; }
     if (e.key === "Escape") { if (ed.tool() === "crop") ed.setTool("select"); else { ed.clearSel(); paintDel(); } return; }
     if (e.key.startsWith("Arrow")) {

@@ -30,6 +30,7 @@
     const view = { s: 1, ox: 0, oy: 0, fit: true };
     let W = 0, H = 0, dpr = 1;
     let sel = null, hover = null, drag = null, textEdit = null, space = false;
+    let build = null;   // spline being placed: { s, o }; its last point follows the pointer
 
     const cur = () => { const s = hooks.step(); const b = s && hooks.bitmap(s); return b ? { s, b, u: D.unitOf(b.width, b.height) } : null; };
     const full = b => ({ x: 0, y: 0, w: b.width, h: b.height });
@@ -61,6 +62,11 @@
         return { nw: [r.x, r.y], n: [mx, r.y], ne: [x2, r.y], e: [x2, my], se: [x2, y2], s: [mx, y2], sw: [r.x, y2], w: [r.x, my] };
       }
       if (o.t === "arrow" || o.t === "line") return { p1: [o.x1, o.y1], p2: [o.x2, o.y2] };
+      if (o.t === "curve") {
+        const n = build && build.o === o ? o.pts.length - 1 : o.pts.length, out = {};
+        for (let i = 0; i < n; i++) out["k" + i] = o.pts[i];
+        return out;
+      }
       return {};
     }
     function handleAt(o, p) {
@@ -180,6 +186,43 @@
       if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) { e.preventDefault(); ta.blur(); }
     });
 
+    // ---------- spline ----------
+    // Shift snaps the new segment to 45° steps from the point before it.
+    function snapFrom(prev, p, shift) {
+      if (!shift || !prev) return [p.x, p.y];
+      const a = Math.round(Math.atan2(p.y - prev[1], p.x - prev[0]) / (Math.PI / 4)) * (Math.PI / 4), d = Math.hypot(p.x - prev[0], p.y - prev[1]);
+      return [prev[0] + Math.cos(a) * d, prev[1] + Math.sin(a) * d];
+    }
+    const building = () => !!(build && build.s.anns.includes(build.o));
+    function followPointer(e) {
+      const o = build.o, n = o.pts.length;
+      o.pts[n - 1] = snapFrom(o.pts[n - 2], toImg(e), e.shiftKey);
+    }
+    function finishCurve() {
+      if (!build) return false;
+      const { s, o } = build; build = null;
+      if (!s.anns.includes(o)) { paint(); return false; }
+      o.pts.pop();
+      const tol = 3 / view.s;
+      o.pts = o.pts.filter((p, i, a) => !i || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > tol)
+        .map(p => [+p[0].toFixed(1), +p[1].toFixed(1)]);
+      const bb = D.bounds(o);
+      if (o.pts.length < 2 || Math.max(bb.w, bb.h) < 4 / view.s) {
+        s.anns.splice(s.anns.indexOf(o), 1); setSel(null); hooks.dropUndo();
+      } else { setSel(o); hooks.changed(s); }
+      paint();
+      return true;
+    }
+    // Take back the last placed point; with none left, drop the spline.
+    function dropPoint() {
+      if (!building()) return false;
+      const { s, o } = build;
+      if (o.pts.length > 2) o.pts.splice(o.pts.length - 2, 1);
+      else { build = null; s.anns.splice(s.anns.indexOf(o), 1); setSel(null); hooks.dropUndo(); }
+      paint();
+      return true;
+    }
+
     // ---------- pointer ----------
     cv.addEventListener("pointerdown", e => {
       if (textEdit) { ta.blur(); return; }
@@ -193,6 +236,15 @@
         return;
       }
       if (e.button !== 0) return;
+      if (build && !building()) build = null;
+      if (build) {
+        e.preventDefault();
+        followPointer(e);
+        const l = build.o.pts[build.o.pts.length - 1];
+        build.o.pts.push([l[0], l[1]]);
+        paint();
+        return;
+      }
       cv.setPointerCapture(e.pointerId);
 
       if (st.tool === "crop") { drag = { kind: "crop", p0: p, r: { x: p.x, y: p.y, w: 0, h: 0 } }; return; }
@@ -222,6 +274,14 @@
       else if (st.tool === "hl") o = { t: "hl", x: p.x, y: p.y, w: 0, h: 0, c: st.c };
       else if (st.tool === "blur" || st.tool === "spot") o = { t: st.tool, x: p.x, y: p.y, w: 0, h: 0 };
       else if (st.tool === "pen") o = { t: "pen", pts: [[p.x, p.y]], c: st.c, sw };
+      else if (st.tool === "curve") {
+        e.preventDefault();
+        o = { t: "curve", pts: [[p.x, p.y], [p.x, p.y]], c: st.c, sw, head: st.fill };
+        s.anns.push(o); setSel(o);
+        build = { s, o };
+        paint();
+        return;
+      }
       else if (st.tool === "num") {
         const n = s.anns.reduce((m, a) => a.t === "num" ? Math.max(m, +a.n || 0) : m, 0) + 1;
         o = { t: "num", x: p.x, y: p.y, n, c: st.c, r: +(NR[st.lvl] * u).toFixed(2) };
@@ -238,11 +298,12 @@
     cv.addEventListener("pointermove", e => {
       const c = cur(); if (!c) return;
       const { s, b } = c, p = toImg(e);
+      if (!drag && building()) { followPointer(e); cv.style.cursor = "crosshair"; paint(); return; }
       if (!drag) {
         let cursor = space ? "grab" : st.tool === "select" ? "default" : st.tool === "text" ? "text" : "crosshair";
         const h = sel && s.anns.includes(sel) && st.tool !== "crop" ? handleAt(sel, p) : null;
         let hv = null;
-        if (h) cursor = CURSOR[h];
+        if (h) cursor = CURSOR[h] || "move";
         else if (st.tool === "select" && !space) { hv = topHit(s, p); if (hv) cursor = "move"; }
         cv.style.cursor = cursor;
         if (hv !== hover) { hover = hv; paint(); }
@@ -280,6 +341,7 @@
         const o = sel, h = drag.h;
         if (h === "p1") { o.x1 = p.x; o.y1 = p.y; }
         else if (h === "p2") { o.x2 = p.x; o.y2 = p.y; }
+        else if (h[0] === "k") o.pts[+h.slice(1)] = [+p.x.toFixed(1), +p.y.toFixed(1)];
         else {
           const r = D.norm(drag.o0);
           let x1 = r.x, y1 = r.y, x2 = r.x + r.w, y2 = r.y + r.h;
@@ -324,6 +386,7 @@
     cv.addEventListener("pointercancel", endDrag);
     cv.addEventListener("pointerleave", () => { if (!drag && hover) { hover = null; paint(); } });
     cv.addEventListener("dblclick", e => {
+      if (build) { finishCurve(); return; }
       const c = cur(); if (!c || st.tool !== "select") return;
       const o = topHit(c.s, toImg(e));
       if (o && o.t === "text") { setSel(o); startText(c.s, o, false); }
@@ -346,6 +409,7 @@
     // ---------- commands ----------
     function setTool(t) {
       if (textEdit) ta.blur();
+      finishCurve();
       const was = st.tool;
       st.tool = t;
       // A new tool starts fresh, so colour and size picks apply to new marks only.
@@ -359,8 +423,8 @@
       Object.assign(st, patch);
       const c = cur();
       if (!c || !sel || !c.s.anns.includes(sel) || sel.t === "blur" || sel.t === "spot") return;
-      hooks.pushUndo(c.s);
       const o = sel;
+      if (!(build && build.o === o)) hooks.pushUndo(c.s);   // a spline being placed is one undo step
       if ("c" in patch) o.c = patch.c;
       if ("lvl" in patch) {
         if (o.t === "text") o.size = Math.round(TS[st.lvl] * c.u);
@@ -370,7 +434,9 @@
       if ("fill" in patch) {
         if (o.t === "rect" || o.t === "ellipse") o.fill = patch.fill;
         if (o.t === "text") o.box = patch.fill;
+        if (o.t === "curve") o.head = patch.fill;
       }
+      if (build && build.o === o) { paint(); return; }
       hooks.changed(c.s); paint();
     }
 
@@ -384,6 +450,7 @@
       else if (o.t === "num") out.lvl = near(NR, o.r);
       else if ("sw" in o) out.lvl = near(LV, o.sw);
       if (o.t === "rect" || o.t === "ellipse") out.fill = !!o.fill;
+      if (o.t === "curve") out.fill = !!o.head;
       return out;
     }
 
@@ -415,10 +482,11 @@
 
     return {
       paint, fit: () => { fit(); paint(); },
-      refresh() { if (textEdit) ta.blur(); setSel(null); hover = null; drag = null; fit(); paint(); },
+      refresh() { if (textEdit) ta.blur(); finishCurve(); setSel(null); hover = null; drag = null; fit(); paint(); },
       setTool, tool: () => st.tool, setStyle, style: () => Object.assign({}, st), styleOf,
       adopt: patch => Object.assign(st, patch),
       deleteSel, nudge, order, resetCrop,
+      building, finishCurve, dropPoint,
       zoomBy: f => zoomAt(f, W / 2, H / 2),
       zoomTo: s => zoomAt(s / view.s, W / 2, H / 2),
       selected: () => sel, clearSel() { setSel(null); paint(); },

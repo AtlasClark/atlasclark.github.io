@@ -3,8 +3,9 @@
   Scope: draws a step (image + annotations) onto a 2D context whose transform
   maps image pixels to canvas pixels. Shared by the editor, thumbnails and every
   export, so what you see is what you export. Also hit tests and bounds.
-  Annotation types: arrow, line, rect, ellipse, hl (highlight), pen, text,
-  num (numbered callout), blur (pixelate), spot (spotlight).
+  Annotation types: arrow, line, curve (spline through points, optional
+  arrowhead), rect, ellipse, hl (highlight), pen, text, num (numbered callout),
+  blur (pixelate), spot (spotlight).
 */
 (function () {
   "use strict";
@@ -48,13 +49,68 @@
     return { x: o.x, y: o.y, w: w + pad * 2, h: (lines.length - 1) * lh + o.size * 1.1 + pad * 2, lines, lh, pad };
   }
 
+  // ---------- spline ----------
+  // Catmull-Rom through the points, sampled to a polyline (image px).
+  function curvePath(pts) {
+    if (pts.length < 3) return pts.map(p => [p[0], p[1]]);
+    const out = [[pts[0][0], pts[0][1]]], n = pts.length;
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+      const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      const steps = Math.max(6, Math.min(40, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 6)));
+      for (let k = 1; k <= steps; k++) {
+        const t = k / steps, s = 1 - t;
+        const a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, d = t * t * t;
+        out.push([a * p1[0] + b * c1[0] + c * c2[0] + d * p2[0], a * p1[1] + b * c1[1] + c * c2[1] + d * p2[1]]);
+      }
+    }
+    return out;
+  }
+  // Cut a polyline back by len from its end; returns [kept points, point at len back].
+  function trimEnd(path, len) {
+    let left = len;
+    for (let i = path.length - 1; i > 0; i--) {
+      const a = path[i - 1], b = path[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (d >= left) {
+        const k = d ? left / d : 0, p = [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k];
+        return [path.slice(0, i).concat([p]), p];
+      }
+      left -= d;
+    }
+    return [[path[0]], path[0]];
+  }
+  const pathLen = path => path.reduce((t, p, i) => i ? t + Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]) : 0, 0);
+  function curve(ctx, o, u) {
+    let path = curvePath(o.pts);
+    if (path.length < 2) return;
+    if (o.head) {
+      const total = pathLen(path), L = Math.min(total * 0.6, o.sw * 3.6 + 8 * u), W = L * 0.62;
+      const tip = path[path.length - 1], back = trimEnd(path, L)[1];
+      const dx = tip[0] - back[0], dy = tip[1] - back[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
+      const bx = tip[0] - ux * L, by = tip[1] - uy * L;
+      path = trimEnd(path, L * 0.7)[0];
+      ctx.beginPath();
+      ctx.moveTo(tip[0], tip[1]);
+      ctx.lineTo(bx - uy * W, by + ux * W);
+      ctx.lineTo(bx + uy * W, by - ux * W);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(path[0][0], path[0][1]);
+    for (let i = 1; i < path.length; i++) ctx.lineTo(path[i][0], path[i][1]);
+    ctx.stroke();
+  }
+
   function bounds(o) {
     if (RECTISH.has(o.t)) return norm(o);
     if (o.t === "arrow" || o.t === "line") {
       return { x: Math.min(o.x1, o.x2), y: Math.min(o.y1, o.y2), w: Math.abs(o.x2 - o.x1), h: Math.abs(o.y2 - o.y1) };
     }
-    if (o.t === "pen") {
-      const xs = o.pts.map(p => p[0]), ys = o.pts.map(p => p[1]);
+    if (o.t === "pen" || o.t === "curve") {
+      const pts = o.t === "curve" ? curvePath(o.pts) : o.pts;
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
       const x = Math.min(...xs), y = Math.min(...ys);
       return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
     }
@@ -213,6 +269,9 @@
     } else if (o.t === "pen") {
       shadow(ctx, true, u);
       pen(ctx, o.pts);
+    } else if (o.t === "curve") {
+      shadow(ctx, true, u);
+      curve(ctx, o, u);
     } else if (o.t === "text") {
       text(ctx, o, u);
     } else if (o.t === "num") {
@@ -270,11 +329,12 @@
       return Math.abs(d - 1) * Math.min(a, b) <= sw;
     }
     if (o.t === "line" || o.t === "arrow") return segDist(x, y, o.x1, o.y1, o.x2, o.y2) <= sw;
-    if (o.t === "pen") {
-      for (let i = 1; i < o.pts.length; i++) {
-        if (segDist(x, y, o.pts[i - 1][0], o.pts[i - 1][1], o.pts[i][0], o.pts[i][1]) <= sw) return true;
+    if (o.t === "pen" || o.t === "curve") {
+      const pts = o.t === "curve" ? curvePath(o.pts) : o.pts;
+      for (let i = 1; i < pts.length; i++) {
+        if (segDist(x, y, pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]) <= sw) return true;
       }
-      return o.pts.length === 1 && Math.hypot(x - o.pts[0][0], y - o.pts[0][1]) <= sw;
+      return pts.length === 1 && Math.hypot(x - pts[0][0], y - pts[0][1]) <= sw;
     }
     if (o.t === "num") return Math.hypot(x - o.x, y - o.y) <= o.r + tol;
     if (o.t === "text") {

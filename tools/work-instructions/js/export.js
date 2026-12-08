@@ -109,7 +109,8 @@
 
   function htmlFile(doc, imgSrc) {
     return "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-      "<title>" + esc(doc.meta.title || "Work instruction") + "</title><style>body{margin:0;background:#f3f4f6}" + DOC_CSS + "</style></head><body>\n" +
+      "<title>" + esc(doc.meta.title || "Work instruction") + "</title><style>body{margin:0;background:#f3f4f6}" + DOC_CSS +
+      "@page{size:" + pageOf(doc.meta).w + "pt " + pageOf(doc.meta).h + "pt;margin:.6in}</style></head><body>\n" +
       docHtml(doc, imgSrc) + "\n</body></html>\n";
   }
 
@@ -144,6 +145,23 @@
     return o.join("\n");
   }
 
+  // ---------- page sizes (points, portrait) ----------
+  const PAGES = {
+    letter: { name: "Letter (8.5 × 11 in)", w: 612, h: 792 },
+    legal: { name: "Legal (8.5 × 14 in)", w: 612, h: 1008 },
+    tabloid: { name: "Tabloid (11 × 17 in)", w: 792, h: 1224 },
+    half: { name: "Half letter (5.5 × 8.5 in)", w: 396, h: 612 },
+    a3: { name: "A3 (297 × 420 mm)", w: 841.89, h: 1190.55 },
+    a4: { name: "A4 (210 × 297 mm)", w: 595.28, h: 841.89 },
+    a5: { name: "A5 (148 × 210 mm)", w: 419.53, h: 595.28 },
+    b5: { name: "B5 (176 × 250 mm)", w: 498.9, h: 708.66 }
+  };
+  // Page of a document: { w, h, land } in points, turned for landscape.
+  function pageOf(m) {
+    const pg = PAGES[m.page] || PAGES.letter, land = m.orient === "landscape";
+    return land ? { w: pg.h, h: pg.w, land } : { w: pg.w, h: pg.h, land };
+  }
+
   // ---------- PDF ----------
   // Standard PDF fonts cover WinAnsi only; map common symbols, drop the rest.
   const ascii = s => String(s || "")
@@ -153,7 +171,8 @@
   function pdf(doc, canvases) {
     const { jsPDF } = window.jspdf;
     const m = doc.meta;
-    const p = new jsPDF({ unit: "pt", format: m.page === "a4" ? "a4" : "letter", compress: true });
+    const pg = PAGES[m.page] || PAGES.letter, land = m.orient === "landscape";
+    const p = new jsPDF({ unit: "pt", format: [pg.w, pg.h], orientation: land ? "l" : "p", compress: true });
     const PW = p.internal.pageSize.getWidth(), PH = p.internal.pageSize.getHeight();
     const M = 48, CW = PW - M * 2, BOTTOM = PH - 54;
     let y = M;
@@ -220,7 +239,7 @@
       if (cv) {
         iw = Math.min(CW, cv.width * 0.75);
         ih = cv.height * (iw / cv.width);
-        const maxH = (BOTTOM - M) * 0.55;
+        const maxH = (BOTTOM - M) * (land ? 0.75 : 0.55);
         if (ih > maxH) { ih = maxH; iw = cv.width * (ih / cv.height); }
       }
       const head = titleLines.length * 17 + 8;
@@ -339,8 +358,9 @@
   const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
   const NOTE_HEX = { note: ["5B7BD5", "EEF2FB"], tip: ["2F9E5B", "EBF7F0"], caution: ["D49A00", "FDF5DF"], warning: ["CC3B2B", "FCEBE8"] };
-  const CONTENT_TW = 9360;      // 6.5 in between 1 in margins
-  const EMU_PX = 9525, MAX_W = 5943600, MAX_H = 6858000;
+  // Set per document from its page: content width in twips, picture limits in EMU.
+  let CONTENT_TW = 9360, MAX_W = 5943600, MAX_H = 6858000;
+  const EMU_PX = 9525;
 
   function wRun(text, o) {
     o = o || {};
@@ -393,6 +413,9 @@
   // pngs[i]: { data: Uint8Array, w, h } or null
   function docx(doc, pngs) {
     const m = doc.meta, body = [], rels = [], media = [];
+    const page = pageOf(m), pw = Math.round(page.w * 20), ph = Math.round(page.h * 20);
+    CONTENT_TW = pw - 2880;                                  // 1 in margins
+    MAX_W = CONTENT_TW * 635; MAX_H = Math.round((ph - 2880) * 635 * (page.land ? 0.9 : 0.83));
     let lists = 0;
     const ctx = { newList: () => 2 + lists++ };
     body.push(wHead(1, m.title || "Untitled work instruction"));
@@ -421,7 +444,7 @@
         .concat(hist.map(r => [r.rev, r.date, r.by, r.change].map(v => wPara(wRun(v))))), [1000, 1500, 1500, CONTENT_TW - 4000], { header: true }));
     }
     body.push(wPara(""));
-    const pg = m.page === "a4" ? '<w:pgSz w:w="11906" w:h="16838"/>' : '<w:pgSz w:w="12240" w:h="15840"/>';
+    const pg = '<w:pgSz w:w="' + pw + '" w:h="' + ph + '"' + (page.land ? ' w:orient="landscape"' : "") + "/>";
     const document = XML + '<w:document ' + W_NS + ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"' +
       ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"' +
       ' xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>' + body.join("") +
@@ -472,5 +495,5 @@
     return new Blob([zip(files)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
   }
 
-  WI.exp = { stepCanvas, toBlob, docHtml, htmlFile, markdown, pdf, docx, zip, imgName, DOC_CSS, blocks };
+  WI.exp = { PAGES, pageOf, stepCanvas, toBlob, docHtml, htmlFile, markdown, pdf, docx, zip, imgName, DOC_CSS, blocks };
 })();
