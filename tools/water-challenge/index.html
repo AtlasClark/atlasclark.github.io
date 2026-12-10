@@ -41,7 +41,14 @@
       <p class="eyebrow" id="appTagline">Drink responsibly. Brag irresponsibly.</p>
       <h1 id="appTitle">Water Challenge</h1>
     </div>
-    <div class="hdr-right"><span id="syncPill" class="sync-pill bad">offline</span></div>
+    <!-- the sync pill shows only when offline; the complaints box (rev 1.62.0) is a gag: the note is shredded and never kept -->
+    <div class="hdr-right"><span id="syncPill" class="sync-pill bad">offline</span>
+      <button type="button" id="gripeBtn" class="icon-btn gripe-btn" aria-label="Complaints box" data-tip="Complaints box"><svg viewBox="0 0 44 40" aria-hidden="true">
+        <path d="M4 12 L8 6 H36 L40 12 Z" fill="#a8733b" stroke="#4e2f12" stroke-width="1.5"/>
+        <rect x="14" y="8" width="16" height="2.2" rx="1" fill="#120a04"/>
+        <rect x="4" y="12" width="36" height="25" rx="2" fill="#8c5a2b" stroke="#4e2f12" stroke-width="1.5"/>
+        <rect x="9" y="17" width="26" height="8" rx="1.5" fill="#d9b45a" stroke="#8a6a1f"/>
+        <path d="M18 3 h8 v6 h-8 z" fill="#fffdf3" stroke="#9aa3b5" stroke-width=".8" class="gb-note"/></svg></button></div>
 
     <div id="settingsPanel" class="settings-panel" hidden role="dialog" aria-labelledby="spHead">
       <div class="sp-top"><h2 id="spHead">Settings</h2>

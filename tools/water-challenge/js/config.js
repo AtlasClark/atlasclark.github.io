@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.61.1";
-export const APP_VERSION = "web 1.61.1";   /* stamped as writerVersion */
+export const REV         = "rev 1.62.0";
+export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -41,6 +41,12 @@ export const PLINKO_SLOTS = [4, 3, 2, 1, 0, CHEST, 0, 1, 2, 3, 4];
 /* The centre cup: the drop's token goes into the chest, then (if the chest held
    anything before) this chance to win all of it. */
 export const CHEST_CHANCE = 0.05;
+/* A big chest gets easier to win (rev 1.62.0, user 2026-12-09): past `from` tokens, each token adds
+   `per` to the chance, up to `max`. The chance is rolled when the drop is made and kept on it
+   (chest.odds), so past drops keep theirs. pop: a chest win pops up on every page once (per
+   browser) for `days` after it. */
+export const CHEST_RAMP = { from: 20, per: 0.001, max: 0.25 };
+export const CHEST_POP = { days: 2 };
 /* Shell Plinko (rev 1.45.0): the same board, dropped with shells. The cup multiplies the
    stake: SPLINKO_MULT by rarity (Common .. ???), SPLINKO_CENTRE for the middle cup; the
    payout is rounded to the nearest shell (rev 1.56.0; it was rounded up). A "splinko" spend keeps { bet, won } and costs 0
@@ -79,7 +85,7 @@ export const BJ = { kind: "bj", bets: [2, 5, 10], perDay: 20, step: 0.6 };
    (_settings.json "hats": { name: key }). That person's pet wears it whenever it has no
    other hat on (the leader's crown or jester hat and holiday hats come first). Drawings
    in propart.js (PERSONAL_ART), editable in the Pet Studio. */
-export const PERSONAL_HATS = [{ key: "fedora", name: "Safari fedora" }, { key: "dunce", name: "Dunce cap" }, { key: "byeatlas", name: "Trucker Hat" }, { key: "plunger", name: "Plunger" }];
+export const PERSONAL_HATS = [{ key: "fedora", name: "Safari fedora" }, { key: "dunce", name: "Dunce cap" }, { key: "byeatlas", name: "Trucker Hat" }, { key: "plunger", name: "Plunger" }, { key: "salmon", name: "Salmon" }];
 export const RACE_KIND  = "race";
 export const RACE_HOUSE = -1;                /* "pet" of a house race: six strangers, none of them yours (rev 1.47.0) */
 export const RACE_STATS = ["Start", "Speed", "Stamina", "Burst", "Focus"];
@@ -92,7 +98,7 @@ export const STAT_TEXT = [
   "More and stronger bursts of speed.",
   "Fewer and shorter stumbles."];
 export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
-                      base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], grow: 40, perPlayer: 6, drop: 5, statMax: 99,
+                      base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], perPlayer: 6, drop: 5, statMax: 99, moodSpeed: 0.006,
                       xp: [30, 20, 14, 10, 8, 6], levelXp: 50, maxLevel: 50,
                       edge: 0.88, tokenEdge: 0.92, maxMult: 12, tokenMax: 8, oddsRuns: 400, fair: 0,
                       /* rev 1.61.0 (user): back to the house edge, about 84% (shells) and 77% (tokens) back; luck (LUCK) lifts shell
@@ -112,7 +118,7 @@ export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
    Mood (-2 Awful .. 2 Great) multiplies gains; a lucky session (hit) is x hitMult and
    lifts mood; a treat lifts it for treatCost shells, one a pet a day. */
 export const TRAIN = { kind: "train", since: "2026-12-03", drownSince: "2026-12-04", energyMax: 100,
-                       cost: [18, 20, 18, 20, 6], link: [1, 3, 4, 0, 1], main: [3, 3.5, 4, 4.5, 5], focusMain: 0.8,
+                       cost: [18, 20, 18, 20, 12], link: [1, 3, 4, 0, -1], main: [3, 3.5, 4, 4.5, 5], focusMain: 0.8,
                        side: 1.1, safe: 50, failStep: 1.5, focusFail: 0.5, failLose: 2,
                        facEvery: 12, facMax: 5, crewMax: 5, show: 0.55, perFac: 3,
                        partner: 0.6, partnerSide: 0.3, specialist: 0.6, specialAt: 60,
@@ -120,6 +126,21 @@ export const TRAIN = { kind: "train", since: "2026-12-03", drownSince: "2026-12-
                        mood: [0.75, 0.88, 1, 1.1, 1.2], hit: 0.08, hitMult: 1.5,
                        treatKind: "treat", treatCost: 4, crewKind: "crew" };
 export const FACILITIES = ["Dive Block", "Lap Lane", "Deep End", "Wave Pool", "Float Tank"];
+/* Growth (rev 1.62.0, user 2026-12-09: pets reached Legend in 3-5 days; S in about 3 weeks of daily
+   training, and every species able to reach 99 in every stat: rarer pets just start higher).
+   bands: [stat value, share of each training point it gets from there up] (full below the first);
+   counted again from every stored session, so older training is re-scored too. focusOnly: the
+   Float Tank (cost 12, was 6) trains Focus alone (its side gain went to Speed). */
+export const GROWTH = { bands: [[57, 0.5], [64, 0.28], [71, 0.14], [78, 0.07], [86, 0.035], [92, 0.018]], focusOnly: 4,
+                        tier: [0.5, 0.6, 0.72, 0.86, 1, 1, 1] };
+/* tier: share of each training point by rarity (Common, Uncommon, Rare, Epic, ???, pen reward, dragon).
+   Measured (scratchpad season.mjs, goal met on weekdays, half on weekends, 6 races a day): S in about
+   41 / 35 / 29 / 23 / 17 days, SS in about 76 / 64 / 56 / 44 / 38; a rating near 87-93 after 120 days. */
+/* The crew in races (rev 1.62.0, user: crew should help races too, so levelling more pets pays):
+   each crew pet adds (its rating - from) / per to every stat of the pet racing, x TRAIN.friend for a
+   friend. Five crew rated 90 = +4 each (the dragon's aura is +5). Purse races, 1v1, and other
+   players' pets racing as rivals; not house races. */
+export const CREW_RACE = { from: 50, per: 50 };
 export const MOODS = ["Awful", "Bad", "Normal", "Good", "Great"];
 /* Ranks by rating (the average of the five stats): the letter for every racer. */
 export const RANKS = [["G", 0], ["F", 36], ["E", 43], ["D", 50], ["C", 57], ["B", 64], ["A", 71], ["S", 78], ["SS", 86]];
@@ -130,17 +151,19 @@ export const RANKS = [["G", 0], ["F", 36], ["E", 43], ["D", 50], ["C", 57], ["B"
    user: free entry, so smaller purses), Ocean and Legend a little richer so a top pet earns
    most in a hard class. A pet's suggested class: the highest with lo <= rating - SUGGEST.
    Rivals (rev 1.58.1, user): up to RACE.ghosts of the five are other players' pets rated
-   lo..hi, racing as they are today (stats, tricks, mood, dragon aura); the rest are strangers. */
+   lo..hi, racing as they are today (stats, tricks, mood, dragon aura); the rest are strangers.
+   Rev 1.62.0 (user 2026-12-09: ~100 a day at rating 85, ~200 at 95, pet with 2 tricks, 6 races in
+   its best class): Ocean 30/16/8 (was 42/22/11), Legend 90/23/5 (was 90/46/23): 1st keeps its pay,
+   so only a pet that wins often earns well. Measured 75 / 85 / 95 = 75 / 102 / 189 a day. */
 export const RACE_CLASSES = [
   { key: "puddle", name: "Puddle Cup",  lo: 40, hi: 49, fee: 2,  purse: [7, 3, 1],    tricks: 0 },
   { key: "pond",   name: "Pond Stakes", lo: 47, hi: 56, fee: 4,  purse: [12, 7, 3],   tricks: 0 },
   { key: "lake",   name: "Lake Derby",  lo: 54, hi: 63, fee: 6,  purse: [19, 11, 5],  tricks: 0.2 },
   { key: "sea",    name: "Sea Cup",     lo: 61, hi: 70, fee: 8,  purse: [27, 14, 7],  tricks: 0.4 },
-  { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, fee: 10, purse: [42, 22, 11], tricks: 0.6 },
-  { key: "legend", name: "Legend Run",  lo: 74, hi: 86, fee: 12, purse: [90, 46, 23], tricks: 0.85, both: true }];
-/* Legend runs (rev 1.60.0): every rival knows two tricks (`both`), and after each run your pet has
-   `chance` to forget one of its tricks for good (the race record keeps forgot = the slot). */
-export const TRICK_FORGET = { cls: "legend", chance: 0.05 };
+  { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, fee: 10, purse: [30, 16, 8],  tricks: 0.6 },
+  { key: "legend", name: "Legend Run",  lo: 74, hi: 86, fee: 12, purse: [90, 23, 5],  tricks: 0.85, both: true }];
+/* Legend runs (rev 1.60.0): every rival knows two tricks (`both`). A run could also make the pet
+   forget a trick (records keep forgot = the slot); removed in rev 1.62.0 (user), old records still count. */
 /* "Suggested" (rev 1.58.4): the class that pays the pet the most on average, from `runs` test races
    per class on fixed seeds; only classes it can reach are tried (lo <= rating + above, hi >= rating - below). */
 export const RACE_SUGGEST = { runs: 80, above: 3, below: 18 };
@@ -170,6 +193,10 @@ export const DUEL = { kind: "duel", lead: 7, endSecs: 6, perDay: 3,
                       betLead: 67, betClose: 7, betMax: 50, betKind: "duelbet" };
 /* Shells for a token (rev 1.60.0): a "swap" spend { shells, tokens: 1 } in the player's own file. */
 export const SWAP = { kind: "swap", shells: 1000 };
+/* The complaints box (rev 1.62.0, user 2026-12-09: a gag): a complaint is shredded on screen and never kept. Only
+   who and when is saved (a "gripe" spend, cost 0), for the Whiners block in the recaps. perDay: past it the
+   shredder still runs but nothing more is counted. */
+export const GRIPE = { kind: "gripe", perDay: 25 };
 /* Luck (rev 1.61.0, js/luck.js): per player, counted from `since`. Each shell lost on house races (shells), shell
    Plinko and 1v1 bets adds perShell point, each goal day perGoal; full at `full`. A win paying resetAt x the stake
    or more spends it. At full luck a payout is worth boost more: races and 1v1 bets 84% -> ~105%, Plinko ~92% -> ~105%. */
@@ -222,7 +249,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */
@@ -374,8 +401,13 @@ export const PET_NO_PET       = -1;
    From the first Monday of each month to that Sunday. since: the first week that counts.
    hpShare: health = everyone's Monday-Friday goals x this. Beaten: shells + tokens for
    everyone who hit it. regrow: the kraken's overnight heal (share of its health); feed:
-   the heal a drowned pet gives it; soak: what a drowner's pours do after that. */
-export const MONSTER = { since: "2026-12-01", hpShare: 0.75, shells: 20, tokens: 5, regrow: 0.1, feed: 0.1, soak: 0.5 };
+   the heal a drowned pet gives it; soak: what a drowner's pours do after that.
+   days: how long a fight runs from its Monday. next (rev 1.62.0, user 2026-12-09: the first monster
+   fell in 3 days): fights from `from` on run Monday to Friday with more health and pay 50 shells
+   (user 2026-12-09). Earlier fights keep
+   their rules, so a fight already won stays won. */
+export const MONSTER = { since: "2026-12-01", hpShare: 0.75, days: 7, shells: 20, tokens: 5, regrow: 0.1, feed: 0.1, soak: 0.5,
+                         next: { from: "2027-01-01", days: 5, hpShare: 0.9, shells: 50 } };
 /* ---- the Wet Street Exchange: a stock market of the players' pets (js/market.js rules,
    js/marketui.js page; rev 1.56.0) ----
    An owner lists a pet; anyone else invests shells in it. A pet's price comes from its own

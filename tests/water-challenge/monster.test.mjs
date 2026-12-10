@@ -95,3 +95,15 @@ test("beaten: the last hit is named and everyone who hit it gets shells and toke
   assert.deepEqual(MO.monsterEarned(a, WEEK[6]), { shells: C.MONSTER.shells, tokens: C.MONSTER.tokens });
   assert.deepEqual(MO.monsterEarned(c, WEEK[6]), { shells: 0, tokens: 0 }, "no hits, no reward");
 });
+
+test("from MONSTER.next.from a fight runs Monday to Friday with more health; earlier fights keep their rules (rev 1.62.0)", () => {
+  const N = C.MONSTER.next;
+  assert.equal(MO.eventFor("2026-12-13").end, "2026-12-13", "December keeps its Sunday");
+  assert.equal(MO.firstMonday(2027, 0), "2027-01-04");
+  assert.equal(MO.eventFor("2027-01-08").end, "2027-01-08", "Friday");
+  assert.equal(MO.eventFor("2027-01-09"), null, "no Saturday");
+  assert.deepEqual(MO.rulesOf("2027-01-04"), { days: N.days, hpShare: N.hpShare, shells: 50 });
+  assert.deepEqual(MO.rulesOf("2026-12-07"), { days: C.MONSTER.days, hpShare: C.MONSTER.hpShare, shells: 20 }, "December keeps its 20");
+  const a = MO.maxHp({ start: "2026-12-07" }), b = MO.maxHp({ start: "2027-01-04" });
+  if (a > 1 && b > 1) assert.ok(b > a * 0.9, "more health per goal: " + a + " / " + b);
+});

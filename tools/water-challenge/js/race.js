@@ -63,7 +63,39 @@ export function baseStats(k) {
 }
 
 /* How far a stat may move from the species' own value. */
-const lowOf = b => b - R.drop, highOf = b => Math.min(R.statMax, b + R.grow);
+const lowOf = b => b - R.drop, highOf = () => R.statMax;          /* rev 1.62.0: every species can reach 99 (was species + 40) */
+
+/* Slower near the top (rev 1.62.0, user 2026-12-09: S rank in about 3 weeks of daily training).
+   A session's points are its dice (stored raw in the spend); each point is worth GROWTH.rates
+   for the band the stat is in as it climbs, so 5 points from 69 = 2 full + 3 at the A rate.
+   Worked out again from the records every time, so past sessions are counted this way too. */
+export function growBy(v, raw) {
+  const G = C.GROWTH.bands;
+  let x = v, left = raw;
+  for (let guard = 0; left > 1e-9 && guard < 12; guard++) {
+    let rate = 1, next = Infinity;
+    for (const [at, r] of G) { if (x >= at - 1e-9) rate = r; else { next = at; break; } }
+    const room = next - x;
+    if (left * rate <= room + 1e-9) { x += left * rate; left = 0; }
+    else { left -= room / rate; x = next; }
+  }
+  return x;
+}
+/* What a training spend did to each stat, from where the stats stood (x, exact): gains climb
+   with growBy; a fail's loss is as stored. A Float Tank session (facility 4) trains Focus only
+   (rev 1.62.0: its side gain to Speed is no longer counted, older sessions too). */
+export function sessionGain(s, x) {
+  const f = Number(s.stat), g = Array.isArray(s.gain) ? s.gain : [], m = trainMult(Number(s.pet));
+  return x.map((v, i) => {
+    const raw = Number(g[i]) || 0;
+    if (raw <= 0) return raw;
+    if (f === C.GROWTH.focusOnly && i !== f) return 0;
+    return growBy(v, raw * m) - v;
+  });
+}
+/* Training points by rarity (rev 1.62.0, user: every pet can reach SS, lower rarity pets take longer):
+   GROWTH.tier by raceTier (Common .. ???, pen rewards, dragon). */
+export const trainMult = k => { const t = C.GROWTH.tier; return t ? t[raceTier(k)] ?? 1 : 1; };
 
 /* The roster, for 1v1 wins kept in another player's file before training came in (shop.js
    sets it; race.js stays free of page state). */
@@ -114,6 +146,7 @@ export function statsOf(p, k, skip, upto) {
   const left = s => !!(skip && skip.has(s.id)) || (!!upto && String(s.at) > upto);
   const skipped = s => left(s) || (since && dayOf(s) < since);
   const counts = s => !reset || dayOf(s) > reset;                          /* points after the last drowning */
+  const grows = [];
   for (const s of spendsBy(p, C.RACE_KIND)) {
     if (Number(s.pet) !== k || skipped(s)) continue;
     races++;
@@ -123,16 +156,23 @@ export function statsOf(p, k, skip, upto) {
   for (const s of spendsBy(p, C.TRAIN.kind)) {
     if (Number(s.pet) !== k || left(s)) continue;                         /* training carries over, the dragon's too */
     sessions++;
-    if (Array.isArray(s.gain) && counts(s)) for (let i = 0; i < N_STATS; i++) d[i] += Number(s.gain[i]) || 0;
+    if (Array.isArray(s.gain) && counts(s)) grows.push({ at: String(s.at), s });
   }
+  grows.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
   /* 1v1 wins before training (rev 1.56.0): +1 to the stat the race drew (g). */
   for (const q of people()) for (const s of spendsBy(q, C.DUEL.kind)) {
     if (s.role !== "take" || !(Number(s.g) >= 0) || dayOf(s) >= cut || skipped(s) || !counts(s)) continue;
     const won = q.name === p.name ? Number(s.pet) === k && !!s.win : s.from === p.name && Number(s.vs) === k && !s.win;
     if (won) d[Number(s.g)] = (d[Number(s.g)] || 0) + 1;
   }
-  const st = base.map((b, i) => clamp(b + d[i], lowOf(b), highOf(b)));
-  return { kind: k, base, st, cap: base.map(highOf), races, wins, sessions, tricks: tricksOf(p, k), since, reset };
+  const x = base.map((b, i) => clamp(b + d[i], lowOf(b), highOf(b))), eff = {};
+  for (const e of grows) {
+    const g = sessionGain(e.s, x);
+    eff[e.s.id] = g;
+    for (let i = 0; i < N_STATS; i++) x[i] = clamp(x[i] + g[i], lowOf(base[i]), highOf(base[i]));
+  }
+  const st = x.map(v => Math.round(v + 1e-9));
+  return { kind: k, base, st, x, cap: base.map(highOf), races, wins, sessions, tricks: tricksOf(p, k), since, reset, eff };
 }
 export const rating = st => Math.round(sum(st) / N_STATS);
 /* The rank letter for a rating, and its index in C.RANKS. */
@@ -227,7 +267,7 @@ export function runRace(field, seed, rec, len = R.track) {
     const fadeAt = Math.min(D, 50 + 0.4 * st[STAMINA]), fadeTo = 0.72 + 0.0026 * st[STAMINA];
     const depth = (1 - fadeTo) * (D > 100 ? Math.sqrt((D - fadeAt) / Math.max(1, 100 - fadeAt)) : 1);
     const form = (r() - 0.5) * R.form;                                       /* how it feels today */
-    return { vtop: (5.6 + R.speedK * st[SPEED]) * (1 + form) * (1 + 0.012 * (Number(f.mood) || 0)), form,   /* mood (rev 1.57.0) */
+    return { vtop: (5.6 + R.speedK * st[SPEED]) * (1 + form) * (1 + R.moodSpeed * (Number(f.mood) || 0)), form,   /* mood (rev 1.57.0; 0.6% a step from rev 1.62.0) */
              delay: (R.react[0] + r() * R.react[1]) * (1.4 - st[START] / 100) * (has("quick") ? 0.7 : 1), acc: (1.2 + 0.05 * st[START]) * (has("quick") ? 1.1 : 1),
              fadeAt, depth: Math.min(0.6, depth),
              pb: 0.04 + 0.004 * st[BURST], kick: 1.15 + 0.002 * st[BURST],
@@ -296,7 +336,8 @@ export function raceOdds(field, seed, runs = R.oddsRuns, len = R.track) {
 /* The race report for one lane (rev 1.58.0): what happened in the race seed ran, and how much
    each trick, the dragon's aura and the pet's mood moved its chances (the same field run
    `runs` times with and without each one, on the same seeds). plain: its stats without the
-   aura. Returns { res, info, now: { win, top3 }, parts: [{ what: "trick" | "aura" | "mood",
+   aura and the crew (lane.crew = the crew's boost, rev 1.62.0). Returns { res, info, now: { win, top3 },
+   parts: [{ what: "trick" | "aura" | "crew" | "mood",
    key?, without: { win, top3 } }], rivals: { st: [average per stat], react } }. */
 export function raceReport(field, lane, len, seed, plain, runs = 240) {
   const res = runRace(field, seed, false, len), me = field[lane], tag = "report|" + seed;
@@ -304,7 +345,9 @@ export function raceReport(field, lane, len, seed, plain, runs = 240) {
   const swap = patch => field.map((f, i) => i === lane ? Object.assign({}, f, patch) : f);
   const tricks = (me.tricks || []).filter(Boolean), parts = [];
   for (const t of tricks) parts.push({ what: "trick", key: t, without: odds(swap({ tricks: tricks.filter(x => x !== t) })) });
-  if (me.aura && plain) parts.push({ what: "aura", without: odds(swap({ st: plain })) });
+  const add = (st, n) => st.map(v => Math.min(R.statMax, v + n)), crew = Number(me.crew) || 0;
+  if (me.aura && plain) parts.push({ what: "aura", without: odds(swap({ st: add(plain, crew) })) });
+  if (crew && plain) parts.push({ what: "crew", crew, without: odds(swap({ st: me.aura ? add(plain, C.DRAGON.aura) : plain })) });
   if (Number(me.mood)) parts.push({ what: "mood", mood: Number(me.mood), without: odds(swap({ mood: 0 })) });
   const others = field.map((f, i) => i).filter(i => i !== lane), avg = fn => others.reduce((a, i) => a + fn(i), 0) / others.length;
   return { res, info: res.info[lane], now: odds(field), parts,

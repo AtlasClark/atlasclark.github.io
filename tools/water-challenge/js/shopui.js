@@ -5,7 +5,7 @@
 import * as C from "./config.js";
 import { S, findParticipant, tokensEarned, capBonus } from "./model.js";
 import * as store from "./store.js";
-import { balance, spentTotal, rerollBlock, reroll, plinkoBlock, plinkoPlay, plinkoOdds, chestOdds, chestWinnings, splinkoBlock, splinkoPlay,
+import { balance, spentTotal, rerollBlock, reroll, plinkoBlock, plinkoPlay, plinkoOdds, chestOdds, chestChance, chestWinnings, splinkoBlock, splinkoPlay,
          fuseBlock, fuse, pickBlock, pickPet, shardCost, shardsText, tierOf, shellRun, shellAward, pouredOn, swapBlock, swapShells } from "./shop.js";
 import { landed as landedIds, setFlying, HOLD_MS, hiddenPets, shownBalance, shownChest, anyPending, rollHoldLeft, shownShards, shownShells, hiddenIds } from "./reveal.js";
 import { onLive, emit } from "./live.js";
@@ -163,7 +163,8 @@ export function renderPlinko() {
   if (!p) return;
   const pot = shownChest();
   setHtml("chestPot", '<span class="chest-star">&#9733;</span> Community Chest: <b>' + pot + '</b> token' + (pot === 1 ? '' : 's') +
-    ' <span class="dim">&middot; ' + (pot ? Math.round(C.CHEST_CHANCE * 100) + '% chance to win it all from the centre cup' : 'empty: the next centre landing starts it') + '</span>');
+    ' <span class="dim">&middot; ' + (pot ? +(chestChance(pot) * 100).toFixed(1) + '% chance to win it all from the centre cup' +
+      (pot < C.CHEST_RAMP.from ? '' : ', rising as it grows') : 'empty: the next centre landing starts it') + '</span>');
 
   const shell = drop.mode === "shell", pb = shell ? splinkoBlock(p, drop.bet) : plinkoBlock(p);
   board.setMode(drop.mode);

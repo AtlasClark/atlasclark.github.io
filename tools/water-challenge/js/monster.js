@@ -1,5 +1,5 @@
 /* Monster week (rev 1.42.0): the rules. From the first Monday of each month to the
-   Sunday after it, one of four monsters (the month picks it, each once every four
+   Sunday after it (Friday from 2027: MONSTER.next, rev 1.62.0), one of four monsters (the month picks it, each once every four
    months) fights the team. Worked out from the pours like everything else, so it merges
    across PCs and undoes with the water; nothing is stored. The look is monsterfx.js.
    - Health: everyone's goals for Monday to Friday (people away left out) x MONSTER.hpShare.
@@ -10,7 +10,7 @@
      day; the AI takes half from a pour the same size as that person's last one.
    - Drowning a pet that week feeds it (MONSTER.feed of its health back) and leaves you
      soaked: your pours do MONSTER.soak as much for the rest of the week.
-   - Beaten: MONSTER.shells shells and MONSTER.tokens tokens for everyone who hit it. */
+   - Beaten: rulesOf(start).shells shells and MONSTER.tokens tokens for everyone who hit it. */
 
 import * as C from "./config.js";
 import { S, personalGoal, capFor, metGoal, totalOn, isAway } from "./model.js";
@@ -36,11 +36,16 @@ export function monsterOfMonth(m) {
   return order[((m % 4) + 4) % 4];
 }
 
+/* The rules for a fight starting on `start`: { days, hpShare, shells } (rev 1.62.0: MONSTER.next from its date). */
+export function rulesOf(start) {
+  const M = C.MONSTER, n = M.next, on = n && start >= n.from;
+  return { days: on ? n.days : M.days, hpShare: on ? n.hpShare : M.hpShare, shells: on && n.shells != null ? n.shells : M.shells };
+}
 /* The event a day falls in: { start, end, key, month }, else null. */
 export function eventFor(key = todayKey()) {
   const d = parseKey(key);
   if (!d) return null;
-  const start = firstMonday(d.getFullYear(), d.getMonth()), end = shiftKey(start, 6);
+  const start = firstMonday(d.getFullYear(), d.getMonth()), end = shiftKey(start, rulesOf(start).days - 1);
   if (key < start || key > end || start < C.MONSTER.since) return null;
   const month = d.getFullYear() * 12 + d.getMonth();
   return { start, end, key: monsterOfMonth(month), month };
@@ -52,7 +57,7 @@ const workdays = ev => [0, 1, 2, 3, 4].map(i => shiftKey(ev.start, i));
 export function maxHp(ev) {
   let sum = 0;
   for (const p of S.participants) for (const d of workdays(ev)) if (playing(p, d)) sum += personalGoal(p, d);
-  return Math.max(1, Math.round(sum * C.MONSTER.hpShare));
+  return Math.max(1, Math.round(sum * rulesOf(ev.start).hpShare));
 }
 
 /* Did everyone playing that day meet their goal? (The leviathan's weak spot.) */
@@ -71,7 +76,7 @@ export function fight(ev, now = todayKey()) {
   const M = C.MONSTER, max = maxHp(ev), dealt = {}, today = {}, soaked = new Set();
   let hp = max, beaten = null;
   const lastOz = {};
-  for (let i = 0; i < 7 && !beaten; i++) {
+  for (let i = 0, days = rulesOf(ev.start).days; i < days && !beaten; i++) {
     const d = shiftKey(ev.start, i);
     if (d > now) break;
     if (ev.key === "kraken" && i >= 1 && i <= 4 && !teamSplash(shiftKey(d, -1)).met) hp = Math.min(max, hp + max * M.regrow);
@@ -137,6 +142,6 @@ function wonFights(now) {
 }
 export function monsterEarned(p, now = todayKey()) {
   const out = { shells: 0, tokens: 0 };
-  for (const f of wonFights(now)) if ((f.dealt[p.name] || 0) > 0) { out.shells += C.MONSTER.shells; out.tokens += C.MONSTER.tokens; }
+  for (const f of wonFights(now)) if ((f.dealt[p.name] || 0) > 0) { out.shells += rulesOf(f.ev.start).shells; out.tokens += C.MONSTER.tokens; }
   return out;
 }

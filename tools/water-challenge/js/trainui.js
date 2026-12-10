@@ -7,7 +7,7 @@ import { findParticipant } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, todayKey } from "./util.js";
 import { statsOf, rating, rankOf, aptitude, canRace, DIST_WEIGHTS } from "./race.js";
-import { energyOf, facilities, crewOf, crewPicked, bondOf, crewAt, moodOf, moodName, preview, trainBlock, trainsOf, sessionsOn } from "./train.js";
+import { energyOf, facilities, crewOf, crewPicked, bondOf, crewAt, moodOf, moodName, preview, trainBlock, trainsOf, sessionsOn, crewHelp, crewBoost, crewRanked } from "./train.js";
 import { trainPlay, treatBlock, treatPlay, learnBlock, learnTrick, setCrew, topClass } from "./shop.js";
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
 import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
@@ -65,6 +65,7 @@ export function initTrain(h) {
     }
     if (!b) return;
     if (b.dataset.act === "edit") { const p = shopFor(); crewEdit = new Set(p ? crewOf(p) : []); renderTrain(); }
+    else if (b.dataset.act === "best") { const p = shopFor(); if (p && crewEdit) { crewEdit = new Set(crewRanked(p).slice(0, T.crewMax).map(x => x.k)); renderTrain(); } }
     else if (b.dataset.act === "cancel") { crewEdit = null; renderTrain(); }
     else if (b.dataset.act === "save") saveCrew();
   });
@@ -124,11 +125,11 @@ function renderCard(p, k) {
     (me.reset ? '<span class="tr-reset">Drowned ' + esc(prettyDay(me.reset)) + '. Stats reset</span>' : '') +
     '<div><button type="button" class="btn small muted tr-treat" data-act="treat"' + (why ? ' disabled title="' + esc(why) + '"' : '') + '>' + (why === "One treat a day." ? 'Fed today' : 'Treat &middot; ' + T.treatCost + ' shells') + '</button>' + (why && why !== "Already in a great mood." ? '' : '') + '</div></div></div>' +
     '<div class="tr-stats">' + STATS.map((n, i) => {
-      const g = pv.gain[i], got = pop ? pop.gain[i] : 0;
+      const g = pv.gain[i], got = pop ? Math.round(pop.gain[i] * 10) / 10 : 0;
       return '<div class="trs' + (i === pick.fac ? ' sel' : '') + '"><span>' + n + '</span><div class="bar" title="Species ' + me.base[i] + ' &middot; limit ' + me.cap[i] + '">' +
              '<i style="width:' + me.st[i] + '%"></i>' + (g > 0 ? '<i class="gh" style="left:' + me.st[i] + '%;width:' + Math.min(g, 99 - me.st[i]) + '%"></i>' : '') +
              '<em style="left:' + me.base[i] + '%"></em><em class="cap" style="left:' + me.cap[i] + '%"></em></div><b>' + me.st[i] + '</b>' +
-             (got ? '<small class="tr-got ' + (got > 0 ? 'up' : 'dn') + '">' + (got > 0 ? '+' + got : '&minus;' + -got) + '</small>'
+             (got ? '<small class="tr-got ' + (got > 0 ? 'up' : 'dn') + '">' + (got > 0 ? '+' + fmt(got) : '&minus;' + fmt(-got)) + '</small>'
                   : g > 0 ? '<small class="dim">+' + fmt(g) + '</small>' : '<small></small>') + '</div>';
     }).join("") + '</div>');
 }
@@ -155,22 +156,31 @@ function renderFacs(p, k) {
 }
 
 function renderCrew(p, k) {
-  if (crewEdit) {
-    const all = Object.keys(p.pets || {}).map(Number).filter(x => x >= 0 && x < C.PET_MAX && alive(p, x)).sort((a, b) => a - b);
-    setHtml("trCrew", '<p class="hint">Pick up to ' + T.crewMax + '. Pets that help in a stat they are good at (' + T.specialAt + '+) help more.</p>' +
-      '<div class="race-pets tr-pick">' + all.map(x => '<button type="button" class="race-pet' + (crewEdit.has(x) ? ' on' : '') + '" data-crew="' + x + '" title="' + esc(petLabel(x)) + '">' +
-        '<i class="pi pi-' + x + '"></i><span class="rl">' + (canRace(x) ? rankOf(statsOf(p, x).st) : '&#9733;') + '</span></button>').join("") + '</div>' +
+  if (crewEdit) {                                                   /* best first (rev 1.62.0): race help, then stats at 60+ */
+    const ranked = crewRanked(p), best = new Set(ranked.slice(0, T.crewMax).filter(x => x.help > 0 || x.special > 0).map(x => x.k));
+    const boost = Math.round([...crewEdit].reduce((a, x) => a + crewHelp(p, x), 0) * 10) / 10;
+    setHtml("trCrew", '<p class="hint">Pick up to ' + T.crewMax + '. Stronger pets help more, in training and in races. &#9733; marks your best.</p>' +
+      '<div class="race-pets tr-pick">' + ranked.map(({ k: x, help, special }) => {
+        const why = [help > 0 ? '+' + fmt(help) + ' to every stat in races' : '', special ? special + ' stat' + (special === 1 ? '' : 's') + ' at ' + T.specialAt + '+' : ''].filter(Boolean).join(' &middot; ');
+        return '<button type="button" class="race-pet' + (crewEdit.has(x) ? ' on' : '') + (best.has(x) ? ' best' : '') + '" data-crew="' + x + '" title="' + esc(petLabel(x)) + (why ? ' &middot; ' + why : '') + '">' +
+          '<i class="pi pi-' + x + '"></i><span class="rl">' + (canRace(x) ? rankOf(statsOf(p, x).st) : '&#9733;') + '</span>' +
+          '<span class="cb">' + (best.has(x) ? '&#9733; ' : '') + (help > 0 ? '+' + fmt(help) : special ? T.specialAt + '+' : '&ndash;') + '</span></button>';
+      }).join("") + '</div>' +
+      '<p class="tc-total">In races: <b>+' + fmt(boost) + '</b> to every stat</p>' +
       '<div class="tr-crew-acts"><button type="button" class="btn primary small" data-act="save">Save crew (' + crewEdit.size + ')</button>' +
+      '<button type="button" class="btn small" data-act="best">Pick the best</button>' +
       '<button type="button" class="btn muted small" data-act="cancel">Cancel</button></div>');
     return;
   }
   const crew = crewOf(p, k);
   setHtml("trCrew", (crew.length ? '<ul class="tr-crewlist">' + crew.map(c => {
     const b = bondOf(p, c), st = canRace(c) ? statsOf(p, c).st : null;
+    const h = crewHelp(p, c);
     return '<li><i class="pi pi-' + c + '"></i><span class="tc-name">' + esc(petLabel(c)) + (b >= T.friendAt ? ' <span class="pill good">friend</span>' : '') +
-           '<small class="dim">' + (st ? 'Best at ' + STATS[st.indexOf(Math.max(...st))] : 'Helps out') + '</small></span>' +
+           '<small class="dim">' + (st ? 'Best at ' + STATS[st.indexOf(Math.max(...st))] : 'Helps out') + (h > 0 ? ' &middot; +' + fmt(h) + ' in races' : '') + '</small></span>' +
            '<span class="tc-bond" title="Bond ' + b + ' of 100. Friends (' + T.friendAt + '+) give x' + T.friend + '."><i style="width:' + b + '%"></i></span></li>';
   }).join("") + '</ul>' : '<p class="dim">No other pets yet.</p>') +
+    (crew.length ? '<p class="tc-total">In races: <b>+' + fmt(crewBoost(p, k)) + '</b> to every stat of the ' + esc(petLabel(k)) + '</p>' : '') +
     '<p class="hint">' + (crewPicked(p) ? '' : 'Your best rated pets, until you pick. ') + 'The pet in training sits this out.</p>' +
     '<button type="button" class="btn small" data-act="edit">Change crew</button>');
 }
@@ -189,9 +199,10 @@ function renderTricks(p, k) {
 }
 
 function renderFeed(p) {
-  const day = todayKey(), list = trainsOf(p).filter(s => String(s.at).slice(0, 10) === day).slice(-10).reverse();
+  const day = todayKey(), list = trainsOf(p).filter(s => String(s.at).slice(0, 10) === day).slice(-10).reverse(), effs = {};
+  const effOf = s => { const k = Number(s.pet); if (!effs[k]) effs[k] = statsOf(p, k).eff; return effs[k][s.id] || s.gain; };   /* what it really did (rev 1.62.0) */
   setHtml("trFeed", list.length ? list.map(s => {
-    const g = Array.isArray(s.gain) ? s.gain.map((v, i) => v ? (v > 0 ? '+' : '&minus;') + Math.abs(v) + ' ' + STATS[i] : '').filter(Boolean).join(', ') : '';
+    const g = Array.isArray(s.gain) ? effOf(s).map((v, i) => Math.abs(v) >= 0.05 ? (v > 0 ? '+' : '&minus;') + fmt(Math.abs(v)) + ' ' + STATS[i] : '').filter(Boolean).join(', ') : '';
     return '<li><span class="t">' + esc(prettyTime(s.at)) + '</span><strong>' + esc(petLabel(Number(s.pet))) + '</strong> at the ' + esc(C.FACILITIES[Number(s.stat)] || '?') + ' ' +
            (s.ok === false ? '<span class="dn">slipped: ' + g + '</span>' : '<span class="up">' + (g || 'no gain') + '</span>' + (s.hit ? ' <span class="pill good">great session</span>' : '')) +
            (Array.isArray(s.with) && s.with.length ? ' <span class="dim">&middot; ' + s.with.length + ' helped</span>' : '') + '</li>';
@@ -216,8 +227,8 @@ async function go() {
     });
   } finally { busy = false; }
   if (!out) { setMsg(why || "That didn't save.", false); renderTrain(); return; }
-  flash = { k, f, ok: out.ok, hit: out.hit, gain: out.gain, t: Date.now() };
-  const g = out.gain.map((v, i) => v ? (v > 0 ? "+" : "-") + Math.abs(v) + " " + STATS[i] : "").filter(Boolean).join(", ");
+  flash = { k, f, ok: out.ok, hit: out.hit, gain: out.eff, t: Date.now() };
+  const g = out.eff.map((v, i) => Math.abs(v) >= 0.05 ? (v > 0 ? "+" : "-") + fmt(Math.abs(v)) + " " + STATS[i] : "").filter(Boolean).join(", ");
   setMsg(out.ok ? (out.hit ? "Great session! " : "") + petLabel(k) + ": " + (g || "no gain") + "." : petLabel(k) + " slipped. " + g + ", and its mood dropped.", out.ok);
   render();
   setTimeout(() => { if (ui.tab === "train") renderTrain(); }, 2700);
@@ -313,15 +324,16 @@ function guideHtml() {
       "It starts again every day. Nothing carries over.",
       "Under " + n(T.safe) + " a session can fail: " + n(T.failStep + "%") + " for each point under. A fail gives nothing, can cost a point or two and lowers mood."])) +
     sec("Facilities", '<table class="tg-tab"><thead><tr><th>Facility</th><th>Trains</th><th>Energy</th></tr></thead><tbody>' +
-      C.FACILITIES.map((f, i) => '<tr><td>' + f + '</td><td>' + STATS[i] + ' <span class="dim">+ ' + STATS[T.link[i]] + '</span></td><td>' + T.cost[i] + '</td></tr>').join("") +
+      C.FACILITIES.map((f, i) => '<tr><td>' + f + '</td><td>' + STATS[i] + (T.link[i] >= 0 ? ' <span class="dim">+ ' + STATS[T.link[i]] + '</span>' : '') + '</td><td>' + T.cost[i] + '</td></tr>').join("") +
       '</tbody></table>' + li([
       "Each facility levels up every " + n(T.facEvery) + " sessions there, to level " + n(T.facMax) + ". Higher levels give more.",
-      "The " + C.FACILITIES[4] + " is cheap and fails half as often.",
+      "The " + C.FACILITIES[4] + " trains Focus alone, costs less and fails half as often.",
       n(Math.round(T.hit * 100) + "%") + " of sessions are great ones: half as much again, and a better mood."])) +
     sec("Crew", li([
       "Pick up to " + n(T.crewMax) + " of your pets. With none picked, your best rated pets help.",
       "Each session they turn up at random facilities. Each one there adds to the gain, more if its own stat there is " + n(T.specialAt) + " or better.",
-      "Bond grows every session together. At " + n(T.friendAt) + " a crew pet is a friend: x" + T.friend + " each."])) +
+      "Bond grows every session together. At " + n(T.friendAt) + " a crew pet is a friend: x" + T.friend + " each.",
+      "The crew helps in races too: each crew pet adds (its rating &minus; " + C.CREW_RACE.from + ") &divide; " + C.CREW_RACE.per + " to every stat of the pet racing, more for a friend. Train more pets to build a stronger crew."])) +
     sec("Mood and treats", li([
       C.MOODS.join(", ") + ". Training gains go from x" + T.mood[0] + " to x" + T.mood[4] + ", and race speed a little.",
       "A <b>treat</b> costs " + n(T.treatCost) + " shells and lifts mood one step. One a day per pet.",
@@ -334,12 +346,13 @@ function guideHtml() {
         "In the Casino, a stat the picked distance doesn&rsquo;t use is greyed out."])) +
     sec("Ranks and limits", li([
       "Rank comes from the average of the five stats: " + C.RANKS.slice(1).map(r => r[0] + ' ' + r[1]).join(", ") + ".",
-      "Each stat can grow " + n(C.RACE.grow) + " past the species&rsquo; usual value, up to " + C.RACE.statMax + ".",
+      "Every pet can reach " + n(C.RACE.statMax) + " in every stat. Rarer pets start higher and train faster: " +
+        C.PET_BINS.map((b, i) => b.name + " " + n(Math.round(C.GROWTH.tier[i] * 100) + "%")).join(", ") + " of each point.",
+      "Training slows near the top. Each point counts " + C.GROWTH.bands.map(([at, r]) => n(Math.round(r * 100) + "%") + " from " + at).join(", ") + ".",
       "<b>Drowning</b> puts a pet&rsquo;s stats back to its species&rsquo; values. It keeps its tricks and its race record.",
       "If the dragon visits you again, it keeps the training and tricks you gave it. Every player's dragon is their own."])) +
     sec("Tricks", li([
-      n(C.TRICKS[0].cost) + " shells each. Two slots per pet; the second opens at rank " + rankAt(C.TRICK_SLOT2) + ".",
-      "A Legend Run can make a pet forget one: " + n(Math.round(C.TRICK_FORGET.chance * 100) + "%") + " a run. Teach it again here."]) +
+      n(C.TRICKS[0].cost) + " shells each. Two slots per pet; the second opens at rank " + rankAt(C.TRICK_SLOT2) + ". A pet keeps its tricks."]) +
       '<dl class="tg-tricks">' + C.TRICKS.map(t => '<dt>' + t.name + '</dt><dd>' + t.text + '</dd>').join("") + '</dl>') +
     sec("Purse races", li([
       "In the Casino. Your pet against five rivals from the class, some of them other players' pets. The top three get paid. Stats never change from a race.",

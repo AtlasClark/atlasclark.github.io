@@ -56,7 +56,7 @@ test("it comes at level 3 to 8 with stats raised to match", () => {
     { id: "s:old", at: "2026-11-01T10:00:00", kind: C.RACE_KIND, pet: 26, xp: 999, place: 1, d: [9, 9, 9, 9, 9] } ] };
   const start = dragon.dragonStart("Cleo", "2026-12-01"), st = race.statsOf(p, 26);
   assert.equal(st.races, 0, "an earlier visit's races don't count");
-  assert.deepEqual(st.st, st.base.map((b, i) => Math.min(b + start.d[i], b + C.RACE.grow, C.RACE.statMax)));
+  assert.deepEqual(st.st, st.base.map((b, i) => Math.min(b + start.d[i], C.RACE.statMax)));
 });
 
 test("its hoard: up to 10 tokens and 100 shells, paid once per visit, from DRAGON.since", async () => {
@@ -90,7 +90,8 @@ test("the dragon's aura: +5 on every stat of the owner's racing pets, odds inclu
   p.pets[26] = 0; model.dataChanged();
   const lit = shop.raceSetup(p, 3), f = lit.field[lit.mine];
   assert.ok(f.aura, "my lane glows");
-  assert.deepEqual(f.st, mine.st.map(v => Math.min(C.RACE.statMax, v + D.aura)), "+aura on every stat");
+  const crew = lit.crew || 0;                                                      /* the dragon joins the crew too (rev 1.62.0) */
+  assert.deepEqual(f.st, mine.st.map(v => Math.min(C.RACE.statMax, Math.round((v + D.aura + crew) * 10) / 10)), "+aura (and the crew) on every stat");
   assert.deepEqual(lit.field.filter(x => !x.me).map(x => x.st), plain.field.filter(x => !x.me).map(x => x.st), "the rivals are the same");
   assert.ok(lit.odds.win[lit.mine] > plain.odds.win[plain.mine], "better odds, so the payout is fair");
   assert.deepEqual(race.statsOf(p, 3).st, plain.me.st, "nothing is kept on the pet");
@@ -107,7 +108,7 @@ test("the dragon keeps its training and tricks from visit to visit (rev 1.57.3)"
   S.participants = [p]; model.dataChanged();
   assert.equal(dragon.dragonArrival(p), second, "on its second visit");
   const st = race.statsOf(p, 26), start = dragon.dragonStart(p.name, second).d, base = race.baseStats(26);
-  assert.equal(st.st[1], Math.min(race.statsOf(p, 26).cap[1], base[1] + start[1] + 3), "the first visit's training stays");
+  assert.equal(st.st[1], Math.min(race.statsOf(p, 26).cap[1], Math.round(race.growBy(base[1] + start[1], 3))), "the first visit's training stays (rev 1.62.0: slower near the top)");
   assert.deepEqual(st.tricks, ["wind", ""], "its trick stays");
   assert.equal(st.races, 0, "the race record is per visit");
   /* another player's dragon: their own training only (spends live in each player's own file) */

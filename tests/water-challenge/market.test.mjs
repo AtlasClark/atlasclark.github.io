@@ -145,7 +145,7 @@ test("pet power ranking: strongest racers first, as they stood on the day", asyn
   const ben = { name: "Ben", color: "#222222", entries: [], pets: { 2: 1 }, graves: { 2: 1 }, spends: [r("b1", 2, "2026-11-20T10:00:00", [9, 9, 9, 9, 9])] };
   S.participants = [ada, ben]; model.dataChanged();
   const race0 = await import(pathToFileURL(path.join(TOOL, "js/race.js")));
-  const pw = (k, d) => race0.rating(race0.baseStats(k).map((b, i) => Math.min(C.RACE.statMax, Math.max(b - C.RACE.drop, Math.min(b + C.RACE.grow, b + d[i])))));
+  const pw = (k, d) => race0.rating(race0.baseStats(k).map((b, i) => Math.min(C.RACE.statMax, Math.max(b - C.RACE.drop, b + d[i]))));
   const on21 = shop.petRanking("2026-11-21");
   const p0 = pw(0, [5, 5, 5, 5, 5]), p1 = pw(1, [0, 0, 0, 0, 0]);
   assert.deepEqual(on21.map(x => x.p.name + x.k + ":" + x.power), (p0 >= p1 ? ["Ada0:" + p0, "Ada1:" + p1] : ["Ada1:" + p1, "Ada0:" + p0]),

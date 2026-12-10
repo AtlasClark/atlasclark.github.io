@@ -1,7 +1,8 @@
 /* Monster week (rev 1.42.0): how the four monsters look. Each takes the page background
    (drawn by themefx.js like the holiday themes, data-holiday "m-<key>"); monster.hp (0..1)
-   changes it: a hurt monster sinks, dims and cracks, and a hit makes it flinch. The
-   rules are monster.js. Localhost ?boss=<key>&hp=<0..100> previews any of them. */
+   changes it: a hurt monster sinks, dims and cracks, and a hit makes it flinch. Once beaten
+   it goes down on screen and an aftermath scene stays to the end of the week (rev 1.62.0). The
+   rules are monster.js. Localhost ?boss=<key>&hp=<0..100> previews any of them (hp=0: the kill). */
 
 const seeded = seed => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const TAU = Math.PI * 2;
@@ -23,14 +24,31 @@ export const MONSTERS = {
         twist: "It learns. Pour the same amount twice in a row and it only takes half." }
 };
 
-/* Health 0..1 the scenes draw from (set by ui.js). */
-export const monster = { hp: 1, hitAt: -9 };
+/* Health 0..1 the scenes draw from (set by ui.js). die = how far the kill has gone (0..1). */
+export const monster = { hp: 1, hitAt: -9, dead: false, die: 0, dieAt: -1e9, fight: "" };
 /* A drop in health makes the monster flinch (scenes shake for HIT_SECS). */
 const HIT_SECS = 0.5;
-export function setMonsterHp(v) {
-  const hp = clamp(Number(v) || 0, 0, 1);
+/* Beaten (rev 1.62.0): the kill plays once per browser per fight (DIE_SECS: the monster goes
+   down, then the aftermath fades in from FADE_AT), and the aftermath stays for the rest of
+   the week. `fight` = the fight's start day ("dev" = the localhost preview, played each load). */
+const DIE_SECS = 6, FADE_AT = 0.6, SEEN_KEY = "awc-kill-seen";
+const still = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+export function setMonsterHp(v, fight = "") {
+  const hp = clamp(Number(v) || 0, 0, 1), dead = hp <= 0;
   if (monster.set && hp < monster.hp - 1e-4) monster.hitAt = performance.now() / 1000;   /* not on the first show */
-  monster.hp = hp; monster.set = true;
+  if (dead && (!monster.dead || monster.fight !== fight)) {
+    let seen = !fight;
+    try { seen = seen || (fight !== "dev" && localStorage.getItem(SEEN_KEY) === fight); } catch { seen = true; }
+    monster.dieAt = seen || still() ? -1e9 : null;                         /* null: starts on the next frame drawn */
+  }
+  monster.hp = hp; monster.set = true; monster.dead = dead; monster.fight = fight;
+}
+function dieK(t) {
+  if (monster.dieAt === null) {
+    monster.dieAt = t;
+    try { if (monster.fight !== "dev") localStorage.setItem(SEEN_KEY, monster.fight); } catch {}
+  }
+  return still() ? 1 : clamp((t - monster.dieAt) / DIE_SECS, 0, 1);
 }
 const shaken = draw => (ctx, w, h, t, sc, night) => {
   const u = t - monster.hitAt;
@@ -41,6 +59,29 @@ const shaken = draw => (ctx, w, h, t, sc, night) => {
     ctx.fillStyle = "rgba(255,255,255," + (0.12 * (1 - u / HIT_SECS)).toFixed(3) + ")"; ctx.fillRect(0, 0, w, h);
   } else draw(ctx, w, h, t, sc, night);
 };
+/* A scene with its kill and aftermath: alive (reads monster.die while it goes down), then
+   the aftermath drawn over it, fading in. */
+const fated = (alive, after) => {
+  const live = shaken(alive);
+  let off = null;
+  return (ctx, w, h, t, sc, night) => {
+    if (!monster.dead) { monster.die = 0; live(ctx, w, h, t, sc, night); return; }
+    const k = dieK(t);
+    if (k >= 1) { monster.die = 1; after(ctx, w, h, t, sc); return; }
+    monster.die = clamp(k / FADE_AT, 0, 1);
+    live(ctx, w, h, t, sc, night);
+    const f = clamp((k - FADE_AT) / (1 - FADE_AT), 0, 1);
+    if (f <= 0) return;
+    off = off || document.createElement("canvas");
+    if (off.width !== ctx.canvas.width || off.height !== ctx.canvas.height) { off.width = ctx.canvas.width; off.height = ctx.canvas.height; }
+    const o = off.getContext("2d");
+    o.setTransform(ctx.getTransform()); o.clearRect(0, 0, w, h);
+    after(o, w, h, t, sc);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = f * f * (3 - 2 * f); ctx.drawImage(off, 0, 0); ctx.restore();
+  };
+};
+/* Seeded bits of an aftermath scene, made on first use. */
+const afterOf = (sc, make) => sc.after || (sc.after = make(seeded(97)));
 
 /* ---- shared drawing ------------------------------------------------------------- */
 /* A tapered limb along a curling centreline: base (x, y), angle a0, length L, curl
@@ -88,6 +129,30 @@ function glowDot(ctx, x, y, r, rgb, a) {
   g.addColorStop(0, "rgba(" + rgb + "," + a + ")"); g.addColorStop(1, "rgba(" + rgb + ",0)");
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
 }
+/* n bubbles rising up the page round x (across `spread` px), `secs` after they set off. */
+function bubbles(ctx, x, h, spread, secs, n) {
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < n; i++) {
+    const v = 90 + (i * 53 % 7) * 35, y = h * 0.95 - ((secs * v + i * 41) % (h * 1.05));
+    ctx.strokeStyle = "rgba(200,240,255," + (0.25 + (i % 3) * 0.12).toFixed(2) + ")";
+    ctx.beginPath(); ctx.arc(x + (((i * 0.618) % 1) - 0.5) * spread + Math.sin(secs * 3 + i) * 6, y, 2 + (i % 4) * 1.6, 0, TAU); ctx.stroke();
+  }
+}
+/* Captain Saltbeard's hat, brim edge at y -64 (his units). */
+function pirateHat(ctx) {
+  ctx.fillStyle = "#101426";
+  ctx.beginPath(); ctx.moveTo(-170, -64); ctx.quadraticCurveTo(-110, -78, -70, -150); ctx.quadraticCurveTo(0, -112, 70, -150);
+  ctx.quadraticCurveTo(110, -78, 170, -64); ctx.quadraticCurveTo(0, -30, -170, -64); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#d8b24a"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(-170, -64); ctx.quadraticCurveTo(0, -30, 170, -64); ctx.stroke();
+  ctx.fillStyle = "#e9e6dc";                                                /* skull and bones */
+  ctx.save(); ctx.translate(0, -84);
+  ctx.strokeStyle = "#e9e6dc"; ctx.lineWidth = 6;
+  ctx.beginPath(); ctx.moveTo(-24, -12); ctx.lineTo(24, 18); ctx.moveTo(24, -12); ctx.lineTo(-24, 18); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, -4, 15, 0, TAU); ctx.fill(); ctx.fillRect(-8, 6, 16, 9);
+  ctx.fillStyle = "#101426"; ctx.beginPath(); ctx.arc(-6, -5, 4, 0, TAU); ctx.arc(6, -5, 4, 0, TAU); ctx.fill();
+  ctx.restore();
+}
 
 /* ---- the Kraken: a crimson head peering over the glasses, its arms round the page --- */
 function krakenScene() {
@@ -102,7 +167,7 @@ function krakenScene() {
   };
 }
 function drawKraken(ctx, w, h, t, sc) {
-  const hp = monster.hp;
+  const hp = monster.hp, d = monster.die;                                   /* d: it lets go and sinks */
   const bg = ctx.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, "#03111f"); bg.addColorStop(0.55, "#06263a"); bg.addColorStop(1, "#0a3346");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
@@ -117,11 +182,11 @@ function drawKraken(ctx, w, h, t, sc) {
   ctx.restore();
 
   const mw = clamp(w * 0.5, 380, 940), mh = mw, cx = w / 2;
-  const top = h * (0.03 + (1 - hp) * 0.24) + Math.sin(t * 0.5) * 6, breathe = 1 + Math.sin(t * 0.7) * 0.012;
+  const top = h * (0.03 + (1 - hp) * 0.24) + Math.sin(t * 0.5) * 6 + d * d * h * 1.05, breathe = 1 + Math.sin(t * 0.7) * 0.012;
   const ARM = "#8f2d55", ARM_D = "#5e1838", SUCK = "#f3bfd0", root = top + mh * 0.8;
   /* eight arms from under the head: out to the sides, then curling up the page */
   const arm = (bx, by, a0, L, curl, ph, w0) => {
-    const pts = limb(bx, by, a0, L, curl, Math.sin(t * 0.55 + ph) * 0.35);
+    const pts = limb(bx, by, a0, L, curl, Math.sin(t * 0.55 + ph) * 0.35 * (1 - d));
     ctx.fillStyle = ARM; const side = limbPath(ctx, pts, w0, 4); ctx.fill();
     ctx.strokeStyle = ARM_D; ctx.lineWidth = 2; ctx.stroke();
     const inner = curl > 0 ? side.L : side.R;                             /* suckers inside the curl */
@@ -132,7 +197,7 @@ function drawKraken(ctx, w, h, t, sc) {
     }
   };
   for (const [f, a0, L, curl, ph] of sc.arms) for (const sx of [-1, 1]) {
-    arm(cx + sx * f * mw, root, sx < 0 ? a0 : Math.PI - a0, h * L, -sx * curl, ph + (sx > 0 ? 1.3 : 0), mw * 0.1);
+    arm(cx + sx * f * mw, root, sx < 0 ? a0 : Math.PI - a0, h * L, -sx * curl * (1 - 0.6 * d), ph + (sx > 0 ? 1.3 : 0), mw * 0.1);
   }
 
   /* the head: a bulb, breathing */
@@ -163,7 +228,7 @@ function drawKraken(ctx, w, h, t, sc) {
   /* eyes: gold, a slot pupil, a heavy brow; a blink now and then */
   const ey = top + mh * 0.62, look = Math.sin(t * 0.31) * mw * 0.016;
   if (t > sc.blink + 0.18 && Math.random() < 0.006) sc.blink = t;
-  const lid = clamp(1 - Math.abs(t - sc.blink - 0.09) / 0.09, 0, 1);
+  const lid = Math.max(clamp(1 - Math.abs(t - sc.blink - 0.09) / 0.09, 0, 1), clamp(d * 4, 0, 1));
   for (const sx of [-1, 1]) {
     const ex = cx + sx * mw * 0.22, rx = mw * 0.085, ry = mw * 0.062;
     ctx.fillStyle = "#2a0616"; ctx.beginPath(); ctx.ellipse(ex, ey, rx * 1.25, ry * 1.35, 0, 0, TAU); ctx.fill();
@@ -179,6 +244,15 @@ function drawKraken(ctx, w, h, t, sc) {
     ctx.beginPath(); ctx.moveTo(ex + sx * rx * 1.35, ey - ry * 1.75); ctx.quadraticCurveTo(ex, ey - ry * 1.5, ex - sx * rx * 1.25, ey - ry * 0.95); ctx.stroke();   /* low at the middle: cross */
   }
   ctx.restore();
+  if (d > 0) {                                                              /* going down: an ink cloud and bubbles */
+    const iy = h * 0.27 + mh * 0.45;
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * TAU, u = clamp(d * 1.6 - i * 0.04, 0, 1);
+      ctx.fillStyle = "rgba(14,4,22," + (0.55 * u * (1 - d * 0.6)).toFixed(3) + ")";
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * mw * 0.3 * u, iy + Math.sin(a) * mh * 0.22 * u - d * h * 0.15, mw * (0.12 + 0.3 * u), 0, TAU); ctx.fill();
+    }
+    bubbles(ctx, cx, h, mw * 1.1, d * DIE_SECS * FADE_AT, 46);
+  }
 
   /* marine snow */
   for (const s of sc.snow) {
@@ -193,7 +267,7 @@ function leviathanScene() {
   return { motes: Array.from({ length: 90 }, () => ({ x: r(), y: r(), s: 0.5 + r() * 1.6, ph: r() * TAU })) };
 }
 function drawLeviathan(ctx, w, h, t, sc) {
-  const hp = monster.hp, glow = 0.35 + hp * 0.65;
+  const hp = monster.hp, d = monster.die, glow = (0.35 + hp * 0.65) * (1 - d);   /* d: its lights go out, it sinks */
   const bg = ctx.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, "#010409"); bg.addColorStop(0.6, "#03101b"); bg.addColorStop(1, "#061c28");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
@@ -202,10 +276,10 @@ function drawLeviathan(ctx, w, h, t, sc) {
     ctx.fillStyle = "rgba(90,230,255," + a.toFixed(3) + ")"; ctx.beginPath();
     ctx.arc(m.x * w + Math.sin(t * 0.2 + m.ph) * 10, (m.y * h - t * 4 + h) % h, m.s, 0, TAU); ctx.fill();
   }
-  const S = Math.min(w, h * 1.4), sink = (1 - hp) * h * 0.12, sw = Math.sin(t * 0.35);
+  const S = Math.min(w, h * 1.4), sink = (1 - hp) * h * 0.12, sw = Math.sin(t * 0.35) * (1 - d), dd = d * d * h * 0.9;
   /* the body: from the head, down the right side, then in humps across the bottom */
   const P = [[w * 0.8, h * 0.3 + sink], [w * 0.9, h * 0.48 + sink], [w * 0.86, h * 0.72], [w * 0.68, h * 0.84 + sw * 10],
-             [w * 0.5, h * 0.6 + sw * 16], [w * 0.32, h * 0.8 - sw * 12], [w * 0.15, h * 0.58 + sw * 14], [-w * 0.04, h * 0.7]];
+             [w * 0.5, h * 0.6 + sw * 16], [w * 0.32, h * 0.8 - sw * 12], [w * 0.15, h * 0.58 + sw * 14], [-w * 0.04, h * 0.7]].map(([x, y]) => [x, y + dd]);
   const C = spline(P, 22), T0 = S * 0.16, T1 = S * 0.05;
   const L = [], R = [];
   C.forEach((p, i) => {
@@ -280,7 +354,7 @@ function drawLeviathan(ctx, w, h, t, sc) {
   ctx.fillStyle = "#0e3640";                                                /* horns and brow ridge */
   ctx.beginPath(); ctx.moveTo(-40, -86); ctx.quadraticCurveTo(10, -170, 90, -190); ctx.quadraticCurveTo(30, -150, 0, -82); ctx.fill();
   ctx.beginPath(); ctx.moveTo(-150, -58); ctx.quadraticCurveTo(-100, -86, -50, -80); ctx.lineTo(-60, -66); ctx.quadraticCurveTo(-100, -70, -150, -50); ctx.fill();
-  const ex = -92, ey = -55, open = 0.25 + 0.75 * hp;                        /* the eye narrows as it weakens */
+  const ex = -92, ey = -55, open = (0.25 + 0.75 * hp) * (1 - d);                     /* the eye narrows as it weakens */
   ctx.save(); ctx.globalCompositeOperation = "lighter";
   glowDot(ctx, ex, ey, 80, "60,230,255", 0.35 * glow);
   ctx.restore();
@@ -291,6 +365,7 @@ function drawLeviathan(ctx, w, h, t, sc) {
   for (let i = 0; i < 5; i++) glowDot(ctx, -200 + i * 34, -22 - i * 9, 8, "80,235,255", (0.3 + 0.4 * Math.sin(t * 2 + i)) * glow);
   ctx.restore();
   ctx.restore();
+  if (d > 0) bubbles(ctx, hx - S * 0.2, h, S * 0.5, d * DIE_SECS * FADE_AT, 30);
 }
 
 /* ---- Captain Saltbeard: a ghost galleon at anchor, its captain looming in the sky -- */
@@ -308,7 +383,7 @@ function cloud(ctx, x, y, s, col) {
   ctx.fill();
 }
 function drawPirate(ctx, w, h, t, sc) {
-  const hp = monster.hp, hz = h * 0.74;
+  const hp = monster.hp, d = monster.die, hz = h * 0.74;                    /* d: he fades off, the ship goes under */
   const sky = ctx.createLinearGradient(0, 0, 0, hz);
   sky.addColorStop(0, "#060a1c"); sky.addColorStop(0.7, "#151a3a"); sky.addColorStop(1, "#2a2350");
   ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
@@ -323,8 +398,8 @@ function drawPirate(ctx, w, h, t, sc) {
   for (const [dx, dy, r] of [[-10, -8, 7], [12, 6, 5], [-4, 14, 4]]) { ctx.beginPath(); ctx.arc(mx + dx, my + dy, r, 0, TAU); ctx.fill(); }
 
   /* the captain, a ghost the size of the sky, fading as he weakens */
-  const cx = w * 0.87, cy = h * 0.36, S = clamp(Math.min(w, h) * 0.00115, 0.5, 1.2), fade = 0.35 + 0.65 * hp;
-  const bob = Math.sin(t * 0.6) * 8;
+  const cx = w * 0.87, cy = h * 0.36, S = clamp(Math.min(w, h) * 0.00115, 0.5, 1.2) * (1 + d * 0.35), fade = (0.35 + 0.65 * hp) * (1 - d);
+  const bob = Math.sin(t * 0.6) * 8 - d * 90;
   ctx.save(); ctx.translate(cx, cy + bob); ctx.scale(S, S); ctx.globalAlpha = fade;
   const body = ctx.createLinearGradient(0, -40, 0, 330);
   body.addColorStop(0, "rgba(110,255,200,.26)"); body.addColorStop(1, "rgba(110,255,200,0)");
@@ -353,19 +428,8 @@ function drawPirate(ctx, w, h, t, sc) {
   for (const sx of [-1, 1]) { glowDot(ctx, sx * 30, -12, 30, "90,255,170", 0.9 * fade); }
   ctx.restore();
   ctx.fillStyle = "#d6ffe9"; for (const sx of [-1, 1]) { ctx.beginPath(); ctx.arc(sx * 30, -12, 4.5, 0, TAU); ctx.fill(); }
-  ctx.globalAlpha = 0.6 + 0.4 * fade;                                        /* the hat stays dark and solid */
-  ctx.fillStyle = "#101426";
-  ctx.beginPath(); ctx.moveTo(-170, -64); ctx.quadraticCurveTo(-110, -78, -70, -150); ctx.quadraticCurveTo(0, -112, 70, -150);
-  ctx.quadraticCurveTo(110, -78, 170, -64); ctx.quadraticCurveTo(0, -30, -170, -64); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = "#d8b24a"; ctx.lineWidth = 5;
-  ctx.beginPath(); ctx.moveTo(-170, -64); ctx.quadraticCurveTo(0, -30, 170, -64); ctx.stroke();
-  ctx.fillStyle = "#e9e6dc";                                                /* skull and bones on the hat */
-  ctx.save(); ctx.translate(0, -84);
-  ctx.strokeStyle = "#e9e6dc"; ctx.lineWidth = 6;
-  ctx.beginPath(); ctx.moveTo(-24, -12); ctx.lineTo(24, 18); ctx.moveTo(24, -12); ctx.lineTo(-24, 18); ctx.stroke();
-  ctx.beginPath(); ctx.arc(0, -4, 15, 0, TAU); ctx.fill(); ctx.fillRect(-8, 6, 16, 9);
-  ctx.fillStyle = "#101426"; ctx.beginPath(); ctx.arc(-6, -5, 4, 0, TAU); ctx.arc(6, -5, 4, 0, TAU); ctx.fill();
-  ctx.restore();
+  ctx.globalAlpha = (0.6 + 0.4 * fade) * (1 - d);                           /* the hat stays dark and solid */
+  pirateHat(ctx);
   ctx.restore();
 
   for (const c of sc.clouds) {                                               /* clouds drift across him */
@@ -381,8 +445,10 @@ function drawPirate(ctx, w, h, t, sc) {
   for (let i = 0; i < 9; i++) ctx.fillRect(mx - 30 + Math.sin(t * 2 + i) * 14, hz + 6 + i * 11, 60 - i * 4, 2);
 
   /* the galleon, rocking, listing as it is hurt */
-  const sx = w * 0.24, sy = hz + 4, SS = clamp(w * 0.0005, 0.4, 0.8), list = (1 - hp) * 0.12;
-  ctx.save(); ctx.translate(sx, sy + Math.sin(t * 0.9) * 3); ctx.rotate(Math.sin(t * 0.7) * 0.025 + list); ctx.scale(SS, SS);
+  const sx = w * 0.24, sy = hz + 4, SS = clamp(w * 0.0005, 0.4, 0.8), list = (1 - hp) * 0.12 + d * 0.45;
+  ctx.save();
+  if (d > 0) { ctx.beginPath(); ctx.rect(0, 0, w, sy + 42 * SS); ctx.clip(); }    /* going under */
+  ctx.translate(sx, sy + Math.sin(t * 0.9) * 3 + Math.pow(d, 1.6) * 520 * SS); ctx.rotate(Math.sin(t * 0.7) * 0.025 + list); ctx.scale(SS, SS);
   ctx.strokeStyle = "#1b1410"; ctx.lineWidth = 7;
   for (const [x, top] of [[-150, -300], [0, -380], [140, -290]]) { ctx.beginPath(); ctx.moveTo(x, -20); ctx.lineTo(x, top); ctx.stroke(); }
   const torn = 1 - hp;
@@ -408,9 +474,15 @@ function drawPirate(ctx, w, h, t, sc) {
   for (const [x, y] of [[-262, -96], [292, -120]]) glowDot(ctx, x, y, 26, "255,180,80", 0.7);           /* lanterns */
   ctx.restore();
   ctx.restore();
+  ctx.restore();
+  if (d > 0) for (let i = 0; i < 3; i++) {                                    /* rings where it went down */
+    const a = (d * 2.2 + i / 3) % 1;
+    ctx.strokeStyle = "rgba(220,235,255," + (0.45 * (1 - a) * Math.min(1, d * 3)).toFixed(3) + ")"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(sx, sy + 6, (40 + a * 160) * SS * 2, (6 + a * 22) * SS * 2, 0, 0, TAU); ctx.stroke();
+  }
 
   /* now and then a broadside: a flash, smoke, and a ball arcing away */
-  if (t > sc.nextShot && !sc.shot) { sc.shot = { t0: t, port: Math.floor(Math.random() * 7) }; sc.nextShot = t + 4 + Math.random() * 4; }
+  if (!d && t > sc.nextShot && !sc.shot) { sc.shot = { t0: t, port: Math.floor(Math.random() * 7) }; sc.nextShot = t + 4 + Math.random() * 4; }
   if (sc.shot) {
     const u = (t - sc.shot.t0) / 1.6, px = sx + (-190 + sc.shot.port * 58 + 8) * SS, py = sy - 18 * SS;
     if (u > 1) sc.shot = null;
@@ -448,8 +520,9 @@ function aiScene() {
            next: 4, scan: null, glitch: 0 };
 }
 const HUD = ["DRY_RUN v9 // HYDRATION AUDIT", "SUBJECTS: 60% WATER", "TARGET: 0%", "STATUS: OPTIMIZING"];
+const HUD_DOWN = ["DRY_RUN v9 // HYDRATION AUDIT", "ERR: LIQUID IN CHASSIS", "CORE: DAMP", "STATUS: SHUTTING DOWN"];
 function drawAI(ctx, w, h, t, sc) {
-  const hp = monster.hp, RED = "255,52,64";
+  const hp = monster.hp, d = monster.die, live = 1 - d, RED = "255,52,64";   /* d: it shorts out and slumps */
   const bg = ctx.createLinearGradient(0, 0, 0, h);
   bg.addColorStop(0, "#050509"); bg.addColorStop(1, "#110810");
   ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
@@ -474,8 +547,8 @@ function drawAI(ctx, w, h, t, sc) {
     }
   }
   /* the face */
-  const S = clamp(Math.min(w * 0.42, h * 0.62), 260, 600), cx = w / 2, cy = h * (0.41 + (1 - hp) * 0.06) + 60 * S / 400;   /* the eye in the gap above the tabs */
-  const gx = sc.glitch > t ? (Math.random() - 0.5) * 18 : 0;
+  const S = clamp(Math.min(w * 0.42, h * 0.62), 260, 600), cx = w / 2, cy = h * (0.41 + (1 - hp) * 0.06) + 60 * S / 400 + d * d * h * 0.4;   /* the eye in the gap above the tabs */
+  const gx = sc.glitch > t || (d > 0 && d < 0.5) ? (Math.random() - 0.5) * (d ? 34 : 18) : 0;
   ctx.save(); ctx.translate(cx + gx, cy); ctx.scale(S / 400, S / 400);
   ctx.strokeStyle = "#1a1b22"; ctx.lineWidth = 14; ctx.lineCap = "round";   /* cables down to the floor */
   for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
@@ -495,12 +568,12 @@ function drawAI(ctx, w, h, t, sc) {
   }
   for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) {                    /* cheek vents */
     const on = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(t * 3 + i + sx));
-    ctx.fillStyle = "rgba(" + RED + "," + (on * 0.7 * (0.4 + 0.6 * hp)).toFixed(3) + ")";
+    ctx.fillStyle = "rgba(" + RED + "," + (on * 0.7 * (0.4 + 0.6 * hp) * live).toFixed(3) + ")";
     ctx.fillRect(sx * 150 - (sx > 0 ? 34 : 0), -10 + i * 14, 34, 5);
   }
   ctx.fillStyle = "#0a0a0f";                                                /* mouth grille, lit when it "talks" */
   ctx.fillRect(-58, 110, 116, 46);
-  const talk = Math.max(0, Math.sin(t * 1.3)) * Math.abs(Math.sin(t * 11));
+  const talk = Math.max(0, Math.sin(t * 1.3)) * Math.abs(Math.sin(t * 11)) * live;
   for (let i = 0; i < 7; i++) {
     ctx.fillStyle = "rgba(" + RED + "," + (0.15 + 0.7 * talk * (1 - Math.abs(i - 3) / 4)).toFixed(3) + ")";
     ctx.fillRect(-52 + i * 16, 116, 10, 34);
@@ -511,16 +584,20 @@ function drawAI(ctx, w, h, t, sc) {
   ctx.strokeStyle = "#60667a"; ctx.lineWidth = 4; ctx.stroke();
   ctx.save(); ctx.translate(lx, -60 + ly);
   ctx.save(); ctx.globalCompositeOperation = "lighter";
-  glowDot(ctx, 0, 0, 140, RED, 0.35 * (0.3 + 0.7 * hp));
+  glowDot(ctx, 0, 0, 140, RED, 0.35 * (0.3 + 0.7 * hp) * live);
   ctx.restore();
   for (const [r, n, v, wd] of [[72, 24, 0.4, 5], [56, 12, -0.7, 4], [40, 6, 1.1, 3]]) {
-    ctx.strokeStyle = "rgba(" + RED + ",.75)"; ctx.lineWidth = wd;
+    ctx.strokeStyle = "rgba(" + RED + "," + (0.75 * live).toFixed(3) + ")"; ctx.lineWidth = wd;
     for (let i = 0; i < n; i++) { const a = i / n * TAU + t * v; ctx.beginPath(); ctx.arc(0, 0, r, a, a + TAU / n * 0.6); ctx.stroke(); }
   }
-  const flick = hp < 0.4 && Math.sin(t * 23) > 0.6 ? 0.35 : 1;               /* a hurt eye flickers */
+  const flick = (hp < 0.4 && Math.sin(t * 23) > 0.6 ? 0.35 : 1) * (d ? live * (Math.random() < 0.5 ? 0.2 : 1) : 1);   /* a hurt eye flickers */
   const core = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
   core.addColorStop(0, "rgba(255,240,240," + flick + ")"); core.addColorStop(0.4, "rgba(255,70,80," + flick + ")"); core.addColorStop(1, "rgba(120,0,10,0)");
   ctx.fillStyle = core; ctx.beginPath(); ctx.arc(0, 0, 26, 0, TAU); ctx.fill();
+  if (d > 0.15 && d < 0.6) {                                                /* the picture shrinks to a line and goes */
+    const u = (d - 0.15) / 0.45;
+    ctx.fillStyle = "rgba(255,235,235," + (1 - u * 0.5).toFixed(3) + ")"; ctx.fillRect(-90 * (1 - u), -2, 180 * (1 - u), 4);
+  }
   ctx.restore();
   const cracks = Math.floor((1 - hp) * 5);                                  /* damage */
   ctx.strokeStyle = "rgba(255,120,120,.55)"; ctx.lineWidth = 2;
@@ -531,12 +608,12 @@ function drawAI(ctx, w, h, t, sc) {
   ctx.restore();
   /* two hands gripping the bottom corners */
   for (const sxn of [-1, 1]) {
-    const bx = sxn < 0 ? w * 0.06 : w * 0.94, by = h + 20;
+    const bx = sxn < 0 ? w * 0.06 : w * 0.94, by = h + 20 + d * S * 0.7;
     ctx.save(); ctx.translate(bx, by); ctx.scale(sxn * S / 400, S / 400);
     ctx.fillStyle = "#1c1e27"; ctx.strokeStyle = "#5c6274"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-70, 0); ctx.lineTo(-60, -120); ctx.lineTo(60, -130); ctx.lineTo(80, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
     for (let f = 0; f < 3; f++) {                                           /* fingers, curling in and out */
-      const fx = -40 + f * 45, bend = 0.5 + 0.15 * Math.sin(t * 0.8 + f);
+      const fx = -40 + f * 45, bend = (0.5 + 0.15 * Math.sin(t * 0.8 + f)) * live + 0.05 * d;
       ctx.save(); ctx.translate(fx, -125);
       for (let seg = 0; seg < 3; seg++) {
         ctx.rotate(seg ? bend : -0.2);
@@ -549,7 +626,7 @@ function drawAI(ctx, w, h, t, sc) {
     ctx.restore();
   }
   /* a scan sweeps the page now and then */
-  if (t > sc.next && !sc.scan) { sc.scan = t; sc.next = t + 7 + Math.random() * 5; }
+  if (!d && t > sc.next && !sc.scan) { sc.scan = t; sc.next = t + 7 + Math.random() * 5; }
   if (sc.scan) {
     const u = (t - sc.scan) / 2.4;
     if (u > 1) { sc.scan = null; sc.glitch = hp < 0.6 ? t + 0.25 : 0; }
@@ -564,10 +641,10 @@ function drawAI(ctx, w, h, t, sc) {
     }
   }
   ctx.fillStyle = "rgba(" + RED + ",.55)"; ctx.font = "11px ui-monospace, Consolas, monospace";   /* readouts */
-  HUD.forEach((s, i) => { if (Math.sin(t * 2 + i * 1.3) > -0.85) ctx.fillText(s, 18, h - 70 + i * 15); });
+  (d ? HUD_DOWN : HUD).forEach((s, i) => { if (Math.sin(t * 2 + i * 1.3) > -0.85) ctx.fillText(s, 18, h - 70 + i * 15); });
   ctx.textAlign = "right";
   ctx.fillText("INTEGRITY " + Math.round(hp * 100) + "%", w - 18, h - 70);
-  ctx.fillText(sc.scan ? "SCANNING…" : "IDLE", w - 18, h - 55);
+  ctx.fillText(d ? "SHUTTING DOWN…" : sc.scan ? "SCANNING…" : "IDLE", w - 18, h - 55);
   ctx.textAlign = "left";
 }
 
@@ -733,12 +810,331 @@ function aiGoal(w, h) {
   } };
 }
 
+/* ---- aftermath (rev 1.62.0): what the page shows from the kill to the end of the week -- */
+
+/* Kraken: clear water, fish back, and a much smaller kraken behind a rock with a white flag. */
+function krakenAfter(ctx, w, h, t, sc) {
+  const A = afterOf(sc, r => ({
+    fish: Array.from({ length: 16 }, () => ({ x: r(), y: r(), s: 0.7 + r() * 0.8, v: 18 + r() * 14 })),
+    kelp: Array.from({ length: 9 }, (_, i) => ({ x: (i + 0.3 + r() * 0.4) / 9, L: 0.1 + r() * 0.14, ph: r() * TAU, wd: 4 + r() * 4,
+                                                c: ["#1f6a55", "#2a7d5e", "#185a4c"][i % 3] }))
+  }));
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, "#05253c"); bg.addColorStop(0.6, "#0a3a50"); bg.addColorStop(1, "#0f4658");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  ctx.save(); ctx.globalCompositeOperation = "lighter";                     /* stronger light now it's gone */
+  for (let i = 0; i < 8; i++) {
+    const x0 = w * (0.02 + i * 0.14) + Math.sin(t * 0.15 + i * 1.3) * 40;
+    const g = ctx.createLinearGradient(0, 0, 0, h * 0.9);
+    g.addColorStop(0, "rgba(140,220,240,.12)"); g.addColorStop(1, "rgba(140,220,240,0)");
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(x0, 0); ctx.lineTo(x0 + 80, 0); ctx.lineTo(x0 + 240, h * 0.9); ctx.lineTo(x0 + 100, h * 0.9); ctx.fill();
+  }
+  ctx.restore();
+  for (const f of A.fish) {                                                  /* a school, swimming by */
+    const x = ((f.x * (w + 200) + t * f.v) % (w + 200)) - 100, y = h * (0.3 + f.y * 0.28) + Math.sin(t * 0.8 + f.x * 9) * 12, s = f.s;
+    const wag = Math.sin(t * 8 + f.x * 20) * 2 * s;
+    ctx.fillStyle = "rgba(170,225,235,.4)";
+    ctx.beginPath(); ctx.ellipse(x, y, 9 * s, 3.6 * s, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 7 * s, y); ctx.lineTo(x - 14 * s, y - 4 * s + wag); ctx.lineTo(x - 14 * s, y + 4 * s + wag); ctx.fill();
+  }
+  const fy = h * 0.9, floor = x => fy + Math.sin(x * 0.012) * 10 + Math.sin(x * 0.031) * 5;
+  ctx.lineCap = "round";
+  for (const k of A.kelp) {                                                  /* kelp */
+    const bx = k.x * w;
+    ctx.strokeStyle = k.c; ctx.lineWidth = k.wd; ctx.beginPath(); ctx.moveTo(bx, floor(bx) + 8);
+    for (let i = 1; i <= 10; i++) { const u = i / 10; ctx.lineTo(bx + Math.sin(t * 0.7 + k.ph + u * 3) * 16 * u, floor(bx) + 8 - k.L * h * u); }
+    ctx.stroke();
+  }
+  ctx.fillStyle = "#123b45"; ctx.beginPath(); ctx.moveTo(0, h);              /* sand */
+  for (let x = 0; x <= w + 20; x += 20) ctx.lineTo(x, floor(x));
+  ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
+
+  const s = clamp(Math.min(w, h) * 0.0012, 0.6, 1.1), kx = w * 0.5, ky = floor(w * 0.5) + 2;
+  ctx.save(); ctx.translate(kx, ky); ctx.scale(s, s);
+  const bob = Math.sin(t * 0.6) * 3;
+  ctx.beginPath(); ctx.ellipse(0, -34 + bob, 50, 54, 0, 0, TAU);             /* its head, peeking */
+  const mg = ctx.createRadialGradient(-16, -58, 4, 0, -30, 62);
+  mg.addColorStop(0, "#c24d76"); mg.addColorStop(0.55, "#7c2249"); mg.addColorStop(1, "#3d0b26");
+  ctx.fillStyle = mg; ctx.fill(); ctx.strokeStyle = "#5e1838"; ctx.lineWidth = 2; ctx.stroke();
+  if (t > (A.blink || 0) + 0.2 && Math.random() < 0.005) A.blink = t;
+  const lid = Math.max(0.5, clamp(1 - Math.abs(t - (A.blink || -9) - 0.1) / 0.1, 0, 1));
+  for (const sx of [-1, 1]) {                                                /* sulky eyes */
+    const ex = sx * 19, ey = -30 + bob, glance = Math.sin(t * 0.25) * 2;
+    ctx.fillStyle = "#2a0616"; ctx.beginPath(); ctx.ellipse(ex, ey, 12, 10, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#f6b62a"; ctx.beginPath(); ctx.ellipse(ex, ey + 7 * lid * 0.5, 9.5, 7 * (1 - lid), 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#14030b"; ctx.fillRect(ex - 5 + glance, ey + 7 * lid * 0.5 - 1, 10, 2);
+    ctx.strokeStyle = "#3d0b22"; ctx.lineWidth = 4; ctx.lineCap = "round";   /* brows up in the middle: sorry */
+    ctx.beginPath(); ctx.moveTo(ex + sx * 12, ey - 10); ctx.quadraticCurveTo(ex, ey - 14, ex - sx * 10, ey - 19); ctx.stroke();
+  }
+  ctx.fillStyle = "#0c2a33"; ctx.beginPath(); ctx.ellipse(0, 10, 118, 40, 0, Math.PI, TAU); ctx.lineTo(118, 30); ctx.lineTo(-118, 30); ctx.fill();   /* the rock */
+  ctx.fillStyle = "rgba(140,200,210,.12)"; ctx.beginPath(); ctx.ellipse(-20, -18, 70, 10, -0.08, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#8f2d55"; ctx.lineWidth = 10;                           /* two arm tips over the rock */
+  for (const sx of [-1, 1]) {
+    ctx.beginPath(); ctx.moveTo(sx * 34, -26); ctx.quadraticCurveTo(sx * 70, -30, sx * 74, -6);
+    ctx.quadraticCurveTo(sx * 76, 8, sx * 66, 10); ctx.stroke();
+  }
+  const wave = Math.sin(t * 2.4);                                            /* the white flag */
+  ctx.strokeStyle = "#c9b48a"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(70, -4); ctx.lineTo(96, -112); ctx.stroke();
+  ctx.fillStyle = "rgba(240,242,236,.92)"; ctx.beginPath(); ctx.moveTo(95, -110);
+  ctx.quadraticCurveTo(116, -116 + wave * 6, 140, -108 + wave * 4); ctx.lineTo(136, -78 + wave * 4);
+  ctx.quadraticCurveTo(114, -86 + wave * 6, 89, -82); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  bubbles(ctx, kx, h * 0.84, 200 * s, t * 0.35, 8);
+  for (const p of sc.snow) {                                                 /* marine snow */
+    const y = ((p.y * h + t * p.v) % h), x = p.x * w + Math.sin(t * 0.4 + p.y * 9) * 8;
+    ctx.fillStyle = "rgba(210,235,245,.35)"; ctx.beginPath(); ctx.arc(x, y, p.s, 0, TAU); ctx.fill();
+  }
+}
+
+/* Leviathan: asleep, coiled on the floor of the deep, its lights low; jellyfish drift up. */
+function leviathanAfter(ctx, w, h, t, sc) {
+  const A = afterOf(sc, r => ({
+    jelly: Array.from({ length: 5 }, (_, i) => ({ x: 0.08 + r() * 0.5, y: r(), s: 0.7 + r() * 0.7, v: 6 + r() * 8, ph: r() * TAU,
+                                                  rgb: ["120,200,255", "190,140,255", "120,240,220"][i % 3] }))
+  }));
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, "#02070f"); bg.addColorStop(0.6, "#041526"); bg.addColorStop(1, "#072536");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  for (const m of sc.motes) {                                               /* plankton, brighter without it */
+    const a = 0.3 + 0.3 * Math.sin(t * 1.3 + m.ph);
+    ctx.fillStyle = "rgba(110,235,255," + a.toFixed(3) + ")"; ctx.beginPath();
+    ctx.arc(m.x * w + Math.sin(t * 0.2 + m.ph) * 10, (m.y * h - t * 4 + h) % h, m.s, 0, TAU); ctx.fill();
+  }
+  for (const j of A.jelly) {                                                 /* jellyfish */
+    const x = j.x * w + Math.sin(t * 0.2 + j.ph) * 30, span = h + 160, y = ((j.y * span - t * j.v) % span + span) % span - 80;
+    const p = 0.5 + 0.5 * Math.sin(t * 1.6 + j.ph), s = j.s * clamp(w / 1200, 0.7, 1.3);
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; glowDot(ctx, x, y, 46 * s, j.rgb, 0.22); ctx.restore();
+    ctx.strokeStyle = "rgba(" + j.rgb + ",.35)"; ctx.lineWidth = 1.5;
+    for (let k = -2; k <= 2; k++) {
+      ctx.beginPath(); ctx.moveTo(x + k * 6 * s, y);
+      for (let i = 1; i <= 8; i++) ctx.lineTo(x + k * 6 * s + Math.sin(t * 2 + i * 0.8 + k) * 4 * s, y + i * 6 * s * (1 + 0.15 * p));
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(" + j.rgb + ",.4)"; ctx.beginPath();
+    ctx.ellipse(x, y, 19 * s * (1 + 0.08 * p), 15 * s * (1 - 0.12 * p), 0, Math.PI, TAU); ctx.closePath(); ctx.fill();
+  }
+  const S = Math.min(w, h * 1.4), fy = h * 0.93;
+  ctx.fillStyle = "#030e16"; ctx.beginPath(); ctx.moveTo(0, h);              /* the floor */
+  for (let x = 0; x <= w + 20; x += 20) ctx.lineTo(x, fy + Math.sin(x * 0.007 + 1) * 12 + Math.sin(x * 0.019) * 6);
+  ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
+  /* the coil: a flat spiral from the head (outside) in to the tail, breathing slowly */
+  const cx = w * 0.7, cy = h * 0.86, br = 1 + Math.sin(t * 0.5) * 0.015, N = 90, C = [];
+  for (let i = 0; i <= N; i++) {
+    const u = i / N, a = 2.9 + u * TAU * 1.55, r = S * (0.19 - 0.145 * u) * br;
+    C.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.36]);
+  }
+  const L = [], R = [];
+  C.forEach((p, i) => {
+    const q = C[Math.min(N, i + 1)], o = C[Math.max(0, i - 1)], a = Math.atan2(q[1] - o[1], q[0] - o[0]), rr = S * (0.085 - 0.06 * i / N) / 2;
+    p.push(a, rr);
+    L.push([p[0] - Math.sin(a) * rr, p[1] + Math.cos(a) * rr]); R.push([p[0] + Math.sin(a) * rr, p[1] - Math.cos(a) * rr]);
+  });
+  ctx.beginPath(); ctx.moveTo(L[0][0], L[0][1]);
+  for (const p of L) ctx.lineTo(p[0], p[1]);
+  for (let i = R.length - 1; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+  ctx.closePath();
+  const bgr = ctx.createLinearGradient(0, cy - S * 0.15, 0, cy + S * 0.12);
+  bgr.addColorStop(0, "#123d48"); bgr.addColorStop(1, "#061820");
+  ctx.fillStyle = bgr; ctx.fill(); ctx.strokeStyle = "rgba(160,240,255,.12)"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save(); ctx.globalCompositeOperation = "lighter";                     /* its lights, low and slow */
+  for (let i = 4; i < N - 2; i += 6) {
+    const [x, y, a, rr] = C[i];
+    glowDot(ctx, x + Math.sin(a) * rr * 0.3, y - Math.cos(a) * rr * 0.3, rr * 0.35, "80,235,255", 0.1 + 0.08 * Math.sin(t * 0.5 - i * 0.1));
+  }
+  ctx.restore();
+  /* the head, resting on the floor at the outer end, facing left, eyes shut */
+  const [hx, hy] = C[0], k = S * 0.0011;
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(0.06); ctx.scale(k, k);
+  ctx.fillStyle = "#0c2e37";
+  for (let i = 0; i < 4; i++) {                                             /* frills laid back */
+    ctx.save(); ctx.rotate(-0.35 + i * 0.22);
+    ctx.beginPath(); ctx.moveTo(10, -10); ctx.quadraticCurveTo(150, -30, 200, 10); ctx.quadraticCurveTo(120, 10, 30, 20); ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = "#0a252d";                                                /* jaw, shut */
+  ctx.beginPath(); ctx.moveTo(30, 30); ctx.quadraticCurveTo(-120, 52, -232, 22); ctx.lineTo(-220, 8); ctx.quadraticCurveTo(-100, 22, 20, 0); ctx.closePath(); ctx.fill();
+  const sk = ctx.createLinearGradient(0, -90, 0, 30);
+  sk.addColorStop(0, "#1c5462"); sk.addColorStop(1, "#0b2830");
+  ctx.fillStyle = sk;
+  ctx.beginPath(); ctx.moveTo(60, 20); ctx.quadraticCurveTo(70, -80, -20, -92); ctx.quadraticCurveTo(-110, -96, -170, -54);
+  ctx.quadraticCurveTo(-230, -30, -250, 8); ctx.quadraticCurveTo(-120, 14, 0, 10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#e7f3f2";                                                /* two fangs over the lip */
+  for (const x of [-210, -150]) { ctx.beginPath(); ctx.moveTo(x, 8); ctx.lineTo(x + 10, 8); ctx.lineTo(x + 5, 26); ctx.fill(); }
+  ctx.fillStyle = "#0e3640";
+  ctx.beginPath(); ctx.moveTo(-40, -86); ctx.quadraticCurveTo(10, -170, 90, -190); ctx.quadraticCurveTo(30, -150, 0, -82); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(-150, -58); ctx.quadraticCurveTo(-100, -86, -50, -80); ctx.lineTo(-60, -66); ctx.quadraticCurveTo(-100, -70, -150, -50); ctx.fill();
+  ctx.strokeStyle = "rgba(120,230,250,.55)"; ctx.lineWidth = 5; ctx.lineCap = "round";   /* the eye, shut */
+  ctx.beginPath(); ctx.moveTo(-118, -56); ctx.quadraticCurveTo(-92, -44, -66, -58); ctx.stroke();
+  ctx.restore();
+  ctx.font = "700 18px ui-monospace, Consolas, monospace";                    /* z z z, in bubbles */
+  for (let i = 0; i < 3; i++) {
+    const a = (t * 0.3 + i / 3) % 1, x = hx - 250 * k + Math.sin(a * 5 + i) * 10 - a * 30, y = hy - 20 * k - a * h * 0.22;
+    ctx.fillStyle = "rgba(170,240,255," + (0.55 * Math.sin(a * Math.PI)).toFixed(3) + ")";
+    ctx.save(); ctx.translate(x, y); ctx.scale(0.7 + a * 0.8, 0.7 + a * 0.8); ctx.fillText("z", -5, 6); ctx.restore();
+    ctx.strokeStyle = "rgba(200,240,255," + (0.35 * Math.sin(a * Math.PI)).toFixed(3) + ")"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(x, y, 14 * (0.7 + a * 0.8), 0, TAU); ctx.stroke();
+  }
+}
+
+/* Captain Saltbeard: dawn over a calm sea; the ship is gone, his hat floats. */
+function pirateAfter(ctx, w, h, t, sc) {
+  const A = afterOf(sc, r => ({ gulls: Array.from({ length: 4 }, () => ({ x: r(), y: r(), v: 14 + r() * 12, ph: r() * TAU })),
+                                planks: Array.from({ length: 3 }, () => ({ x: 0.15 + r() * 0.25, y: r(), a: r() * 3, l: 30 + r() * 40 })) }));
+  const hz = h * 0.74, SS = clamp(w * 0.0005, 0.4, 0.8);
+  const sky = ctx.createLinearGradient(0, 0, 0, hz);
+  sky.addColorStop(0, "#0a0f2a"); sky.addColorStop(0.45, "#28234c"); sky.addColorStop(0.8, "#5e3550"); sky.addColorStop(1, "#8c4c42");
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hz);
+  for (const s of sc.stars) if (s.y < 0.3) {                                 /* the last stars */
+    ctx.fillStyle = "rgba(230,235,255," + (0.15 + 0.15 * Math.sin(t * 1.6 + s.ph)).toFixed(3) + ")";
+    ctx.fillRect(s.x * w, s.y * hz, s.s, s.s);
+  }
+  const sx = w * 0.62, sr = clamp(w * 0.045, 36, 72);                        /* the sun, coming up */
+  ctx.save(); ctx.globalCompositeOperation = "lighter"; glowDot(ctx, sx, hz, sr * 4.5, "255,150,90", 0.3); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, hz); ctx.clip();
+  const sun = ctx.createLinearGradient(0, hz - sr, 0, hz);
+  sun.addColorStop(0, "#ffd08a"); sun.addColorStop(1, "#f0844a");
+  ctx.fillStyle = sun; ctx.beginPath(); ctx.arc(sx, hz + sr * 0.25, sr, 0, TAU); ctx.fill();
+  ctx.restore();
+  for (const c of sc.clouds) {
+    const x = ((c.x * (w + 400) + t * c.v * 0.6) % (w + 400)) - 200;
+    cloud(ctx, x, c.y * h, c.s, "rgba(120,70,100,.45)");
+  }
+  ctx.strokeStyle = "rgba(16,14,34,.85)"; ctx.lineWidth = 2; ctx.lineCap = "round";   /* gulls */
+  for (const g of A.gulls) {
+    const x = ((g.x * (w + 200) + t * g.v) % (w + 200)) - 100, y = h * (0.12 + g.y * 0.25) + Math.sin(t * 0.9 + g.ph) * 10, f = Math.sin(t * 5 + g.ph) * 5;
+    ctx.beginPath(); ctx.moveTo(x - 13, y - f); ctx.quadraticCurveTo(x - 6, y - 9 - f * 0.6, x, y);
+    ctx.quadraticCurveTo(x + 6, y - 9 - f * 0.6, x + 13, y - f); ctx.stroke();
+  }
+  const sea = ctx.createLinearGradient(0, hz, 0, h);
+  sea.addColorStop(0, "#35284a"); sea.addColorStop(1, "#0a0c1e");
+  ctx.fillStyle = sea; ctx.fillRect(0, hz, w, h - hz);
+  ctx.fillStyle = "rgba(255,180,120,.22)";                                   /* the sun on the water */
+  for (let i = 0; i < 12; i++) ctx.fillRect(sx - sr + Math.sin(t * 1.6 + i) * 12 + i * 3, hz + 5 + i * 10, sr * 2 - i * 6, 2);
+  ctx.strokeStyle = "rgba(255,200,170,.14)"; ctx.lineWidth = 1.5;            /* a calm swell */
+  for (let row = 0; row < 6; row++) {
+    const y = hz + 14 + row * row * 9 + 6, amp = 1 + row * 0.6;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 12) ctx.lineTo(x, y + Math.sin(x * 0.025 + t * (0.5 + row * 0.1) + row) * amp);
+    ctx.stroke();
+  }
+  const wx = w * 0.24, wy = hz + 8;                                          /* where the ship went down */
+  for (let i = 0; i < 3; i++) {
+    const a = (t * 0.25 + i / 3) % 1;
+    ctx.strokeStyle = "rgba(220,225,255," + (0.3 * (1 - a)).toFixed(3) + ")"; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(wx, wy, 20 + a * 120 * SS * 2, 3 + a * 14 * SS * 2, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.fillStyle = "#2e1d12";                                                 /* planks */
+  for (const p of A.planks) {
+    ctx.save(); ctx.translate(w * p.x + Math.sin(t * 0.2 + p.a) * 20, hz + 16 + p.y * 40 + Math.sin(t * 1.1 + p.a) * 2);
+    ctx.rotate(p.a + Math.sin(t * 0.7 + p.a) * 0.05); ctx.fillRect(-p.l * SS, -3, p.l * SS * 2, 6); ctx.restore();
+  }
+  const hx = w * 0.42 + Math.sin(t * 0.15) * 30, hy = hz + 34 + Math.sin(t * 1.1) * 3;   /* his hat, adrift */
+  ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.sin(t * 0.9) * 0.08); ctx.scale(SS * 0.55, SS * 0.55); ctx.translate(0, 60);
+  pirateHat(ctx); ctx.restore();
+  ctx.strokeStyle = "rgba(200,190,230,.35)"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(hx, hy + 2, 110 * SS * 0.55, 10 * SS, 0, 0, Math.PI); ctx.stroke();
+}
+
+/* DRY_RUN: switched off and slumped, the circuits running water, its ticket closed. */
+const HUD_AFTER = ["DRY_RUN v9 // SESSION ENDED", "TICKET: CLOSED BY THE TEAM", "RESOLUTION: WON'T FIX", "SUBJECTS: STILL 60% WATER"];
+function aiAfter(ctx, w, h, t, sc) {
+  const BLUE = "70,200,240";
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, "#04070c"); bg.addColorStop(1, "#061019");
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = 1.2; ctx.lineJoin = "round";
+  for (const tr of sc.traces) {                                             /* water in the circuits now */
+    ctx.strokeStyle = "rgba(" + BLUE + ",.09)"; ctx.beginPath();
+    tr.pts.forEach(([x, y], i) => i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h)); ctx.stroke();
+    const u = ((t * tr.v * 0.5 + tr.ph) % 1.6) / 1.6 * (tr.pts.length - 1), i = Math.floor(u), f = u - i;
+    if (i < tr.pts.length - 1) {
+      const a = tr.pts[i], b = tr.pts[i + 1];
+      glowDot(ctx, (a[0] + (b[0] - a[0]) * f) * w, (a[1] + (b[1] - a[1]) * f) * h, 5, BLUE, 0.55);
+    }
+  }
+  for (const r of sc.rain) {                                                /* drips, not data */
+    const y = (r.y * h + t * r.v * 0.7) % (h + 40) - 20, x = r.x * w;
+    ctx.fillStyle = "rgba(" + BLUE + ",.3)"; ctx.beginPath(); ctx.arc(x, y, 2.2, 0, TAU); ctx.fill();
+    ctx.fillRect(x - 0.6, y - 10, 1.2, 9);
+  }
+  const S = clamp(Math.min(w * 0.42, h * 0.62), 260, 600), cx = w / 2, cy = h * 0.47 + 60 * S / 400 + S * 0.1;
+  ctx.fillStyle = "rgba(" + BLUE + ",.1)";                                   /* the puddle it sits in */
+  ctx.beginPath(); ctx.ellipse(cx, h - 6, S * 0.55, 14, 0, 0, TAU); ctx.fill();
+  const da = (t * 0.55) % 1;
+  ctx.strokeStyle = "rgba(" + BLUE + "," + (0.3 * (1 - da)).toFixed(3) + ")"; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.ellipse(cx + 12, h - 8, 6 + da * S * 0.3, 2 + da * 8, 0, 0, TAU); ctx.stroke();
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(0.09); ctx.scale(S / 400, S / 400);
+  ctx.strokeStyle = "#15161c"; ctx.lineWidth = 14; ctx.lineCap = "round";   /* slack cables */
+  for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) {
+    ctx.beginPath(); ctx.moveTo(sx * (120 + i * 18), 150);
+    ctx.bezierCurveTo(sx * (140 + i * 20), 320, sx * (160 + i * 40), 480, sx * (190 + i * 60), 760); ctx.stroke();
+  }
+  const plate = ctx.createLinearGradient(0, -210, 0, 210);
+  plate.addColorStop(0, "#272b36"); plate.addColorStop(0.5, "#16181f"); plate.addColorStop(1, "#0a0b0f");
+  ctx.fillStyle = plate;
+  ctx.beginPath(); ctx.moveTo(-170, -150); ctx.lineTo(-60, -205); ctx.lineTo(60, -205); ctx.lineTo(170, -150); ctx.lineTo(190, -20);
+  ctx.lineTo(130, 120); ctx.lineTo(50, 190); ctx.lineTo(-50, 190); ctx.lineTo(-130, 120); ctx.lineTo(-190, -20); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = "#3f4452"; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.strokeStyle = "rgba(120,128,150,.25)"; ctx.lineWidth = 1.5;
+  for (const [a, b, c, e] of [[-170, -150, -120, -40], [170, -150, 120, -40], [-120, -40, -60, 60], [120, -40, 60, 60], [-60, 60, 60, 60], [0, -205, 0, -120]]) {
+    ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(c, e); ctx.stroke();
+  }
+  ctx.strokeStyle = "rgba(150,160,180,.35)"; ctx.lineWidth = 2;              /* the cracks stay */
+  for (let i = 0; i < 5; i++) {
+    const x0 = [-140, 120, -40, 80, -100][i], y0 = [-120, -100, 40, 130, 80][i];
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x0 + 22, y0 + 18); ctx.lineTo(x0 + 14, y0 + 40); ctx.lineTo(x0 + 34, y0 + 58); ctx.stroke();
+  }
+  ctx.fillStyle = "#08080c"; ctx.fillRect(-58, 110, 116, 46);                 /* mouth grille, off */
+  ctx.fillStyle = "rgba(255,255,255,.04)";
+  for (let i = 0; i < 7; i++) ctx.fillRect(-52 + i * 16, 116, 10, 34);
+  ctx.fillStyle = "#07070a"; ctx.beginPath(); ctx.arc(0, -60, 92, 0, TAU); ctx.fill();   /* the lens, dark */
+  ctx.strokeStyle = "#3f4452"; ctx.lineWidth = 4; ctx.stroke();
+  ctx.strokeStyle = "rgba(120,130,150,.22)";
+  for (const [r, n, wd] of [[72, 24, 5], [56, 12, 4], [40, 6, 3]]) {
+    ctx.lineWidth = wd;
+    for (let i = 0; i < n; i++) { const a = i / n * TAU; ctx.beginPath(); ctx.arc(0, -60, r, a, a + TAU / n * 0.6); ctx.stroke(); }
+  }
+  const on = t % 2.6 < 0.3;                                                 /* standby light */
+  if (on) { ctx.save(); ctx.globalCompositeOperation = "lighter"; glowDot(ctx, 0, -60, 30, BLUE, 0.6); ctx.restore(); }
+  ctx.fillStyle = "rgba(" + BLUE + "," + (on ? 0.95 : 0.25) + ")"; ctx.beginPath(); ctx.arc(0, -60, 6, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "rgba(" + BLUE + ",.35)"; ctx.lineWidth = 3;             /* water running out of the eye */
+  ctx.beginPath(); ctx.moveTo(8, 30); ctx.quadraticCurveTo(16, 90, 10, 186); ctx.stroke();
+  const fa = (t * 0.6) % 1;
+  ctx.fillStyle = "rgba(" + BLUE + "," + (0.8 * (1 - fa)).toFixed(3) + ")";
+  ctx.beginPath(); ctx.arc(10, 192 + fa * fa * 420, 5, 0, TAU); ctx.fill();
+  ctx.restore();
+  for (const sxn of [-1, 1]) {                                              /* hands, let go */
+    const bx = sxn < 0 ? w * 0.06 : w * 0.94, by = h + 20 + S * 0.45;
+    ctx.save(); ctx.translate(bx, by); ctx.scale(sxn * S / 400, S / 400);
+    ctx.fillStyle = "#16181f"; ctx.strokeStyle = "#3f4452"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-70, 0); ctx.lineTo(-60, -120); ctx.lineTo(60, -130); ctx.lineTo(80, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let f = 0; f < 3; f++) {
+      ctx.save(); ctx.translate(-40 + f * 45, -125);
+      for (let seg = 0; seg < 3; seg++) {
+        ctx.rotate(seg ? 0.06 : -0.2 + f * 0.12);
+        ctx.fillStyle = "#1c1e26"; ctx.beginPath(); ctx.roundRect(-11, -58, 22, 58, 8); ctx.fill(); ctx.stroke();
+        ctx.translate(0, -56);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  ctx.fillStyle = "rgba(" + BLUE + ",.6)"; ctx.font = "11px ui-monospace, Consolas, monospace";
+  HUD_AFTER.forEach((s, i) => ctx.fillText(s, 18, h - 70 + i * 15));
+  ctx.textAlign = "right";
+  ctx.fillText("INTEGRITY 0%", w - 18, h - 70);
+  ctx.fillText("STANDBY" + (Math.floor(t * 2) % 2 ? "_" : ""), w - 18, h - 55);
+  ctx.textAlign = "left";
+}
+
 /* Scenes as themefx.js wants them (data-holiday "m-<key>"). */
 export const MONSTER_THEMES = {
-  "m-kraken":    { scene: krakenScene,    draw: shaken(drawKraken), goal: krakenGoal },
-  "m-leviathan": { scene: leviathanScene, draw: shaken(drawLeviathan), goal: leviathanGoal },
-  "m-pirate":    { scene: pirateScene,    draw: shaken(drawPirate), goal: pirateGoal },
-  "m-ai":        { scene: aiScene,        draw: shaken(drawAI), goal: aiGoal }
+  "m-kraken":    { scene: krakenScene,    draw: fated(drawKraken, krakenAfter), goal: krakenGoal },
+  "m-leviathan": { scene: leviathanScene, draw: fated(drawLeviathan, leviathanAfter), goal: leviathanGoal },
+  "m-pirate":    { scene: pirateScene,    draw: fated(drawPirate, pirateAfter), goal: pirateGoal },
+  "m-ai":        { scene: aiScene,        draw: fated(drawAI, aiAfter), goal: aiGoal }
 };
 
 /* Dev only: ?boss=<key>&hp=<0..100> on localhost. */

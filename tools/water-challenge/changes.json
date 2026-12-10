@@ -1,4 +1,24 @@
 [
+  { "rev": "1.62.0", "notes": [
+    "Every pet can now reach 99 in every stat. Rarer pets train faster, so a Common pet takes longer to get there.",
+    "Training slows as a pet gets stronger. Reaching S rank takes a few weeks of daily training.",
+    "Past training counts the new way too, so the fastest-trained pets have come down a few ranks.",
+    "Your crew now helps in races too: stronger crew pets add to every stat of the pet racing.",
+    "When you pick a crew, the best pets are marked, and Pick the best fills it for you.",
+    "Mood has a smaller effect on race speed.",
+    "The Float Tank trains Focus only and costs 12 energy.",
+    "Ocean Crown pays 30 / 16 / 8. Legend Run still pays 90 to win, but 23 for 2nd and 5 for 3rd.",
+    "Legend Runs no longer make a pet forget its tricks.",
+    "From January, monster week runs Monday to Friday, and the monster has more health.",
+    "From January, beating a monster pays 50 shells.",
+    "A beaten monster now goes down on screen, and the page shows the aftermath for the rest of the week.",
+    "A big Community Chest is easier to win: past 20 tokens, every token adds to the chance.",
+    "When someone wins the Community Chest, everyone sees it pop up.",
+      "There is now a complaints box in the top right corner. Every complaint gets the attention it deserves.",
+      "New personal hat: the Salmon.",
+    "During monster week, History shows the fight: damage each day, health left, and who hit it hardest.",
+    "A race's chance to win shows 99%+ instead of 100%: a big favourite can still lose."
+  ] },
   { "rev": "1.61.1", "notes": [
     "Small grey text is easier to read in every theme, light and dark."
   ] },

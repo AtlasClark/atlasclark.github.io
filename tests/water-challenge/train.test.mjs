@@ -15,6 +15,9 @@ const train = await import(pathToFileURL(path.join(JS, "train.js")));
 const util = await import(pathToFileURL(path.join(JS, "util.js")));
 const store = await import(pathToFileURL(path.join(JS, "store.js")));
 const { C, model } = web;
+/* These tests check the accounting (energy, spends, resets): every rarity at the full share here.
+   growth.test.mjs covers GROWTH.tier (rev 1.62.0). Each test file runs in its own process. */
+C.GROWTH.tier = C.GROWTH.tier.map(() => 1);
 const T = C.TRAIN;
 
 /* A player with today's water at `oz` of a 64 oz goal and some shells from past pours. */

@@ -21,6 +21,8 @@ import { makeMsg, msgOf, toggleMsg, openMsgs, cleanText } from "./msg.js";
 import { initShop, renderShop, renderPlinko, shopTabChanged } from "./shopui.js";
 import { initCasino, renderCasino, casinoTabChanged, watchDuels } from "./raceui.js";
 import { initMarket, renderMarket, marketTabChanged, renderTape } from "./marketui.js";
+import { checkChestWins } from "./chestpop.js";
+import { initGripe } from "./gripeui.js";
 import { initBank, renderBank } from "./bankui.js";
 import { initTrain, renderTrain, trainTabChanged } from "./trainui.js";
 import { initBJ, renderBJ } from "./bjui.js";
@@ -801,6 +803,7 @@ function wire() {
   uiHooks.renderCasino = () => { renderPlinko(); renderCasino(); renderBJ(); };
   uiHooks.renderMarket = renderMarket;
   uiHooks.tape = renderTape;
+  uiHooks.chest = checkChestWins;
   uiHooks.bank = renderBank;
   uiHooks.renderTrain = renderTrain;
   uiHooks.duels = watchDuels;
@@ -808,6 +811,7 @@ function wire() {
   initShop({ settle, guard: shopGuard, askConfirm, pollSoon, whoAmI: () => askIdentity(false) });
   initCasino({ settle, guard: shopGuard, whoAmI: () => askIdentity(false) });
   initBank({ settle, askConfirm });
+  initGripe({ settle });
   initMarket({ settle, guard: shopGuard, whoAmI: () => askIdentity(false), openTab: () => { tab("market"); scrollTo({ top: 0 }); } });
   initTrain({ settle, guard: shopGuard, askConfirm, whoAmI: () => askIdentity(false) });
   initBJ({ settle, guard: shopGuard });

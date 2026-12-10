@@ -13,7 +13,7 @@
 import * as C from "./config.js";
 import { S, totalOn, personalGoal } from "./model.js";
 import { has, todayKey, spendsBy, shiftKey } from "./util.js";
-import { statsOf, rng, rating, canRace, baseStats, highCap } from "./race.js";
+import { statsOf, rng, rating, canRace, baseStats, highCap, growBy, trainMult } from "./race.js";
 
 const T = C.TRAIN, N = C.RACE_STATS.length;
 const dayOf = s => String(s.at).slice(0, 10);
@@ -64,6 +64,25 @@ export function crewOf(p, trainee = -1) {
   return kinds.filter(k => k !== trainee).slice(0, T.crewMax);
 }
 export const crewPicked = p => !!spendsBy(p, T.crewKind).length;
+/* What crew pet c adds to every stat of p's racing pet (rev 1.62.0, C.CREW_RACE): 0 for pen rewards. */
+export function crewHelp(p, c) {
+  if (!canRace(c) || !alive(p, c)) return 0;
+  return Math.max(0, rating(statsOf(p, c).st) - C.CREW_RACE.from) / C.CREW_RACE.per * (bondOf(p, c) >= T.friendAt ? T.friend : 1);
+}
+/* The crew's race boost for p's pet k: +n to every stat (one decimal). */
+export function crewBoost(p, k) {
+  let n = 0;
+  for (const c of crewOf(p, k)) n += crewHelp(p, c);
+  return Math.round(n * 10) / 10;
+}
+/* p's pets ranked as crew (rev 1.62.0, user: show the best): race help first, then stats at 60+
+   (specialists help training more), then rating. [{ k, help, special, rating }] */
+export function crewRanked(p, trainee = -1) {
+  return Object.keys(p.pets || {}).map(Number).filter(k => crewOk(k) && k !== trainee && alive(p, k)).map(k => {
+    const st = canRace(k) ? statsOf(p, k).st : null;
+    return { k, help: crewHelp(p, k), special: st ? st.filter(v => v >= T.specialAt).length : 0, rating: st ? rating(st) : 0 };
+  }).sort((a, b) => b.help - a.help || b.special - a.special || b.rating - a.rating || a.k - b.k);
+}
 /* Bond 0..100 with crew pet k: bondStep for each session it helped in. */
 export function bondOf(p, k) {
   let n = 0;
@@ -115,12 +134,14 @@ export function preview(p, k, f, day = todayKey(), n = sessionsOn(p, day)) {
   const me = statsOf(p, k), fac = facilities(p)[f], mood = moodOf(p, k, day), crew = crewAt(p, k, day, n)[f];
   const friends = crew.filter(c => bondOf(p, c) >= T.friendAt), specialists = crew.filter(c => statsOf(p, c).st[f] >= T.specialAt);
   let main = T.main[fac.level - 1] * (f === 4 ? T.focusMain : 1) + crew.length * T.partner + specialists.length * T.specialist;
-  let side = T.side * (1 + 0.1 * (fac.level - 1)) + crew.length * T.partnerSide;
+  const link = T.link[f];
+  let side = link < 0 ? 0 : T.side * (1 + 0.1 * (fac.level - 1)) + crew.length * T.partnerSide;
   const mult = T.mood[mood + 2] * Math.pow(T.friend, friends.length);
   main *= mult; side *= mult;
-  const gain = Array(N).fill(0), link = T.link[f];
-  gain[f] = Math.min(main, me.cap[f] - me.st[f]);
-  gain[link] = Math.min(side, me.cap[link] - me.st[link]);
+  /* gain: what the stats would really move by (rev 1.62.0: slower near the top, growBy) */
+  const tm = trainMult(k), gain = Array(N).fill(0), up = (i, raw) => growBy(me.x[i], tm * Math.max(0, Math.min(raw, me.cap[i] - me.st[i]))) - me.x[i];
+  gain[f] = up(f, main);
+  if (link >= 0) gain[link] = up(link, side);
   const e = energyOf(p, day);
   return { cost: T.cost[f], energy: e.left, fail: failChance(e.left, f), level: fac.level, main, side, link, crew, friends, specialists,
            mood, mult, gain, capped: me.st[f] >= me.cap[f] };
@@ -131,13 +152,15 @@ export function rollSession(p, k, f, rnd, day = todayKey(), n = sessionsOn(p, da
   const pv = preview(p, k, f, day, n), me = statsOf(p, k), gain = Array(N).fill(0);
   if (rnd() < pv.fail) {
     gain[f] = -Math.min(T.failLose, Math.max(0, me.st[f] - (baseStats(k)[f] - C.RACE.drop)));
-    return { ok: false, hit: false, gain, pv };
+    return { ok: false, hit: false, gain, eff: gain.slice(), pv };
   }
   const hit = rnd() < T.hit, m = hit ? T.hitMult : 1, whole = v => Math.floor(v) + (rnd() < v - Math.floor(v) ? 1 : 0);
   gain[f] = Math.min(whole(pv.main * m), highCap(k, f) - me.st[f]);
-  gain[pv.link] += Math.min(whole(pv.side * m), highCap(k, pv.link) - me.st[pv.link] - (pv.link === f ? gain[f] : 0));
+  if (pv.link >= 0) gain[pv.link] += Math.min(whole(pv.side * m), highCap(k, pv.link) - me.st[pv.link] - (pv.link === f ? gain[f] : 0));
   for (let i = 0; i < N; i++) gain[i] = Math.max(0, gain[i]);
-  return { ok: true, hit, gain, pv };
+  /* gain: the dice, stored raw; eff: what that does to the stats now (rev 1.62.0, statsOf counts it the same way) */
+  const eff = gain.map((g, i) => g > 0 ? growBy(me.x[i], g * trainMult(k)) - me.x[i] : g);
+  return { ok: true, hit, gain, eff, pv };
 }
 /* "" when p's pet k may train at facility f now, otherwise why not. */
 export function trainBlock(p, k, f, day = todayKey()) {
@@ -148,7 +171,7 @@ export function trainBlock(p, k, f, day = todayKey()) {
   if (e.goal <= 0) return "No goal today.";
   if (e.left < T.cost[f]) return e.earned < T.energyMax ? "Needs " + T.cost[f] + " energy. Drink some water." : "Out of energy for today.";
   const me = statsOf(p, k);
-  if (me.st[f] >= me.cap[f] && me.st[T.link[f]] >= me.cap[T.link[f]]) return "Maxed out here.";
+  if (me.st[f] >= me.cap[f] && (T.link[f] < 0 || me.st[T.link[f]] >= me.cap[T.link[f]])) return "Maxed out here.";
   return "";
 }
 /* A trick p's pet k may learn into slot: "" or why not. */

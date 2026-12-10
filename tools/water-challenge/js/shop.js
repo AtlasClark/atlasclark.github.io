@@ -10,7 +10,7 @@ import { saveParticipant, petKindFor, setSpendCheck } from "./store.js";
 import { has, todayKey, localStamp, shiftKey, parseKey, aAn, spendsBy } from "./util.js";
 import { applyRoll, dayRng, grantReward, isGrave, petLabel, petBinIndex, penOf, binsFor, rollPen, pen2Open, pen3Open, pen3Earned, PEN3_CLOSED, hueOf } from "./pets.js";
 import { statsOf, racesOn, makeField, makeClassField, raceOdds, runRace, racePay, betHit, rng, canRace, rating, setPeople } from "./race.js";
-import { energyOf, rollSession, trainBlock, trickBlock, moodOf, treatsOn, sessionsOn, crewOk } from "./train.js";
+import { energyOf, rollSession, trainBlock, trickBlock, moodOf, treatsOn, sessionsOn, crewOk, crewBoost } from "./train.js";
 import { COSMETICS, SLOTS } from "./cosmetics.js";
 import { hats as petHats } from "./petdefs.js";
 import { luckPay, luckPct } from "./luck.js";
@@ -300,6 +300,9 @@ export async function bankAdjust(p, tokens, shells, note = "") {
 
 /* A dragon's aura on a pet's race stats: +DRAGON.aura each, up to the stat ceiling. */
 export const withAura = st => st.map(v => Math.min(C.RACE.statMax, v + C.DRAGON.aura));
+/* A pet's race stats: its own, plus the dragon's aura and its crew's boost (rev 1.62.0). */
+export const withCrew = (st, n) => n ? st.map(v => Math.min(C.RACE.statMax, Math.round((v + n) * 10) / 10)) : st;
+const raceStats = (q, k, st) => withCrew(holdsDragon(q) ? withAura(st) : st, crewBoost(q, k));
 
 /* ---- pet races (rules in race.js) -------------------------------------------------- */
 /* Two kinds (rev 1.57.0): a purse race for one of p's pets in a class (C.RACE_CLASSES) at a
@@ -346,7 +349,7 @@ export function rivalPets(p, day = todayKey()) {
       for (const k of Object.keys(q.pets || {}).map(Number).sort((a, b) => a - b)) {
         if (!has(q.pets, k) || isGrave(q, k) || !canRace(k)) continue;
         const me = statsOf(q, k);
-        list.push({ owner: q.name, kind: k, hue: hueOf(q, k), st: aura ? withAura(me.st) : me.st, tricks: me.tricks, mood: moodOf(q, k, day), aura });
+        list.push({ owner: q.name, kind: k, hue: hueOf(q, k), st: raceStats(q, k, me.st), tricks: me.tricks, mood: moodOf(q, k, day), aura });
       }
     }
     rivalMemo = { key, list };
@@ -357,16 +360,17 @@ const setups = new Map();
 export function raceSetup(p, k, day = todayKey(), cls = "", dist = "") {
   const house = k === C.RACE_HOUSE, me = house ? null : statsOf(p, k), n = racesOn(p, k, day), hue = house ? 0 : hueOf(p, k);
   const aura = !house && holdsDragon(p), c = house ? null : classOf(cls || topClass(me.st).key), d = distOf(house ? "mile" : dist);
-  const mood = house ? 0 : moodOf(p, k, day);
-  const key = [p.name, k, day, n, house ? "" : me.st.join(".") + "|" + me.tricks.join(".") + "|" + mood + "|" + c.key + "|" + d.key, aura ? "aura" : ""].join("|");
+  const mood = house ? 0 : moodOf(p, k, day), crew = house ? 0 : crewBoost(p, k);
+  const key = [p.name, k, day, n, house ? "" : me.st.join(".") + "|" + me.tricks.join(".") + "|" + mood + "|" + c.key + "|" + d.key, aura ? "aura" : "", crew].join("|");
   let s = setups.get(key);
   if (s && s.mine >= 0) s.field[s.mine].hue = hue;                  /* a recolour changes the picture, not the race */
   if (!s) {
     const seed = "race|" + p.name + "|" + k + "|" + day + "|" + n + (house ? "" : "|" + c.key + "|" + d.key);
     const field = house ? makeField(null, seed)
-      : makeClassField(c, { kind: k, hue, st: aura ? withAura(me.st) : me.st, tricks: me.tricks, mood }, seed, rivalPets(p, day));
+      : makeClassField(c, { kind: k, hue, st: withCrew(aura ? withAura(me.st) : me.st, crew), tricks: me.tricks, mood }, seed, rivalPets(p, day));
     if (aura) field.find(x => x.me).aura = true;
-    s = { key, field, odds: raceOdds(field, "odds|" + key, C.RACE.oddsRuns, d.len), me, n, cls: c, dist: d, mood, mine: field.findIndex(f => f.me) };
+    if (crew) field.find(x => x.me).crew = crew;
+    s = { key, field, odds: raceOdds(field, "odds|" + key, C.RACE.oddsRuns, d.len), me, n, cls: c, dist: d, mood, crew, mine: field.findIndex(f => f.me) };
     if (setups.size > 60) setups.clear();
     setups.set(key, s);
   }
@@ -432,15 +436,11 @@ export async function classPlay(p, k, cls, dist, seed = Math.floor(Math.random()
   if (classBlock(p, k, cls, dist)) return null;
   const before = copy(p), s = raceSetup(p, k, todayKey(), cls, dist), res = runRace(s.field, seed, false, s.dist.len);
   const place = res.place[s.mine], won = s.cls.purse[place - 1] || 0;
-  /* a Legend run (rev 1.60.0): a chance the pet forgets one of its tricks for good */
-  const known = s.me.tricks.map((t, i) => t ? i : -1).filter(i => i >= 0), fr = rng("forget|" + seed);
-  const forgot = s.cls.key === C.TRICK_FORGET.cls && known.length && fr() < C.TRICK_FORGET.chance ? known[Math.floor(fr() * known.length)] : -1;
-  const sp = spend(p, C.RACE_KIND, 0, Object.assign({ pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key },
-                                                    forgot >= 0 ? { forgot, trick: s.me.tricks[forgot] } : {}));
+  const sp = spend(p, C.RACE_KIND, 0, { pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key });
   if (!(await saveOrUndo(p, before, null))) return null;
   return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, cls: s.cls, dist: s.dist, plain: s.me.st.slice(),
            bet: { cur: "shell", stake: s.cls.fee, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len,
-           forgot: forgot >= 0 ? s.me.tricks[forgot] : "" };
+           };
 }
 
 /* ---- training (rules in train.js, rev 1.57.0) ------------------------------------------ */
@@ -533,9 +533,8 @@ export const duelPass = (p, ask, from) => duelNote(p, { role: "pass", ask: ask.i
    pets as they are now, so every page replays the same race. Returns the record or null. */
 export async function duelTake(p, from, ask, k, seed = Math.floor(Math.random() * 4294967296)) {
   if (duelTakeBlock(p, from, ask, k) || !asksFor(p.name).some(x => x.ask.id === ask.id)) return null;
-  const auraOf = (q, s) => holdsDragon(q) ? withAura(s) : s;                     /* each side's dragon, if it has one */
-  const mine = statsOf(p, k), theirs = statsOf(from, Number(ask.pet));
-  const st = auraOf(p, mine.st), vst = auraOf(from, theirs.st), hue = hueOf(p, k), vhue = hueOf(from, Number(ask.pet));
+  const mine = statsOf(p, k), theirs = statsOf(from, Number(ask.pet));                /* each side's dragon and crew (rev 1.62.0) */
+  const st = raceStats(p, k, mine.st), vst = raceStats(from, Number(ask.pet), theirs.st), hue = hueOf(p, k), vhue = hueOf(from, Number(ask.pet));
   /* each side's tricks race too (rev 1.57.0); a 1v1 pays nothing and grows nothing */
   const tr = mine.tricks.filter(Boolean), vtr = theirs.tricks.filter(Boolean);
   const res = runRace([{ st: vst, tricks: vtr }, { st, tricks: tr }], seed), win = res.place[1] === 1;
@@ -597,6 +596,24 @@ export async function duelBet(p, take, taker, on, stake) {
   return (await saveOrUndo(p, before, null)) ? sp : null;
 }
 
+/* ---- the complaints box (rev 1.62.0): who complained, never what ---------------------- */
+export const gripesOn = (p, key) => spendsBy(p, C.GRIPE.kind).filter(s => String(s.at).slice(0, 10) === key).length;
+/* Complaints per person over days from..to (inclusive): [{ p, n }], most first. */
+export function whiners(from, to = from) {
+  const out = [];
+  for (const p of S.participants) {
+    const n = spendsBy(p, C.GRIPE.kind).filter(s => { const d = String(s.at).slice(0, 10); return d >= from && d <= to; }).length;
+    if (n) out.push({ p, n });
+  }
+  return out.sort((a, b) => b.n - a.n || (a.p.name < b.p.name ? -1 : 1));
+}
+export const gripeBlock = p => !p ? "Pick your glass to make it count." : gripesOn(p, todayKey()) >= C.GRIPE.perDay ? "That's plenty for one day." : "";
+export async function fileGripe(p) {
+  if (gripeBlock(p)) return null;
+  const before = copy(p), sp = spend(p, C.GRIPE.kind, 0);
+  return (await saveOrUndo(p, before, null)) ? sp : null;
+}
+
 /* ---- shells for a token (rev 1.60.0) ---------------------------------------------------- */
 export const swapBlock = p => !p ? "Set your glass first." : shellBalance(p) < C.SWAP.shells ? "Needs " + C.SWAP.shells.toLocaleString() + " shells." : "";
 export async function swapShells(p) {
@@ -621,14 +638,19 @@ export function duelRecord(name, k) {
   return { won, lost };
 }
 
+/* The chance a centre landing wins a chest holding `pot` (CHEST_RAMP: climbs past `from` tokens). */
+export function chestChance(pot) {
+  const R = C.CHEST_RAMP;
+  return Math.min(R.max, C.CHEST_CHANCE + R.per * Math.max(0, pot - R.from));
+}
 /* The centre cup: the token goes into the chest; if the chest held anything, a
-   CHEST_CHANCE roll wins all of it, this token included. */
+   chestChance roll wins all of it, this token included. */
 async function chestPlay(p, d, rnd = Math.random, prior = copy(p)) {
-  const before = chestTotal(), add = C.PLINKO_COST;
-  const won = before > 0 && rnd() < C.CHEST_CHANCE ? before + add : 0;
-  const s = spend(p, "plinko", C.PLINKO_COST, { pet: C.PET_NO_PET, bin: C.CHEST, slot: d.slot, chest: { add, won } });
+  const before = chestTotal(), add = C.PLINKO_COST, odds = Math.round(chestChance(before) * 10000) / 10000;
+  const won = before > 0 && rnd() < odds ? before + add : 0;
+  const s = spend(p, "plinko", C.PLINKO_COST, { pet: C.PET_NO_PET, bin: C.CHEST, slot: d.slot, chest: { add, won, odds } });
   if (!(await saveOrUndo(p, prior, null))) return null;
-  return { id: s.id, at: Date.now(), name: p.name, color: p.color, kind: C.PET_NO_PET, bin: C.CHEST, chest: { add, won },
+  return { id: s.id, at: Date.now(), name: p.name, color: p.color, kind: C.PET_NO_PET, bin: C.CHEST, chest: { add, won, odds },
            pot: before + add - won, slot: d.slot, path: d.path };
 }
 

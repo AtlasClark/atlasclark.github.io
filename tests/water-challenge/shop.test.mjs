@@ -422,6 +422,23 @@ test("community chest: the token goes in; an empty chest only adds; a win takes 
   assert.ok(Math.abs(C.CHEST_CHANCE - 0.05) < 1e-12);
 });
 
+test("community chest (rev 1.62.0): the chance climbs past CHEST_RAMP.from tokens, up to max, and is kept on the drop", { skip: skipReason }, async () => {
+  const R = C.CHEST_RAMP;
+  assert.equal(shop.chestChance(1), C.CHEST_CHANCE);
+  assert.equal(shop.chestChance(R.from), C.CHEST_CHANCE, "flat up to `from`");
+  assert.ok(Math.abs(shop.chestChance(R.from + 50) - (C.CHEST_CHANCE + 50 * R.per)) < 1e-12, "+per a token past it");
+  assert.equal(shop.chestChance(1e6), R.max, "never past max");
+  const { S, rich } = await fresh();
+  for (const p of S.participants) p.spends = (p.spends || []).filter(s => !s.chest);
+  rich.spends.push({ id: "seed:chest", at: "2026-11-01T09:00:00", kind: "plinko", cost: 1, pet: -1, bin: C.CHEST, chest: { add: 70, won: 0 } });
+  const odds = shop.chestChance(70), b = shop.balance(rich);
+  assert.ok(odds > C.CHEST_CHANCE + 0.04, "a 70-token chest is easier to win");
+  const r = await chestDrop(rich, (C.CHEST_CHANCE + odds) / 2);   /* a roll that loses at 5% but wins now */
+  assert.equal(r.chest.won, 71, "won with the climbed chance");
+  assert.ok(Math.abs(r.chest.odds - odds) < 1e-4, "the chance is kept on the drop");
+  assert.equal(shop.balance(rich), b - 1 + 71);
+});
+
 test("recap: a shop day folds into counts per person", () => {
   const day = "2026-10-13", at = day + "T12:00:00", p = { name: "x", spends: [
     { id: "a", at, kind: "plinko", cost: 1, pet: 7, fresh: true },
@@ -692,4 +709,23 @@ test("day wins: the top score with the goal met pays 10 shells, split on a tie; 
     pour(a, D[4], 99); M.dataChanged();
     assert.deepEqual(M.dayWinners(D[4]), [], "today is not over yet");
   } finally { M.S.participants = keep; M.dataChanged(); }
+});
+
+test("complaints box: saves who and when (never the text), caps the day, and counts whiners most first", async () => {
+  const w = await fresh(), p = w.rich, q = w.S.participants.find(x => x !== p && web.model.isActive(x));
+  const shells = shop.shellBalance(p), bal = shop.balance(p);
+  for (let i = 0; i < 3; i++) assert.ok(await shop.fileGripe(p), "filed");
+  const s = (p.spends || []).filter(x => x.kind === C.GRIPE.kind);
+  assert.equal(s.length, 3);
+  assert.deepEqual(Object.keys(s[0]).sort(), ["at", "by", "cost", "id", "kind"], "nothing but who and when");
+  assert.equal(shop.gripesOn(p, w.day), 3);
+  assert.equal(shop.shellBalance(p), shells, "costs no shells");
+  assert.equal(shop.balance(p), bal, "costs no tokens");
+  await shop.fileGripe(q);
+  assert.deepEqual(shop.whiners(w.day).map(x => [x.p.name, x.n]), [[p.name, 3], [q.name, 1]]);
+  assert.deepEqual(shop.whiners("2000-01-01"), [], "another day has none");
+  for (let i = 3; i < C.GRIPE.perDay; i++) await shop.fileGripe(p);
+  assert.ok(shop.gripeBlock(p), "past perDay it stops counting");
+  assert.equal(await shop.fileGripe(p), null);
+  assert.ok(shop.gripeBlock(null), "no glass, no count");
 });

@@ -17,7 +17,7 @@ import * as G from "./geom.js";
 import { CloudDir, hello } from "../js/cloud.js";
 import { kvGet } from "../js/store.js";
 
-const REV = "studio 1.22.2";
+const REV = "studio 1.22.3";
 /* parts are dragged while they move: measure their pivots every frame (art.js, cosmetics.js) */
 hatClock.live = true; decorLive.on = true;
 const PETS_URL = "../pets/pets.json";
@@ -65,7 +65,7 @@ for (const k of FX_KEYS) HAT_NAMES[k] = { "effect:sparkles": "Sparkle", "effect:
 const MOTION = k => HAT_MOTION[k] || (k === "decor:sub" ? { tilt: { type: "tilt" } } : null);
 const PART_NAMES = { prop: "Propeller", fish: "Fish", bub: "Bubble", flame: "Flame", bopL: "Left bopper", bopR: "Right bopper",
                      f1: "Flower 1", f2: "Flower 2", f3: "Flower 3", tw1: "Star 1", tw2: "Star 2", tw3: "Star 3", duck: "Duck",
-                     tassel: "Tassel", tilt: "Submarine", stick: "Handle" };
+                     tassel: "Tassel", tilt: "Submarine", stick: "Handle", tail: "Tail" };
 const VERBS = { flip: "spins", sway: "sways", bob: "bobs", flicker: "flickers", swim: "swims", rise: "rises", twinkle: "twinkles", tilt: "rocks" };
 const moving = (k, g) => { const m = MOTION(k); return !!(g && m && m[g]); };
 const partLabel = (k, g) => (PART_NAMES[g] || g) + ' <span class="mv">' + (VERBS[MOTION(k)[g].type] || "moves") + '</span>';

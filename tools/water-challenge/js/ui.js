@@ -18,7 +18,7 @@ import * as G from "./glass.js";
 import { diag, dir, cloud, sourceName } from "./store.js";
 import { defs as petDefs, hats as petHats, petSource, setLineArt, lineArt } from "./petdefs.js";
 import { shownKind, hiddenPets, shownBalance, shownShells, hiddenIds, rollHoldLeft, rollCardDone } from "./reveal.js";
-import { spendsOn, shopDay, lookOf, hatOf, winShare, casinoOn, addCasino, petRanking } from "./shop.js";
+import { spendsOn, shopDay, lookOf, hatOf, winShare, casinoOn, addCasino, petRanking, whiners } from "./shop.js";
 import { COSMETICS, drawShell } from "./cosmetics.js";
 import { applyPrices, priceList, cleanPrices } from "./prices.js";
 import { isHydrationDay, teamSplash } from "./hydration.js";
@@ -26,15 +26,15 @@ import { setHydrationDay } from "./hydfx.js";
 import { setHolidayTheme, seasonsOn, seasonOf } from "./themefx.js";
 import { setWaterDither } from "./dither.js";
 import { MONSTERS, devBoss, setMonsterHp } from "./monsterfx.js";
-import { monsterNow } from "./monster.js";
+import { monsterNow, fight, rulesOf } from "./monster.js";
 import { holdsDragon } from "./dragon.js";
-import { rankOf } from "./race.js";
+import { rankOf, statsOf } from "./race.js";
 
 import { msgOf, isNew, openMsgs, whenText } from "./msg.js";
-import { $, esc, fmt, fmtOz, fmtGal, todayKey, dateKey, prettyTime, clockStamp, has, parseKey, shiftKey, aAn } from "./util.js";
+import { $, esc, fmt, fmtOz, fmtGal, todayKey, dateKey, prettyTime, has, parseKey, shiftKey, aAn } from "./util.js";
 
 /* Set by app.js: the Shop tab renders from shopui.js, which imports this module. */
-export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null, tape: null, bank: null };
+export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null, tape: null, bank: null, chest: null };
 
 export const ui = { tab: "today", amount: C.DEFAULT_AMOUNT, connected: false, lastSync: "", petPen: {}, shopPen: 0,
                     armed: "",     /* eid of the pour whose undo is waiting for a second click */
@@ -364,6 +364,7 @@ function renderActivity() {
       else if (s.kind === C.MARKET.kind) trades.push(s);
       else if (s.kind === C.TRAIN.kind) trains.push(s);
       else if (s.kind === C.TRAIN.crewKind) continue;                /* a crew change says nothing to the others */
+      else if (s.kind === C.GRIPE.kind) continue;                    /* complaints only show in the recap (Whiners) */
       else if (s.kind === C.DUEL.kind) { if (s.role === "take") pets.push({ kind: "spend", p, s, ts: s.at }); }   /* only a race that was run */
       else pets.push({ kind: "spend", p, s, ts: s.at });
     }
@@ -427,7 +428,7 @@ function renderActivity() {
     if (a.kind === "tosses") return '<li class="ev-shop">' + tossLine(a.p, a.tosses, when) + '</li>';
     if (a.kind === "stocks") return '<li class="ev-shop">' + stockLine(a.p, a.trades, when) + '</li>';
     if (a.kind === "boss") return '<li class="ev-boss"><span class="tag">beaten</span>' + when + '<strong>' + esc(a.f.beaten.name) +
-                                  '</strong> finished off ' + esc(MONSTERS[a.f.ev.key].name.replace(/^The /, "the ")) + '. +' + C.MONSTER.shells +
+                                  '</strong> finished off ' + esc(MONSTERS[a.f.ev.key].name.replace(/^The /, "the ")) + '. +' + rulesOf(a.f.ev.start).shells +
                                   ' shells and ' + C.MONSTER.tokens + ' tokens for everyone who fought.</li>';
     if (a.kind === "roll") {
       return '<li class="ev-pet">' + '<span class="tag">' + (a.fresh ? "new pet" : "pet") + '</span>' + when +
@@ -573,7 +574,7 @@ function renderBossBanner(boss, f) {
   if (lineArt.on) { setLineArt(""); resetIcons(); }
   const max = f && !boss ? f.max : Math.max(1, Math.round(teamSplash().goal * 5 * C.MONSTER.hpShare));
   const hp = boss ? boss.hp : f.hp / f.max, pct = Math.max(0, Math.min(100, hp * 100));
-  setMonsterHp(hp);
+  setMonsterHp(hp, boss ? "dev" : f.beaten ? f.ev.start : "");             /* beaten: the kill plays once per browser */
   const prev = bossPrev.key === key ? bossPrev.pct : pct;                    /* the last hit, shown falling away */
   bossPrev = { key, pct };
   const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
@@ -582,7 +583,7 @@ function renderBossBanner(boss, f) {
   evEnd = f ? parseKey(shiftKey(f.ev.end, 1)) : null;
   const lines = won
     ? [esc(won.name) + " landed the last hit on " + esc(weekday(won.day)) + ".",
-       "+" + C.MONSTER.shells + " shells and " + C.MONSTER.tokens + " tokens for everyone who fought."]
+       "+" + rulesOf(f.ev.start).shells + " shells and " + C.MONSTER.tokens + " tokens for everyone who fought."]
     : M.flavor.split(/(?<=[.!?])\s+/).map(esc);
   const html = '<div class="boss-head"><span class="boss-kick">' + (won ? "Beaten" : "Monster week &middot; " + esc(M.tag)) + '</span>' +
     '<b class="boss-name">' + esc(M.name) + '</b>' + (won ? '' : '<span class="ev-clock" id="evClock"></span>') + '</div>' +
@@ -593,7 +594,7 @@ function renderBossBanner(boss, f) {
     '<span class="boss-num">' + Math.ceil(max * hp).toLocaleString() + ' / ' + max.toLocaleString() + '</span></div>' +
     '<div class="boss-foot"><span>Today: <b>' + fmtOz(Math.round(sum(f && f.today))) + '</b> damage</span>' +
     (top && top[1] > 0 ? '<span>Hardest hitter: <b>' + esc(top[0]) + '</b></span>' : '') +
-    (f && f.soaked.includes(mine) && !won ? '<span class="boss-soak">You drowned a pet. Half damage till Sunday.</span>' : '') +
+    (f && f.soaked.includes(mine) && !won ? '<span class="boss-soak">You drowned a pet. Half damage till ' + (parseKey(f.ev.end) || new Date()).toLocaleDateString(undefined, { weekday: "long" }) + '.</span>' : '') +
     (won ? '' : '<span class="boss-twist">' + esc(M.twist) + ' A drowned pet feeds it.</span>') + '</div>';
   el.classList.add("boss");
   if (evHtml !== html) {
@@ -834,6 +835,7 @@ function renderHistory() {
     stats.people[name].duelWins = c ? c.duelWins : 0;
   }
 
+  h.push(monsterRecapHtml());                                          /* monster week only, on top (rev 1.62.0) */
   h.push((parseKey(todayKey()).getDay() === 1 && weekRecapHtml()) || recapHtml());   /* Mondays: the week */
   h.push('<div class="season-strip">');
   h.push(statTile(fmtOz(stats.totalOz) + '<span class="u">fl oz</span>', 'poured all together'));
@@ -926,12 +928,11 @@ function renderHistory() {
 /* The sync pill alone, for a poll that found nothing new. */
 export function renderSync() {
   const pill = $("syncPill");
-  if (pill && ui.connected) pill.textContent = "synced " + (ui.lastSync || clockStamp());
+  if (pill) pill.hidden = !!ui.connected;
 }
 function renderStatus() {
   const pill = $("syncPill");
-  if (ui.connected) { pill.className = "sync-pill"; pill.textContent = "synced " + (ui.lastSync || clockStamp()); }
-  else { pill.className = "sync-pill bad"; pill.textContent = "offline"; }
+  pill.hidden = !!ui.connected;                          /* the "synced" clock was taken out (rev 1.62.0, user): only offline shows */
   setEl("sbFolder", sourceName() ? esc(sourceName()) : "not connected", null);
   setEl("petArtNote", cloud ? "Redraw the pets and hats. A save goes to the cloud, and everyone sees it on their next refresh."
     : petSource.from === "folder"
@@ -1017,7 +1018,8 @@ function bjLine(p, hands, when) {
 }
 /* A person's training today as one line (rev 1.57.0): sessions, points gained, great ones. */
 function trainLine(p, trains, when) {
-  const gain = trains.reduce((a, s) => a + (Array.isArray(s.gain) ? s.gain.reduce((x, v) => x + (Number(v) > 0 ? Number(v) : 0), 0) : 0), 0);
+  const effs = {}, effOf = s => { const k = Number(s.pet); if (!effs[k]) effs[k] = statsOf(p, k).eff; return effs[k][s.id] || s.gain; };   /* rev 1.62.0: what it really did */
+  const gain = Math.round(trains.reduce((a, s) => a + (Array.isArray(s.gain) ? effOf(s).reduce((x, v) => x + (Number(v) > 0 ? Number(v) : 0), 0) : 0), 0) * 10) / 10;
   const pets = [...new Set(trains.map(s => Number(s.pet)))], great = trains.filter(s => s.hit).length;
   return '<span class="tag">training</span>' + when + '<strong>' + esc(p.name) + '</strong> trained ' +
          (pets.length === 1 ? 'the ' + esc(petLabel(pets[0])) : plural(pets.length, "pet")) + ' ' + (trains.length === 1 ? 'once' : plural(trains.length, "time")) +
@@ -1181,6 +1183,7 @@ function recapHtml() {
   h.push(recapRanking(day, shiftKey(day, -1), "the day before"));
   if (shop.length) h.push(recapShop(shop));
   if (casino.length) h.push(recapCasino(casino));
+  h.push(recapWhiners(whiners(day)));
   h.push('</section>');
   return h.join("");
 }
@@ -1242,6 +1245,39 @@ function topBy(rows, val, min = 1e-9) {
   const who = rows.filter(r => Math.abs(val(r) - best) < 1e-9);
   const names = who.map(r => esc(r.name));
   return { best, who, label: names.length > 1 ? names.slice(0, -1).join(", ") + " &amp; " + names[names.length - 1] : names[0] };
+}
+
+/* Monster week in History (rev 1.62.0, user): the fight so far, day by day and person by person. "" outside it. */
+function monsterRecapHtml() {
+  const f = monsterNow(), M = f && MONSTERS[f.ev.key];
+  if (!M) return "";
+  const today = todayKey(), last = f.beaten ? f.beaten.day : today < f.ev.end ? today : f.ev.end, md = d => parseKey(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const sum = o => Object.values(o || {}).reduce((a, b) => a + b, 0), days = [];
+  for (let d = f.ev.start, prev = 0; d <= last; d = shiftKey(d, 1)) {
+    const g = fight(f.ev, d), dealt = sum(g.dealt);
+    days.push({ d, dmg: dealt - prev, hp: g.hp, max: g.max }); prev = dealt;
+  }
+  const total = sum(f.dealt), rows = Object.entries(f.dealt).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const left = Math.ceil(f.hp), pct = Math.round(f.hp / f.max * 100);
+  const head = f.beaten ? esc(M.name) + ' is beaten' : esc(M.name) + ': ' + pct + '% health left';
+  const sub = f.beaten ? esc(f.beaten.name) + ' landed the last hit on ' + esc(weekday(f.beaten.day)) + '. Everyone who hit it gets ' + rulesOf(f.ev.start).shells + ' shells and ' + C.MONSTER.tokens + ' tokens.'
+    : left.toLocaleString() + ' of ' + f.max.toLocaleString() + ' to go. It leaves when ' + esc(weekday(f.ev.end)) + ' ends.';
+  const h = ['<section class="recap recap-monster"><div class="recap-head"><p class="eyebrow">Monster week &middot; ' + esc(md(f.ev.start)) + ' to ' + esc(md(f.ev.end)) + '</p>' +
+             '<h3>' + head + '</h3><p class="mr-sub">' + sub + '</p></div><ol class="mr-days">'];
+  for (const x of days) {
+    const w = Math.max(0, Math.min(100, x.hp / x.max * 100));
+    h.push('<li><span class="mr-wd">' + esc(parseKey(x.d).toLocaleDateString("en-US", { weekday: "short" })) + '</span><b>' + fmtOz(Math.round(x.dmg)) + '</b><span class="mr-u">damage</span>' +
+           '<i class="mr-bar"><i style="width:' + w.toFixed(1) + '%"></i></i><span class="mr-left">' + (x.hp <= 0 ? 'beaten' : Math.ceil(x.hp).toLocaleString() + ' left') + '</span></li>');
+  }
+  h.push('</ol><div class="recap-shop"><h4>Who hit it</h4><p class="rc-shop-sum">' + plural(rows.length, "fighter") + ' &middot; ' + fmtOz(Math.round(total)) + ' damage</p><ul class="rc-shop-list">');
+  for (const [name, v] of rows) {
+    const p = findParticipant(name);
+    h.push('<li><i class="dot" style="background:' + (p ? p.color : "var(--muted)") + '"></i><strong>' + esc(name) + '</strong><span class="rc-net">' + fmtOz(Math.round(v)) + '</span>' +
+           '<span class="dim">' + Math.round(v / Math.max(1, total) * 100) + '%' + (f.beaten && f.beaten.name === name ? ' &middot; last hit' : '') + (f.soaked.includes(name) ? ' &middot; drowned a pet, half damage' : '') + '</span></li>');
+  }
+  if (!rows.length) h.push('<li class="dim">Nobody has hit it yet.</li>');
+  h.push('</ul><p class="mr-twist">' + esc(M.twist) + ' A drowned pet feeds it.</p></div></section>');
+  return h.join("");
 }
 
 function weekRecapHtml() {
@@ -1322,7 +1358,24 @@ function weekRecapHtml() {
   if (shop.length) h.push(recapShop(shop));
   const casino = w.rows.filter(r => r.casino).map(r => ({ p: r.p, c: r.casino }));
   if (casino.length) h.push(recapCasino(casino));
+  h.push(recapWhiners(whiners(w.start, w.end)));
   h.push('</section>');
+  return h.join("");
+}
+
+/* The complaints box (rev 1.62.0): who complained and how often. Nothing they wrote was kept. */
+const WHINE_TITLES = [[10, "needs a nap"], [5, "professional complainer"], [2, "squeaky wheel"], [1, "mild grumble"]];
+function recapWhiners(list) {
+  if (!list.length) return "";
+  const total = list.reduce((a, x) => a + x.n, 0), top = list[0].n;
+  const h = ['<div class="recap-shop recap-whine"><h4>Whiners</h4><p class="rc-shop-sum">' + plural(total, "complaint") +
+             ' filed &middot; every one shredded</p><ul class="rc-shop-list">'];
+  for (const { p, n } of list) {
+    const title = n === top && list.length > 1 ? "chief whiner" : WHINE_TITLES.find(([at]) => n >= at)[1];
+    h.push('<li><i class="dot" style="background:' + p.color + '"></i><strong>' + esc(p.name) + '</strong>' +
+           '<span class="rc-spent">&times;' + n + '</span><span class="dim">' + title + '</span></li>');
+  }
+  h.push('</ul></div>');
   return h.join("");
 }
 
@@ -1453,6 +1506,7 @@ export function render() {
   renderStatus();
   if (uiHooks.bottle) uiHooks.bottle();
   if (uiHooks.duels) uiHooks.duels();
+  if (uiHooks.chest) uiHooks.chest();                                       /* a Community Chest win pops up */
 }
 
 export function setTab(name) {

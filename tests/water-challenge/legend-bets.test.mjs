@@ -38,24 +38,16 @@ test("Legend rivals all know two different tricks; other classes keep their odds
   assert.ok(race.makeClassField(pond, me, "t|1").every(f => f.tricks.length === 0), "the pond has none");
 });
 
-test("a Legend run can make a pet forget a trick for good; it can be taught again", async () => {
+test("Legend runs no longer make a pet forget a trick (rev 1.62.0); an old forget record still counts", async () => {
   const { ada } = await team();
   ada.spends.push({ id: "k1", kind: C.TRICK_KIND, at: "2026-12-05T09:00:00", cost: 0, pet: 3, trick: "draft", slot: 0, shells: 30 });
   model.dataChanged();
-  assert.deepEqual(race.tricksOf(ada, 3), ["draft", ""]);
-  let seed = 0;
-  while (race.rng("forget|" + seed)() >= C.TRICK_FORGET.chance) seed++;       /* a run where it forgets */
-  const out = await shop.classPlay(ada, 3, "legend", "mile", seed);
-  assert.equal(out.forgot, "draft");
-  assert.equal(ada.spends.at(-1).forgot, 0);
-  assert.deepEqual(race.tricksOf(ada, 3), ["", ""], "gone");
-  let calm = 0;
-  while (race.rng("forget|" + calm)() < C.TRICK_FORGET.chance) calm++;
-  ada.spends.push({ id: "k2", kind: C.TRICK_KIND, at: stamp(NOW + 60000), cost: 0, pet: 3, trick: "draft", slot: 0, shells: 30 });
+  for (let seed = 0; seed < 40; seed++) await shop.classPlay(ada, 3, "legend", "mile", seed);
+  assert.ok(!ada.spends.some(s => "forgot" in s), "no forget records");
+  assert.deepEqual(race.tricksOf(ada, 3), ["draft", ""], "kept");
+  ada.spends.push({ id: "old", kind: C.RACE_KIND, at: stamp(NOW + 60000), cost: 0, pet: 3, cur: "shell", bet: 12, on: 3, type: "purse", won: 0, place: 6, cls: "legend", dist: "mile", forgot: 0, trick: "draft" });
   model.dataChanged();
-  assert.deepEqual(race.tricksOf(ada, 3), ["draft", ""], "taught again");
-  const pond = await shop.classPlay(ada, 3, "pond", "mile", seed);
-  assert.equal(pond.forgot, "", "only Legend runs");
+  assert.deepEqual(race.tricksOf(ada, 3), ["", ""], "a forget from rev 1.60-1.61 stays");
 });
 
 test("1v1 bets: the booker's odds, one bet a race, closed after the window, won held to the end", async () => {

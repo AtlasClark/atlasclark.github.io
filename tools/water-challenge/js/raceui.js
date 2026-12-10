@@ -12,7 +12,7 @@ import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
 import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf, duelOdds, duelPay, duelBetBlock, duelBet, duelBetOf, duelBets, betsClose, duelLead } from "./shop.js";
 import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DIST_WEIGHTS, rating } from "./race.js";
-import { moodOf, moodName } from "./train.js";
+import { moodOf, moodName, crewBoost } from "./train.js";
 import { raceDone, racesHeld, hiddenIds } from "./reveal.js";
 import { housePot } from "./housepot.js";
 import { luckOf, luckPay } from "./luck.js";
@@ -45,7 +45,8 @@ try {
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ pet: pick.pet, cur: pick.cur, stake: pick.stake, dist: pick.dist })); } catch { } };
 /* The class p's pet races in: the one picked if it may enter it, else its own top class. */
 const clsFor = (p, k) => { const me = statsOf(p, k); return C.RACE_CLASSES.find(x => x.key === pick.cls) || topClass(me.st, me.tricks, pick.dist); };   /* every class is open (rev 1.58.0) */
-const pct = v => Math.round(v * 100) + "%";
+/* a chance as text: never 100% or 0% (rev 1.61.2: a 99.6% favourite can still lose) */
+const pct = v => v >= 0.995 ? "99%+" : v < 0.005 ? "<1%" : Math.round(v * 100) + "%";
 
 const fresh = p => findParticipant(p.name) || p;
 const betOf = () => ({ cur: pick.cur, stake: pick.cur === "token" ? R.tokenBet : pick.stake, on: pick.on, type: pick.cur === "token" ? "win" : pick.type });
@@ -154,7 +155,8 @@ function renderRace(p) {
     '<span class="dim">' + me.races + ' race' + (me.races === 1 ? '' : 's') + ' &middot; ' + me.wins + ' won' +
     (rec.won + rec.lost ? ' &middot; 1v1: ' + rec.won + ' won, ' + rec.lost + ' lost' : '') + '</span>' +
     (me.tricks.some(Boolean) ? '<br>Tricks: ' + me.tricks.filter(Boolean).map(t => esc((C.TRICKS.find(x => x.key === t) || {}).name || t)).join(', ') : '') +
-    (holdsDragon(p) ? '<span class="rc-aura">Dragon aura: +' + C.DRAGON.aura + ' to every stat</span>' : '') + '</div></div>' +
+    (holdsDragon(p) ? '<span class="rc-aura">Dragon aura: +' + C.DRAGON.aura + ' to every stat</span>' : '') +
+    (crewBoost(p, k) > 0 ? '<span class="rc-aura rc-crew">Crew: +' + crewBoost(p, k) + ' to every stat</span>' : '') + '</div></div>' +
     '<div class="rc-stats">' + C.RACE_STATS.map((n, i) => {
       const d = me.st[i] - me.base[i];
       return '<div class="rs"><span>' + n + '</span><div class="bar"><i style="width:' + me.st[i] + '%"></i><em style="left:' + me.base[i] + '%"></em></div><b>' + me.st[i] + '</b>' +
@@ -230,7 +232,7 @@ function resultHtml(o) {
   const f = o.field[o.mine], on = o.field[o.bet.on];
   if (o.cls) return '<p><b>' + esc(racer(f, true)) + ' finished ' + ORD[o.place - 1] + ' in the ' + esc(o.cls.name) + '</b> <span class="dim">(' + esc(o.dist.name) + ')</span>.</p>' +
     '<p>' + (o.won ? '<span class="pill good">Purse: ' + money(o.won, "shell") + '</span>' : 'No purse this time. <span class="dim">Entry: ' + money(o.bet.stake, "shell") + '.</span>') + '</p>' +
-      (o.forgot ? '<p class="race-forgot">Your ' + esc(petLabel(o.kind)) + ' forgot ' + esc((C.TRICKS.find(t => t.key === o.forgot) || { name: "a trick" }).name) + '. Teach it again in Training.</p>' : '') + reportHtml(o);
+      reportHtml(o);
   return '<p><b>' + esc(racer(o.field[o.places.indexOf(1)], true)) + ' won.</b>' + (o.places[o.bet.on] === 1 ? '' : ' ' + esc(racer(on, true)) + ' finished ' + ORD[o.places[o.bet.on] - 1] + '.') + '</p>' +
          '<p>' + esc(racer(on, true)) + (o.bet.type === "top3" ? ' in the top 3: ' : ' to win: ') +
          (o.won ? '<span class="pill good">won ' + money(o.won, o.bet.cur) + '</span>' : 'lost ' + money(o.bet.stake, o.bet.cur) + '.') + '</p>';
@@ -275,18 +277,18 @@ function reportHtml(o) {
     i.bursts + ' burst' + (i.bursts === 1 ? '' : 's') + ' &middot; ' + i.stumbles + ' stumble' + (i.stumbles === 1 ? '' : 's'),
     ...(me.tricks || []).filter(Boolean).map(k => '<b>' + esc(trickName(k)) + '</b>: ' + trickLine(k, i))].filter(Boolean);
   const stats = C.RACE_STATS.map((n, j) => {
-    const mine = me.st[j], them = Math.round(rep.rivals.st[j]), d = mine - them, key = w[j] >= 0.2;
+    const mine = Math.round(me.st[j]), them = Math.round(rep.rivals.st[j]), d = mine - them, key = w[j] >= 0.2;
     return '<tr' + (key ? ' class="key"' : '') + '><td>' + n + (key ? ' <span class="rr-key" title="Counts most at this distance">&bull;</span>' : '') + '</td><td>' + mine + '</td><td>' + them +
       '</td><td class="' + (d > 0 ? 'up' : d < 0 ? 'dn' : '') + '">' + sgn(d) + '</td></tr>';
   }).join("");
-  const helped = rep.parts.map(x => '<li>' + (x.what === "trick" ? '<b>' + esc(trickName(x.key)) + '</b>' : x.what === "aura" ? '<b>Dragon aura</b>' : '<b>' + esc(moodName(x.mood)) + ' mood</b>') +
+  const helped = rep.parts.map(x => '<li>' + (x.what === "trick" ? '<b>' + esc(trickName(x.key)) + '</b>' : x.what === "aura" ? '<b>Dragon aura</b>' : x.what === "crew" ? '<b>Crew</b> (+' + x.crew + ')' : '<b>' + esc(moodName(x.mood)) + ' mood</b>') +
     ': win ' + pts(rep.now.win, x.without.win) + ' <span class="dim">&middot; top 3 ' + pts(rep.now.top3, x.without.top3) + '</span></li>').join("");
   return '<details class="rr" open><summary>Race report</summary><div class="rr-grid">' +
     '<div><h4>How it went</h4><ul class="rr-list">' + how.map(x => '<li>' + x + '</li>').join("") + '</ul></div>' +
     '<div><h4>Stats against the field <small class="dim">(' + esc(o.dist.name.toLowerCase()) + ')</small></h4>' +
     '<table class="rr-tab"><thead><tr><th></th><th>Yours</th><th>Field</th><th></th></tr></thead><tbody>' + stats + '</tbody></table>' +
     '<h4>Its chances</h4><ul class="rr-list"><li>In this field: <b>' + pct(od.win) + '</b> to win, <b>' + pct(od.top3) + '</b> top 3</li>' + helped +
-    (rep.parts.length ? '' : '<li class="dim">No tricks, aura or mood in play.</li>') + '</ul></div></div>' +
+    (rep.parts.length ? '' : '<li class="dim">No tricks, aura, crew or mood in play.</li>') + '</ul></div></div>' +
     '<p class="rr-foot dim">&bull; = counts most at this distance. Chances: this field run ' + REPORT_RUNS + ' times, without each one, then with it.</p></details>';
 }
 
@@ -702,7 +704,7 @@ function renderBets(typing) {
   const side = i => {
     const pay = me ? luckPay(me, duelPay(take, taker, i, stake || 1), "duel", hiddenIds(me)) : duelPay(take, taker, i, stake || 1);
     return '<button type="button" class="db-side' + (betPick.on === i ? ' on' : '') + '" data-bon="' + i + '"' + (pay ? '' : ' disabled') + '>' +
-      '<i class="dot" style="background:' + field[i].tint + '"></i><b>' + name(i) + '</b><small>' + Math.round(odds[i] * 100) + '% to win &middot; ' +
+      '<i class="dot" style="background:' + field[i].tint + '"></i><b>' + name(i) + '</b><small>' + pct(odds[i]) + ' to win &middot; ' +
       (pay ? 'x' + (Math.floor(Math.min(C.RACE.maxMult, C.RACE.edge / odds[i]) * 100) / 100).toFixed(2) : 'no bets') + '</small></button>';
   };
   const html = '<p class="db-head"><b>Place your bets</b><span class="dim db-crowd">' + crowd + ' &middot; closes in ' + Math.ceil((betsClose(take) - now) / 1000) + ' s</span></p>' +
@@ -825,8 +827,7 @@ function finish() {
   }
   render();                                          /* balances, the Pets tab, the activity list */
   const who = o.kind === HOUSE ? o.name + " backed the " + petLabel(o.field[o.bet.on].kind) + ", which" : o.name + "'s " + petLabel(o.kind);
-  setMsg(who + " finished " + ORD[(o.kind === HOUSE ? o.places[o.bet.on] : o.place) - 1] + (o.cls ? " in the " + o.cls.name : "") + (o.won ? ": +" + money(o.won, o.bet.cur) + "." : ".") +
-         (o.forgot ? " It forgot " + (C.TRICKS.find(t => t.key === o.forgot) || { name: "a trick" }).name + "." : ""), !!o.won);
+  setMsg(who + " finished " + ORD[(o.kind === HOUSE ? o.places[o.bet.on] : o.place) - 1] + (o.cls ? " in the " + o.cls.name : "") + (o.won ? ": +" + money(o.won, o.bet.cur) + "." : "."), !!o.won);
 }
 
 /* ---- the race button ------------------------------------------------------------ */
