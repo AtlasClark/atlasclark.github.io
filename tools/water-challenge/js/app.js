@@ -485,10 +485,10 @@ function guard() {
 function shopGuard() {
   if (!guard()) return false;
   if (ui.staleRev) {
-    setMsg("A new version is out. Reload to use the shop.", false);
+    setMsg("A new version is out. Reload to spend shells and tokens.", false);
     /* the status line and the reload banner are at the top, often out of view from the shop */
     if (!$("confirmDialog").open) {
-      askConfirm("A new version is out", "The shop opens again once this page reloads to " + ui.staleRev +
+      askConfirm("A new version is out", "The shop, casino, training and exchange open again once this page reloads to " + ui.staleRev +
                  ". Your water and pets are saved." + (ui.newNotes && ui.newNotes.length ? "\n\nWhat's new:\n" + ui.newNotes.map(n => "• " + n).join("\n") : ""),
                  "Reload now").then(ok => { if (ok) { $("updateBtn").disabled = true; freshReload(); } });
     }
@@ -814,7 +814,7 @@ function wire() {
   initGripe({ settle });
   initMarket({ settle, guard: shopGuard, whoAmI: () => askIdentity(false), openTab: () => { tab("market"); scrollTo({ top: 0 }); } });
   initTrain({ settle, guard: shopGuard, askConfirm, whoAmI: () => askIdentity(false) });
-  initBJ({ settle, guard: shopGuard });
+  initBJ({ settle, guard: shopGuard, finishGuard: guard });
   $("cog").onclick = () => $("settingsPanel").hidden ? openSettings() : closeSettings();
   $("priceReset").onclick = () => { for (const i of document.querySelectorAll("#priceList [data-price]")) i.value = ""; setMsg("Usual prices back in the boxes. Save to keep them.", true); };
   $("staleBanner").addEventListener("click", e => { if (e.target.closest("[data-act=hta-ok]")) htaDismiss(); });

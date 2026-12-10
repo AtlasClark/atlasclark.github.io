@@ -136,7 +136,26 @@ export function resetDay(p, k) {
    The dragon: each visit starts from its own level (dragonStart), and its race records count from
    the arrival day; its training and tricks stay with it from visit to visit (rev 1.57.3). */
 /* upto (rev 1.59.0): a local stamp; records after it are left out (the stats as they stood then). */
+/* Kept per player and pet until the data changes (rev 1.62.1): the page sets the data version
+   (setDataVer); a call with skip ids or upto always works it out fresh. The result is frozen. */
+let dataVer = null;
+export function setDataVer(fn) { dataVer = typeof fn === "function" ? fn : null; }
+const statsMemo = new WeakMap();
 export function statsOf(p, k, skip, upto) {
+  if (!dataVer || upto || (skip && skip.size)) return workStats(p, k, skip, upto);
+  const sp = p.spends || [];
+  let log = 0;                                                       /* drownings and dragon days, which can change in place */
+  if (p.graveLog && typeof p.graveLog === "object") for (const d in p.graveLog) log = (log * 31 + (Number(p.graveLog[d]) | 0) + 3) | 0;
+  if (p.rollLog && typeof p.rollLog === "object") for (const d in p.rollLog) log = (log * 31 + (p.rollLog[d] && p.rollLog[d].k === C.MYSTERY_KIND ? 5 : 1)) | 0;
+  const key = dataVer() + "|" + sp.length + "|" + people().length + "|" + log;
+  let m = statsMemo.get(p);
+  if (!m || m.sp !== sp || m.key !== key) { m = { sp, key, by: new Map() }; statsMemo.set(p, m); }
+  let v = m.by.get(k);
+  if (!v) { v = freeze(workStats(p, k)); m.by.set(k, v); }
+  return v;
+}
+const freeze = o => { for (const v of Object.values(o)) if (v && typeof v === "object" && !Object.isFrozen(v)) Object.freeze(v); return Object.freeze(o); };
+function workStats(p, k, skip, upto) {
   const base = baseStats(k), d = base.map(() => 0), cut = C.TRAIN.since, reset = resetDay(p, k);
   let races = 0, wins = 0, sessions = 0, since = "";
   if (k === C.MYSTERY_KIND) {

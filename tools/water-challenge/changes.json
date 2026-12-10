@@ -1,4 +1,11 @@
 [
+  {
+    "rev": "1.62.1",
+    "notes": [
+      "The page runs smoother and uses less power, mostly when many glasses are on screen.",
+      "If an update comes out in the middle of a blackjack hand, you can still finish the hand."
+    ]
+  },
   { "rev": "1.62.0", "notes": [
     "Every pet can now reach 99 in every stat. Rarer pets train faster, so a Common pet takes longer to get there.",
     "Training slows as a pet gets stronger. Reaching S rank takes a few weeks of daily training.",

@@ -6,7 +6,7 @@
 
 import * as C from "./config.js";
 import { waterDither, ditherWater } from "./dither.js";
-import { rnd } from "./util.js";
+import { rnd, canvasEpoch } from "./util.js";
 import { drawCritter, drawHeadstone } from "./art.js";
 import { defs as petDefs, fxSpot, anchorY, zoneOf, bodyBox, restY as restAt, lineArt, syncLineArt } from "./petdefs.js";
 import { drawDecor, drawEffect, decorBehind, decorDry, insideRadius } from "./cosmetics.js";
@@ -156,6 +156,7 @@ export function bindCanvases(name, glassCanvas, petCanvas, gw, gh, decorCanvas) 
   st.dcv = petCanvas || null;
   st.dW = gw + 2 * dims.pad; st.dH = gh + dims.head;
   st.ecv = decorCanvas || null; st.ectx = null; st.eW = st.eH = 0;
+  layoutVer++;
 }
 
 export function unbindAll() { for (const k in anim) { anim[k].ctx = null; anim[k].dctx = null; anim[k].dcv = null; anim[k].ecv = null; anim[k].ectx = null; anim[k].pin = anim[k].bub = anim[k].pcv = anim[k].pctx = null; anim[k].pileHits = []; } }
@@ -188,33 +189,45 @@ function drawPileLayer(st) {
   const pile = b && (b[0] > 0 || b[1] > 0) ? pileImage(st, W, H, insideRadius(W), b[0], b[1], ctx._sx || 1) : null;
   const k = pile ? [pile.t, pile.s].map(x => x ? x.x0 + "," + x.x1 + "," + x.top : "").join("|") : "";
   if (k !== st.pileBoxKey) { st.pileBoxKey = k; placeHit(st.pileHits[0], pile && pile.t, W, H); placeHit(st.pileHits[1], pile && pile.s, W, H); }
-  if (!pile) { if (st.pileDrawn) { reset(ctx); ctx.clearRect(0, 0, dims.gw, dims.gh); st.pileDrawn = false; } return; }
+  if (!pile) { if (st.pileDrawn) { reset(ctx); ctx.clearRect(0, 0, dims.gw, dims.gh); st.pileDrawn = false; st.pileKey = ""; } return; }
+  /* redrawn only when the picture, the tint colour or the waterline (to half a pixel) moved (rev 1.62.1) */
+  const lvl = Math.min(Math.max(st.level, 0), 1), tinted = lvl > 0.002 && !lineArt.on;
+  const top = tinted ? H - lvl * (H - C.SURFACE_BAND) + Math.sin(st.phase) * st.amp * 0.5 : 0;
+  const key = [canvasEpoch(), pile.cv.width, pile.x, pile.y, pile.w, pile.h, lineArt.on, st.color, tinted ? Math.round(top * 2) : -1, dims.gw, dims.gh].join("|");
+  if (st.pileDrawn && st.pileCvRef === pile.cv && key === st.pileKey) return;
+  st.pileKey = key; st.pileCvRef = pile.cv;
   reset(ctx);
   ctx.clearRect(0, 0, dims.gw, dims.gh);
   ctx.translate(GL, GT);
   if (lineArt.on) ctx.filter = "grayscale(1) brightness(0.85)";
   ctx.drawImage(pile.cv, pile.x, pile.y, pile.w, pile.h);
   ctx.filter = "none";
-  const lvl = Math.min(Math.max(st.level, 0), 1);
-  if (lvl > 0.002 && !lineArt.on) {                                   /* seen through the water */
-    const top = H - lvl * (H - C.SURFACE_BAND) + Math.sin(st.phase) * st.amp * 0.5;
+  if (tinted) {                                                       /* seen through the water */
     ctx.save(); ctx.globalCompositeOperation = "source-atop"; ctx.globalAlpha = 0.22; ctx.fillStyle = st.color;
     ctx.fillRect(-GL, Math.max(pile.y, top), W + 2 * GL, H + GL - Math.max(pile.y, top) + GT); ctx.restore();
   }
   st.pileDrawn = true;
+}
+/* Writes a style only when its value changed: a write each frame per glass made the next glass's
+   layout reads force a fresh layout (rev 1.62.1). */
+function setStyle(el, prop, v) {
+  const c = el._st || (el._st = {});
+  if (c[prop] === v) return;
+  c[prop] = v;
+  if (prop.startsWith("--")) el.style.setProperty(prop, v); else el.style[prop] = v;
 }
 function placePin(st) {
   const pin = st.pin;
   if (!pin || pin.hidden) return;
   const r = petR(), at = st.pinAt;
   const x = (at ? at[0] : st.dW / 2) - dims.pad, y = Math.max(-dims.head - 14, (at ? at[1] - r * 0.6 : dims.head - 4) - dims.head);
-  pin.style.left = x.toFixed(1) + "px"; pin.style.top = y.toFixed(1) + "px";
+  setStyle(pin, "left", x.toFixed(1) + "px"); setStyle(pin, "top", y.toFixed(1) + "px");
   const b = st.bub;
   if (!b || b.hidden) return;
-  const side = (dims.card - dims.gw) / 2, w = b.offsetWidth;
+  const side = (dims.card - dims.gw) / 2, w = b.offsetWidth;   /* no layout cost: nothing above wrote a style this frame unless it moved */
   const left = Math.max(-side + 4, Math.min(dims.gw + side - 4 - w, x - w / 2));
-  b.style.left = left.toFixed(1) + "px"; b.style.top = (y - 22).toFixed(1) + "px";
-  b.style.setProperty("--tx", Math.max(12, Math.min(w - 12, x - left)).toFixed(1) + "px");
+  setStyle(b, "left", left.toFixed(1) + "px"); setStyle(b, "top", (y - 22).toFixed(1) + "px");
+  setStyle(b, "--tx", Math.max(12, Math.min(w - 12, x - left)).toFixed(1) + "px");
 }
 
 const motionOn = () => C.PET_MOTION && !(reduceMotion && reduceMotion.matches);
@@ -690,19 +703,31 @@ function drawStream(ctx, st, p, top, offX, offY) {
    so tall items are not cut at the pet layer's top. Stacked (app.css) over the glass
    and under the crown and the pet; under the glass outline when its drawing says
    "behind", over it otherwise. */
+/* Card sizes for the decor layer: read again after a resize, a rebind or a card that changed size. */
+let layoutVer = 0;
+const cardWatch = typeof ResizeObserver === "function" ? new ResizeObserver(() => { layoutVer++; }) : null;
+const watched = new WeakSet();
+function watchCard(card) { if (cardWatch && !watched.has(card)) { watched.add(card); cardWatch.observe(card); } }
+if (typeof addEventListener === "function") addEventListener("resize", () => { layoutVer++; });
 function drawDecorLayer(st) {
   const cv = st.ecv, decor = lookOf(st).decor;
   if (!decor) { if (st.ectx) { cv.hidden = true; st.ectx = null; st.eW = st.eH = 0; } return; }
-  const card = cv.parentElement, gwrap = card && card.querySelector(".gwrap"), M = DECOR_MARGIN;
-  if (!gwrap) return;
-  const w = card.clientWidth + 2 * M, h = card.clientHeight + 2 * M;
+  const card = cv.parentElement, M = DECOR_MARGIN;
+  if (!card) return;
+  if (!st.eMeas || st.eMeas.v !== layoutVer || st.eMeas.card !== card) {   /* measured once per layout change (rev 1.62.1) */
+    const gwrap = card.querySelector(".gwrap");
+    if (!gwrap) return;
+    st.eMeas = { v: layoutVer, card, w: card.clientWidth, h: card.clientHeight, x: gwrap.offsetLeft, y: gwrap.offsetTop };
+    watchCard(card);
+  }
+  const w = st.eMeas.w + 2 * M, h = st.eMeas.h + 2 * M;
   if (!st.ectx || w !== st.eW || h !== st.eH) {
     cv.hidden = false;
     st.ectx = sizeCanvas(cv, w, h); st.eW = w; st.eH = h;
     cv.style.left = cv.style.top = -M + "px";
   }
   cv.classList.toggle("front", !decorBehind(decor));
-  const ctx = st.ectx, W = dims.W, H = dims.H, offX = M + gwrap.offsetLeft + 4, offY = M + gwrap.offsetTop + 3;
+  const ctx = st.ectx, W = dims.W, H = dims.H, offX = M + st.eMeas.x + 4, offY = M + st.eMeas.y + 3;
   reset(ctx);
   ctx.clearRect(0, 0, w, h);
   const top = surfaceY(st);
@@ -840,16 +865,14 @@ function tintUnderwater(ctx, st, W, H, top, offX, offY) {
 }
 
 /* ---- the loop ----------------------------------------------------------- */
-function busy() {
-  for (const k in anim) {
-    const st = anim[k], m = st.m;
-    if (!st.ctx) continue;
-    if (Math.abs(st.target - st.level) > 0.0006 || st.rings.length || st.duckState === 2) return true;
-    if (st.pour || st.drops.length || m.drop >= 0) return true;
-    if (m.dive >= 0 || m.hop >= 0 || m.leap >= 0 || Math.abs(m.flip - m.face) > 0.02 || Math.abs(m.xs) > 0.3) return true;
-    if (st.visit || st.guest) return true;
-  }
-  return false;
+/* A glass that is moving (level easing, ripples, a pour, a dive, a hop, a visit...) draws at
+   ANIM_FPS; the others stay at IDLE_FPS, even while one glass in the row is busy (rev 1.62.1). */
+function busyOne(st) {
+  const m = st.m;
+  if (Math.abs(st.target - st.level) > 0.0006 || st.rings.length || st.duckState === 2) return true;
+  if (st.pour || st.drops.length || m.drop >= 0) return true;
+  if (m.dive >= 0 || m.hop >= 0 || m.leap >= 0 || Math.abs(m.flip - m.face) > 0.02 || Math.abs(m.xs) > 0.3) return true;
+  return !!(st.visit || st.guest);
 }
 
 export function stepState(st, f) {
@@ -1297,7 +1320,10 @@ let last = 0, lastDrawn = 0, frames = 0, fpsT = 0, running = false;
 function frame(now) {
   requestAnimationFrame(frame);
   if (!active) { last = now; return; }
-  const gap = busy() ? 1000 / C.ANIM_FPS : 1000 / (reduceMotion && reduceMotion.matches ? 8 : C.IDLE_FPS);
+  const idle = 1000 / (reduceMotion && reduceMotion.matches ? 8 : C.IDLE_FPS);
+  let any = false;
+  for (const k in anim) { const st = anim[k]; st.busy = !!st.ctx && busyOne(st); any = any || st.busy; }
+  const gap = any ? 1000 / C.ANIM_FPS : idle;
   if (now - lastDrawn < gap - 2) return;
   const f = Math.min(4, (now - (last || now)) / (1000 / 30)) || 1;
   last = now; lastDrawn = now;
@@ -1308,8 +1334,11 @@ function frame(now) {
   for (const k in anim) {
     const st = anim[k];
     if (!st.ctx) continue;
+    if (!st.busy && st.drawnAt && now - st.drawnAt < idle - 2) continue;   /* a still glass waits for its own slower tick */
+    const fs = st.drawnAt ? Math.min(4, (now - st.drawnAt) / (1000 / 30)) || 1 : f;
+    st.drawnAt = now;
     try {
-      stepState(st, f);
+      stepState(st, fs);
       drawGlass(st);
       if (st.dctx) drawPetLayer(st);
       if (st.ecv) drawDecorLayer(st);

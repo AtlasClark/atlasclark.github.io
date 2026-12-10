@@ -55,11 +55,18 @@ export function parseKey(k) {
   return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
 }
 
+/* Kept in a bounded store (rev 1.62.1): goals and the season table call it thousands of times a render. */
+const shifted = new Map();
 export function shiftKey(key, days) {
+  const mk = key + "|" + days, hit = shifted.get(mk);
+  if (hit !== undefined) return hit;
   const d = parseKey(key);
   if (!d) return key;
   d.setDate(d.getDate() + days);
-  return dateKey(d);
+  if (shifted.size > 20000) shifted.clear();
+  const out = dateKey(d);
+  shifted.set(mk, out);
+  return out;
 }
 
 /* Whole days from key a to key b. */

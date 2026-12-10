@@ -13,7 +13,7 @@ import { shopFor } from "./shopui.js";
 import { render, setHtml } from "./ui.js";
 import { $, esc, prettyTime, todayKey, spendsBy } from "./util.js";
 
-let hooks = null;                  /* { settle, guard } from app.js */
+let hooks = null;                  /* { settle, guard, finishGuard } from app.js */
 const KEY = "awc-bj";
 let bet = C.BJ.bets[1];
 try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; if (C.BJ.bets.includes(o.bet)) bet = o.bet; } catch { }
@@ -134,8 +134,10 @@ function hit() {
   else renderBJ();
 }
 
+/* A hand already dealt (its stake paid) can be played out on a page that went out of date mid-hand
+   (rev 1.62.1): only new deals wait for the reload. */
 async function finish(how) {
-  if (!hand || hand.phase !== "play" || !hooks.guard()) return;
+  if (!hand || hand.phase !== "play" || !(hooks.finishGuard || hooks.guard)()) return;
   const p = shopFor();
   if (!p) return;
   hand.phase = "wait";

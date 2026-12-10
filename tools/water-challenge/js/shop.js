@@ -9,7 +9,7 @@ import { S, tokensEarned, capBonus, dayWinners, findParticipant } from "./model.
 import { saveParticipant, petKindFor, setSpendCheck } from "./store.js";
 import { has, todayKey, localStamp, shiftKey, parseKey, aAn, spendsBy } from "./util.js";
 import { applyRoll, dayRng, grantReward, isGrave, petLabel, petBinIndex, penOf, binsFor, rollPen, pen2Open, pen3Open, pen3Earned, PEN3_CLOSED, hueOf } from "./pets.js";
-import { statsOf, racesOn, makeField, makeClassField, raceOdds, runRace, racePay, betHit, rng, canRace, rating, setPeople } from "./race.js";
+import { statsOf, racesOn, makeField, makeClassField, raceOdds, runRace, racePay, betHit, rng, canRace, rating, setPeople, setDataVer } from "./race.js";
 import { energyOf, rollSession, trainBlock, trickBlock, moodOf, treatsOn, sessionsOn, crewOk, crewBoost } from "./train.js";
 import { COSMETICS, SLOTS } from "./cosmetics.js";
 import { hats as petHats } from "./petdefs.js";
@@ -41,7 +41,27 @@ export const spentTotal = p => (p.spends || []).reduce((a, s) => a + (notTokens(
 export const chestWinnings = p => (p.spends || []).reduce((a, s) => a + (s.chest ? Number(s.chest.won) || 0 : 0), 0);
 /* Tokens won on race bets (a token stake is the spend's cost, so spentTotal has it). */
 export const raceTokensWon = p => raceWon(p, "token");
-export const earnedTotal = p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens + bankOf(p).tokens + swapTokens(p);
+/* Balances are kept per player until the data, the day or that player's records change (rev 1.62.1):
+   they were worked out again several times in every render. */
+const balMemo = new WeakMap();
+/* Logs a page may change in place (an undone roll, a drowning, a stamped goal, away days): a short fingerprint. */
+function logSig(p) {
+  let h = 0;
+  for (const log of [p.rollLog, p.graveLog]) if (log && typeof log === "object")
+    for (const d in log) { const v = log[d]; h = (h * 31 + d.length + (v && typeof v === "object" ? (v.k | 0) * 7 + (v.n | 0) : Number(v) | 0) + 1) | 0; }
+  return h + ":" + (p.dayGoals ? Object.keys(p.dayGoals).length : 0) + ":" + (Array.isArray(p.away) ? p.away.length : 0);
+}
+function kept(name, fn) {
+  return p => {
+    if (!p) return fn(p);
+    const sp = p.spends, en = p.entries, key = S.dataVer + "|" + todayKey() + "|" + S.participants.length + "|" +
+                                               (sp ? sp.length : 0) + "|" + (en ? en.length : 0) + "|" + logSig(p);
+    let m = balMemo.get(p);
+    if (!m || m.key !== key || m.sp !== sp || m.en !== en) { m = { key, sp, en, v: {} }; balMemo.set(p, m); }
+    return name in m.v ? m.v[name] : (m.v[name] = fn(p));
+  };
+}
+export const earnedTotal = kept("tokens", p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens + bankOf(p).tokens + swapTokens(p));
 /* Tokens bought with shells (rev 1.60.0). */
 export const swapTokens = p => spendsBy(p, C.SWAP.kind).reduce((a, s) => a + (Number(s.tokens) || 0), 0);
 
@@ -78,7 +98,8 @@ async function saveOrUndo(p, before, ...args) {
    more, counted on the merged record: shards of the tier spent, tokens, shells. A debt
    left by an older page (rev 1.32.0 and before could combine twice from one stale count)
    stays where it is and blocks nothing else. */
-setPeople(() => S.participants);                       /* race.js reads 1v1 wins kept in other files */
+setPeople(() => S.participants);
+setDataVer(() => S.dataVer);                           /* race.js keeps stats until the data changes (rev 1.62.1) */                       /* race.js reads 1v1 wins kept in other files */
 
 setSpendCheck((m, disk) => {
   const old = new Set(((disk && disk.spends) || []).map(s => s.id));
@@ -980,7 +1001,7 @@ function runs(p) {
   return out;
 }
 export const shellAward = run => Math.min(C.SHELL_MAX, Math.max(1, run));
-export function shellsEarned(p) { return Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + duelBetWon(p) + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells; }
+export const shellsEarned = kept("shells", p => Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + duelBetWon(p) + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells);
 /* Shells won on 1v1 bets (rev 1.60.0; stakes are in shellsSpent). */
 export const duelBetWon = p => spendsBy(p, C.DUEL.betKind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 /* Shells won back on shell Plinko (the stakes are in shellsSpent). */
