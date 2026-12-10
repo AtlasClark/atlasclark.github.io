@@ -124,18 +124,22 @@ export function partShift(key, shapes, g, ref) {
 function drawWornHat(ctx, key, hat, cx, cy, r) {
   const mo = HAT_MOTION[key];
   if (!mo) { drawHat(ctx, hat, cx, cy, r); return; }
-  const t = hatClock.t ?? performance.now() / 1000, sh = hat.shapes, ref = SHOP_HAT_ART[key] && SHOP_HAT_ART[key].shapes;
   ctx.save();
   ctx.translate(cx, cy);
+  drawHatParts(ctx, key, hat.shapes, hat.pal, r, hatClock.t ?? performance.now() / 1000);
+  ctx.restore();
+}
+/* A hat's shapes at the origin with its moving parts at time t (the studio canvas uses it to play them). */
+export function drawHatParts(ctx, key, sh, pal, r, t) {
+  const mo = HAT_MOTION[key] || {}, ref = SHOP_HAT_ART[key] && SHOP_HAT_ART[key].shapes;
   for (let i = 0; i < sh.length;) {
     let j = i + 1;
     while (j < sh.length && sh[j].g === sh[i].g) j++;
     const m = sh[i].g && mo[sh[i].g];
-    if (m) { ctx.save(); moveHatPart(ctx, m, r, t, partShift(key, sh, sh[i].g, ref)); drawShapes(ctx, sh.slice(i, j), r, 0, hat.pal, false); ctx.restore(); }
-    else drawShapes(ctx, sh.slice(i, j), r, 0, hat.pal, false);
+    if (m) { ctx.save(); moveHatPart(ctx, m, r, t, partShift(key, sh, sh[i].g, ref)); drawShapes(ctx, sh.slice(i, j), r, 0, pal, false); ctx.restore(); }
+    else drawShapes(ctx, sh.slice(i, j), r, 0, pal, false);
     i = j;
   }
-  ctx.restore();
 }
 function moveHatPart(ctx, m, r, t, shift = [0, 0]) {
   const w = 6.2832 * (m.hz || 1) * t + (m.ph || 0), s = Math.sin(w), a = m.amp ?? 1;

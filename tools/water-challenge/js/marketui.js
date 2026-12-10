@@ -92,7 +92,14 @@ export function renderTape() {
   const bits = live.map(s => '<span class="mk-tk ' + tide(s.move) + '" data-key="' + esc(s.key) + '"><b>' + esc(s.sym) + '</b> ' + px(s.now.price) +
     ' <i>' + (s.move >= 0 ? "&#9650;" : "&#9660;") + pct(s.move) + '</i></span>').join('<span class="mk-wave">&#8776;</span>');
   setHtml("mkTape", '<div class="mk-roll">' + bits + '<span class="mk-wave">&#8776;</span>' + bits + '<span class="mk-wave">&#8776;</span></div>');
+  /* a steady speed however many stocks are listed (rev 1.63.0; it was the whole tape in 60 s, ~58 px/s with 38 listed) */
+  const roll = $("mkTape").querySelector(".mk-roll"), half = roll ? roll.scrollWidth / 2 : 0;
+  if (half > 0) {
+    const secs = Math.max(30, Math.round(half / TAPE_SPEED)) + "s";
+    if (roll.style.animationDuration !== secs) roll.style.animationDuration = secs;
+  }
 }
+const TAPE_SPEED = 28;                                     /* px a second */
 
 function renderBoard(p) {
   const held = p ? holdings(p) : {}, cur = current(), all = stocks().filter(s => s.listed || held[s.key]);

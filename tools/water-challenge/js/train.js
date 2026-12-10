@@ -25,7 +25,8 @@ const alive = (p, k) => has(p.pets, k) && !(p.graves && has(p.graves, k));
 /* { earned, used, left, total, goal, share } for p on day. */
 export function energyOf(p, day = todayKey()) {
   const total = Number(totalOn(p, day)) || 0, goal = Number(personalGoal(p, day)) || 0;
-  const share = goal > 0 ? Math.min(1, total / goal) : 0, earned = Math.round(T.energyMax * share);
+  const step = T.energyStep || 1, share = goal > 0 ? Math.min(1, total / goal) : 0;
+  const earned = Math.floor(T.energyMax * share / step + 1e-9) * step;        /* steps of 10, so it always spends out (rev 1.63.0) */
   let used = 0;
   for (const s of trainsOf(p)) if (dayOf(s) === day) used += Number(s.e) || 0;
   return { earned, used, left: earned - used, total, goal, share };

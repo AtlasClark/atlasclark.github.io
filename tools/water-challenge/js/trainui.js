@@ -320,7 +320,8 @@ function guideHtml() {
   return '<ol class="tg-loop"><li><b>Drink</b><span>fills energy</span></li><li><b>Train</b><span>stats grow</span></li>' +
          '<li><b>Race</b><span>win shells</span></li><li><b>Spend</b><span>tricks, treats</span></li></ol>' +
     sec("Energy", li([
-      "Today&rsquo;s water fills it: " + n(T.energyMax) + " at your goal, half at half your goal. Past the goal adds nothing.",
+      "Today&rsquo;s water fills it in steps of " + n(T.energyStep) + ": " + n(T.energyMax) + " at your goal, half at half your goal. Past the goal adds nothing.",
+      "Every point can be spent: the Float Tank takes " + n(Math.min(...T.cost)) + ", the rest " + n(Math.max(...T.cost)) + ".",
       "It starts again every day. Nothing carries over.",
       "Under " + n(T.safe) + " a session can fail: " + n(T.failStep + "%") + " for each point under. A fail gives nothing, can cost a point or two and lowers mood."])) +
     sec("Facilities", '<table class="tg-tab"><thead><tr><th>Facility</th><th>Trains</th><th>Energy</th></tr></thead><tbody>' +

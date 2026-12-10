@@ -58,8 +58,8 @@ test("every species can reach 99 in every stat; Legend runs take nothing (rev 1.
   assert.deepEqual(race.statsOf(p, K).x, before, "no wear");
 });
 
-test("the Float Tank costs more, trains Focus alone; the preview shows the real gain", async () => {
-  assert.equal(C.TRAIN.cost[4], 12);
+test("the Float Tank costs a single step, trains Focus alone; the preview shows the real gain", async () => {
+  assert.equal(C.TRAIN.cost[4], C.TRAIN.energyStep);
   assert.equal(C.TRAIN.link[4], -1);
   const p = await ada([]);
   p.entries.push({ eid: "e1", ts: "2026-12-14T09:00:00", date: "2026-12-14", oz: 300, by: "test" }); model.dataChanged();

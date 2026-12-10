@@ -41,7 +41,8 @@ function frame(now) {
   if (!bg) { running = false; return; }
   requestAnimationFrame(frame);
   if (document.hidden || now - lastT < 1000 / FPS) return;
-  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  /* 1x pixels (rev 1.63.0): soft scenery redrawn 24 times a second; at 2x it filled up to 4 times the pixels */
+  const w = innerWidth, h = innerHeight, dpr = 1;
   const resized = bg.width !== Math.round(w * dpr) || bg.height !== Math.round(h * dpr);
   if (reduce() && lastT && !resized) return;                  /* still frames: drawn again only on a resize */
   lastT = now;

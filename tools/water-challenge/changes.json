@@ -1,5 +1,14 @@
 [
   {
+    "rev": "1.63.0",
+    "notes": [
+      "Ping someone: type @ and their name in your message. They get a pop-up and see an @ over your pet.",
+      "The stock ticker scrolls slower and keeps the same pace however many pets are listed.",
+      "Training costs 20 energy, or 10 at the Float Tank, and energy fills in steps of 10, so you can always use it all.",
+      "The page is quicker to respond, mostly the first time you open History, Pets or the Exchange."
+    ]
+  },
+  {
     "rev": "1.62.1",
     "notes": [
       "The page runs smoother and uses less power, mostly when many glasses are on screen.",

@@ -523,11 +523,12 @@
 <dialog id="msgDialog" class="dlg">
   <form method="dialog">
     <h3>Your message</h3>
-    <p class="hint">It floats over your pet for everyone to read.</p>
+    <p class="hint">It floats over your pet for everyone to read. Type @ to ping someone.</p>
     <div class="msg-box">
       <textarea id="msgText" class="txt" rows="3" maxlength="140" spellcheck="true" aria-describedby="msgCount"></textarea>
       <span id="msgCount" class="msg-count" aria-live="polite">0 / 140</span>
     </div>
+    <div id="msgAt" class="msg-at" role="listbox" aria-label="Players" hidden></div>
     <div class="dlg-actions">
       <button value="clear" id="msgClear" class="btn muted msg-clear">Take it down</button>
       <button value="cancel" class="btn muted">Cancel</button>

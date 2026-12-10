@@ -17,7 +17,7 @@ import * as G from "./geom.js";
 import { CloudDir, hello } from "../js/cloud.js";
 import { kvGet } from "../js/store.js";
 
-const REV = "studio 1.22.3";
+const REV = "studio 1.23.0";
 /* parts are dragged while they move: measure their pivots every frame (art.js, cosmetics.js) */
 hatClock.live = true; decorLive.on = true;
 const PETS_URL = "../pets/pets.json";
@@ -30,7 +30,7 @@ const W = {
   builtin: {},            /* kind -> imported built-in pet (never edited) */
   pets: {},               /* kind -> { def, edited } */
   kind: 0, pose: "swim", sel: new Set(), tab: "shape",
-  hue: 205, dead: false, water: true, crown: false, fx: false, medal: false, snap: false,
+  hue: 205, dead: false, water: true, crown: false, fx: false, medal: false, snap: false, play: false,
   tool: "select", brush: 0.07, lastFill: "body", lastStroke: "dark",
   refs: {},               /* kind -> { swim: ref, portrait: ref }; ref = { src, x, y, w, op } */
   hist: {}, pending: null, clip: null,
@@ -54,6 +54,12 @@ const HOLIDAY_OF = Object.fromEntries(C.HOLIDAY_HATS.flatMap(h => [[h.crown, { h
 const isHat = k => HAT_KEYS.includes(k);
 const wears = k => k === "crown" || k === "jester" || HOLIDAY_KEYS.includes(k) || PERSONAL_KEYS.includes(k) || SHOP_HAT_KEYS.includes(k);
 const isCup = k => CUP_KEYS.includes(k), isFx = k => FX_KEYS.includes(k);
+/* Something to play on the canvas (rev studio 1.23.0): an effect, a cup item that moves, a hat with moving parts. */
+function canPlay(k) {
+  if (isFx(k)) return true;
+  if (isCup(k)) { const pl = CUP_PLACE[k.slice(6)] || {}; return !!(pl.wobble || pl.spin || pl.bob || pl.tilt); }
+  return isHat(k) && !!HAT_MOTION[k];
+}
 const hued = k => !isHat(k) || k === "grave" || isFx(k);
 for (const h of C.PERSONAL_HATS) HAT_NAMES[h.key] = h.name;
 for (const k of SHOP_HAT_KEYS) HAT_NAMES[k] = COSMETICS[k].name;
@@ -127,6 +133,8 @@ const app = {
   get medal() { return W.medal && !isHat(W.kind); },
   get range() { const d = this.def; return d && d.range !== undefined ? d.range : 1; },
   get snap() { return W.snap; },
+  get playing() { return W.play && canPlay(W.kind); },
+  get pins() { const d = this.def; return d && !isHat(W.kind) ? pinsOf(d) : null; },
   get brush() { return W.brush; },
   get lastFill() { return this.def && this.def.pal[W.lastFill] ? W.lastFill : firstKey(); },
   get lastStroke() { return this.def && this.def.pal[W.lastStroke] ? W.lastStroke : firstKey(); },
@@ -146,6 +154,7 @@ function begin() { if (W.pending === null) W.pending = snap(); }
 function cancel() { W.pending = null; }
 function commit() {
   if (W.pending === null) return;
+  followPins();
   const before = W.pending;
   W.pending = null;
   if (before === snap()) { renderPanels(); return; }
@@ -158,7 +167,93 @@ function commit() {
 /* A change made in one step. */
 function change(fn) { begin(); fn(); commit(); }
 /* Mid-drag: draw, but no history or panels yet. */
-function live() { syncDefs(); editor.redraw(); }
+function live() { followPins(); syncDefs(); editor.redraw(); }
+
+/* ---- spots locked to a shape (rev studio 1.23.0, user 2026-12-10) ------------------------------
+   The shape holds the lock: pin = ["crown", "fx", "medal"] (the page ignores it, as it does g).
+   When that shape moves, turns, scales or flips in an edit, the spot goes with it: the move is fitted
+   from the shape's old points to its new ones (shift, turn, size, mirror) and applied to the spot;
+   the crown and medal tilt turn with it. A spot dragged on its own stays where it is put. */
+const SPOT_NAMES = { crown: "Crown", fx: "Effect", medal: "Medal" };
+const SPOTS = {
+  crown: { at: d => d.crown, set: (d, p) => { d.crown = p; }, rot: "crownRot" },
+  fx: { at: d => fxSpot(d), set: (d, p) => { d.fx = p; } },
+  medal: { at: d => medalSpot(d), set: (d, p) => { d.medal = p; }, rot: "medalRot" }
+};
+const lockable = s => s && (s.t === "ell" || s.t === "path");
+const pinIndex = (list, spot) => (list || []).findIndex(s => Array.isArray(s.pin) && s.pin.includes(spot));
+function pinsOf(d) { const o = {}; for (const k in SPOTS) o[k] = pinIndex(d.swim, k); return o; }
+function shapePts(s) {
+  if (s.t === "ell") {
+    const c = Math.cos(s.rot || 0), n = Math.sin(s.rot || 0);
+    return [[s.x, s.y], [s.x + s.rx * c, s.y + s.rx * n], [s.x - s.ry * n, s.y + s.ry * c]];
+  }
+  const out = [];
+  for (const c of s.d || []) for (let i = 1; i + 1 < c.length; i += 2) out.push([c[i], c[i + 1]]);
+  return out;
+}
+/* The move that takes shape a to shape b: p -> mb + k R (p - ma), x mirrored first when flip. */
+function fitMove(a, b) {
+  const A = shapePts(a), B = shapePts(b);
+  const mid = P => { const xs = P.map(p => p[0]), ys = P.map(p => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]; };
+  if (!A.length || !B.length) return { map: p => p, deg: 0, flip: false };
+  if (A.length !== B.length || A.length < 2) {                 /* points added or taken away: just the shift */
+    const ma = mid(A), mb = mid(B);
+    return { map: p => [p[0] + mb[0] - ma[0], p[1] + mb[1] - ma[1]], deg: 0, flip: false };
+  }
+  const mean = P => P.reduce((m, p) => [m[0] + p[0] / P.length, m[1] + p[1] / P.length], [0, 0]);
+  const ma = mean(A), mb = mean(B);
+  let aa = 0;
+  for (const p of A) aa += (p[0] - ma[0]) ** 2 + (p[1] - ma[1]) ** 2;
+  if (aa < 1e-12) return { map: p => [p[0] + mb[0] - ma[0], p[1] + mb[1] - ma[1]], deg: 0, flip: false };
+  const fit = flip => {
+    let sx = 0, sy = 0;
+    A.forEach((p, i) => {
+      const ax = (flip ? -1 : 1) * (p[0] - ma[0]), ay = p[1] - ma[1], bx = B[i][0] - mb[0], by = B[i][1] - mb[1];
+      sx += ax * bx + ay * by; sy += ax * by - ay * bx;
+    });
+    return { flip, th: Math.atan2(sy, sx), k: Math.hypot(sx, sy) / aa, score: Math.hypot(sx, sy) };
+  };
+  const f0 = fit(false), f1 = fit(true), f = f1.score > f0.score + 1e-9 ? f1 : f0;
+  const c = Math.cos(f.th) * f.k, n = Math.sin(f.th) * f.k;
+  return {
+    map: p => { const x = (f.flip ? -1 : 1) * (p[0] - ma[0]), y = p[1] - ma[1]; return [mb[0] + c * x - n * y, mb[1] + n * x + c * y]; },
+    deg: f.th * 180 / Math.PI, flip: f.flip
+  };
+}
+let pinBase = { s: null, def: null };
+function followPins() {
+  if (W.pending === null || isHat(W.kind) || !app.def) return;
+  if (pinBase.s !== W.pending) pinBase = { s: W.pending, def: JSON.parse(W.pending).def };
+  const was = pinBase.def, d = app.def;
+  for (const [spot, sp] of Object.entries(SPOTS)) {
+    const i = pinIndex(d.swim, spot), j = pinIndex(was.swim, spot);
+    if (i < 0 || j < 0) continue;
+    const a = was.swim[j], b = d.swim[i];
+    if (JSON.stringify(a) === JSON.stringify(b)) continue;       /* the shape did not move */
+    const m = fitMove(a, b);
+    sp.set(d, m.map(sp.at(was)).map(G.R5));
+    if (sp.rot) {
+      const r0 = Number(was[sp.rot]) || 0;
+      let r = (m.flip ? -r0 : r0) + m.deg;
+      r = ((r + 540) % 360) - 180;
+      if (Math.abs(r) > 1e-6) d[sp.rot] = Math.round(r * 10) / 10; else delete d[sp.rot];
+    }
+  }
+}
+/* Lock a spot to shape i of the swim drawing (-1 = free). An auto effect or medal spot is fixed first. */
+function lockSpot(spot, i) {
+  change(() => {
+    const d = app.def;
+    for (const s of d.swim) if (Array.isArray(s.pin)) { s.pin = s.pin.filter(p => p !== spot); if (!s.pin.length) delete s.pin; }
+    if (i >= 0 && lockable(d.swim[i])) {
+      const s = d.swim[i];
+      s.pin = [...(s.pin || []), spot];
+      if (spot === "fx" && !d.fx) d.fx = fxSpot(d).slice();
+      if (spot === "medal" && !d.medal) d.medal = medalSpot(d).slice();
+    }
+  });
+}
 
 function undo(redo) {
   const h = hist(), from = redo ? h.r : h.u, to = redo ? h.u : h.r;
@@ -237,6 +332,7 @@ function newGroupId(list, taken = new Set()) {
 }
 /* Copies get their own group ids, so they never join the group they were copied from. */
 function regroup(shapes, list) {
+  for (const c of shapes) delete c.pin;                   /* a copy never holds a spot's lock */
   const map = {}, taken = new Set();
   for (const c of shapes) if (c.g) { if (!map[c.g]) { map[c.g] = newGroupId(list, taken); taken.add(map[c.g]); } c.g = map[c.g]; }
   return shapes;
@@ -838,7 +934,7 @@ function drawThumb(k) {
 function renderToolbarFor() {
   const pet = !isHat(W.kind), cup = isCup(W.kind);
   const show = (id, on) => { $(id).closest("label").hidden = !on; };
-  show("tWater", pet || cup); show("tDead", pet); show("tCrown", pet); show("tFx", pet); show("tMedal", pet);
+  show("tWater", pet || cup); show("tDead", pet); show("tCrown", pet); show("tFx", pet); show("tMedal", pet); show("tPlay", canPlay(W.kind));
   $("poseSeg").hidden = !pet;
 }
 function renderPanels() {
@@ -1094,6 +1190,16 @@ function hatTab() {
     '<button type="button" class="btn small danger" data-act="reset"' + (p.edited ? '' : ' disabled') + '>Back to built-in</button></div>';
 }
 
+/* "Locked to" per spot: the swim drawing's ellipses and paths, top first (rev studio 1.23.0). */
+function lockRows(d) {
+  const pins = pinsOf(d), sel = selIdx(), one = W.pose === "swim" && sel.length === 1 && lockable(d.swim[sel[0]]) ? sel[0] : -1;
+  const opts = cur => '<option value="-1">Free</option>' + d.swim.map((s, i) => lockable(s) ?
+    '<option value="' + i + '"' + (i === cur ? ' selected' : '') + '>' + (i + 1) + ' · ' + shapeLabel(s) + (s.fill || s.stroke ? ' ' + esc(s.fill || s.stroke) : '') + '</option>' : '').reverse().join("");
+  return '<h5>Locked to <span class="dim">the spot moves with its shape</span></h5><div class="locks">' +
+    Object.keys(SPOTS).map(k => '<label>' + SPOT_NAMES[k] + '</label><select data-lock="' + k + '" data-focus="lock-' + k + '">' + opts(pins[k]) + '</select>' +
+      '<button type="button" class="btn small" data-act="lock-sel" data-spot="' + k + '"' + (one >= 0 && one !== pins[k] ? '' : ' disabled') +
+      ' title="Lock it to the selected shape">Selected</button>').join("") + '</div>';
+}
 function petTab() {
   if (isHat(W.kind)) return hatTab();
   const k = W.kind, d = app.def, p = W.pets[k];
@@ -1109,7 +1215,7 @@ function petTab() {
       lbl("Crown") + num("cx", d.crown[0]) + num("cy", d.crown[1]) + pctIn("crs", d.crownScale) + degIn("crr", d.crownRot) +
       lbl("Effect", d.fx, "fx-auto") + num("fxx", fxSpot(d)[0]) + num("fxy", fxSpot(d)[1]) + '<i></i><i></i>' +
       lbl("Medal", d.medal, "medal-auto") + num("mdx", medalSpot(d)[0]) + num("mdy", medalSpot(d)[1]) + pctIn("mds", d.medalScale) + degIn("mdr", d.medalRot) +
-      '</div>' +
+      '</div>' + lockRows(d) +
     '<h5>Portrait</h5><div class="btns">' + (d.portrait ? '<button type="button" class="btn small danger" data-act="port-del">Remove portrait</button>'
       : '<span class="dim">Uses the swim drawing.</span><button type="button" class="btn small" data-act="port-copy">Copy swim</button><button type="button" class="btn small" data-act="port-blank">Blank</button>') + '</div>' +
     '<h5>Start over</h5><div class="btns">' +
@@ -1135,6 +1241,10 @@ function refTab() {
 
 /* Top of the list = drawn last. A run of shapes sharing a group id gets a header row
    that folds; a group with only some members selected opens by itself. */
+function shapeLabel(s) {
+  return s.t === "eye" ? "Eye" : s.t === "ell" ? ((s.a1 ?? G.TAU) - (s.a0 ?? 0) < 6.28 ? (s.chord ? "Dome" : "Arc") : Math.abs(s.rx - s.ry) < 1e-4 ? "Circle" : "Ellipse")
+    : G.isClosed(s) ? "Shape · " + G.anchorCount(s) + " pts" : "Line · " + G.anchorCount(s) + " pts";
+}
 function renderLayers() {
   const list = app.shapes, el = $("layers");
   if (!list) { el.innerHTML = '<p class="note" style="padding:6px">No portrait drawing.</p>'; return; }
@@ -1145,9 +1255,8 @@ function renderLayers() {
            ';opacity:' + opacityOf(s.fill ? s.fo : s.so) + '"></span>';
   };
   const row = (i, member) => {
-    const s = list[i];
-    const label = s.t === "eye" ? "Eye" : s.t === "ell" ? ((s.a1 ?? G.TAU) - (s.a0 ?? 0) < 6.28 ? (s.chord ? "Dome" : "Arc") : Math.abs(s.rx - s.ry) < 1e-4 ? "Circle" : "Ellipse")
-                : G.isClosed(s) ? "Shape · " + G.anchorCount(s) + " pts" : "Line · " + G.anchorCount(s) + " pts";
+    const s = list[i], label = shapeLabel(s) + (Array.isArray(s.pin) && W.pose === "swim" ? ' <span class="pin" title="Holds the ' +
+      s.pin.map(p => SPOT_NAMES[p].toLowerCase()).join(" and ") + ' spot">&#128274;</span>' : '');
     return '<div class="layer' + (member ? " member" : "") + (W.sel.has(i) ? " on" : "") + '" data-i="' + i + '" draggable="true">' +
       '<span class="ix">' + (i + 1) + '</span>' + swatch(s) +
       '<span class="ln">' + label + (s.t !== "eye" ? ' <span class="dim">' + esc([s.fill, s.stroke].filter(Boolean).join(" / ")) + '</span>' : '') + '</span>' +
@@ -1210,6 +1319,7 @@ function act(a, el) {
       W.pets[W.kind].edited = false; changed();
       return;
     case "fx-auto": return change(() => { app.def.fx = null; });
+    case "lock-sel": { const i = selIdx(); if (i.length === 1) lockSpot(el.dataset.spot, i[0]); return; }
     case "medal-auto": return change(() => { app.def.medal = null; });
     case "ref-load": return $("refFile").click();
     case "ref-del": delete (W.refs[W.kind] || {})[W.pose]; W.refDrag = false; autosave(); renderPanels(); editor.redraw(); return;
@@ -1258,7 +1368,7 @@ function wire() {
   });
   $("brush").addEventListener("input", e => { W.brush = Number(e.target.value) / 100; $("brushVal").textContent = e.target.value; });
   $("brushVal").textContent = Math.round(W.brush * 100);
-  for (const [id, key] of [["tWater", "water"], ["tDead", "dead"], ["tCrown", "crown"], ["tFx", "fx"], ["tMedal", "medal"], ["tSnap", "snap"]]) {
+  for (const [id, key] of [["tWater", "water"], ["tDead", "dead"], ["tCrown", "crown"], ["tFx", "fx"], ["tMedal", "medal"], ["tSnap", "snap"], ["tPlay", "play"]]) {
     $(id).checked = W[key];
     $(id).addEventListener("change", e => { W[key] = e.target.checked; editor.redraw(); renderLayers(); });
   }
@@ -1328,6 +1438,7 @@ function wire() {
     if (t.dataset.f === "tryon") { W.tryOn = Number(t.value); editor.redraw(); return; }
     if (t.dataset.f === "behind") { change(() => { if (t.value === "1") app.def.behind = true; else delete app.def.behind; }); return; }
     if (t.dataset.f === "name") { const v = t.value.trim(); change(() => { if (v && v !== baseName(W.kind)) app.def.name = v.slice(0, 24); else app.def.name = ""; }); return; }
+    if (t.dataset.lock) { lockSpot(t.dataset.lock, Number(t.value)); return; }
     if (t.dataset.f === "zone") { change(() => { app.def.zone = ZONES.includes(t.value) && t.value !== "surface" ? t.value : undefined; }); return; }
     if (t.dataset.f === "range") { const n = Number(t.value); if (isFinite(n)) change(() => { app.def.range = Math.max(0, Math.min(1, n / 100)); }); return; }
     if (t.dataset.f === "fxx" || t.dataset.f === "fxy") {

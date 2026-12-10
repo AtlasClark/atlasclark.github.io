@@ -26,6 +26,15 @@ test("message text: one line, no < or >, at most MSG_MAX", () => {
   assert.equal(M.newerMsg({ junk: 1 }, undefined), undefined);
 });
 
+test("@ mentions: names after @, longest first, any case, whole names only (rev 1.63.0)", () => {
+  const names = ["Ada", "Ada Lee", "Ben", "Cy"];
+  assert.deepEqual(M.mentions("hey @ben and @CY!", names), ["Ben", "Cy"]);
+  assert.deepEqual(M.mentions("@Ada Lee wins", names), ["Ada Lee"], "the longer name first");
+  assert.deepEqual(M.mentions("@Ada, then @ada again", names), ["Ada"], "once each");
+  assert.deepEqual(M.mentions("@Benny and ben@x.com and @ Cy", names), [], "no part words, no bare @");
+  assert.deepEqual(M.mentions("", names), []);
+});
+
 test("a folder keeps the newer message whoever writes last", async () => {
   const mem = new MemDir("data");
   store.setDir(mem);

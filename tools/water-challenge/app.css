@@ -1918,7 +1918,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .statusbar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; align-items: center; gap: 10px;
   padding: 6px 16px; font-size: 11.5px; color: var(--faint);
-  background: color-mix(in srgb, var(--solid) 88%, transparent); backdrop-filter: blur(8px); border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--solid) 95%, transparent); border-top: 1px solid var(--line);   /* no backdrop blur (rev 1.63.0): it was redone every frame over the moving scene */
   white-space: nowrap; overflow: hidden;
 }
 .statusbar .rev { font-family: var(--mono); font-weight: 700; color: var(--accent-ink); }
@@ -1995,6 +1995,23 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .msg-btn { display: inline-flex; align-items: center; gap: 6px; }
 .msg-btn svg { width: 14px; height: 14px; }
 .msg-box { position: relative; margin-top: 10px; }
+/* @ mentions (rev 1.63.0, js/pingui.js): the name list under the message box, the "@" pin, the pop-up */
+.msg-at { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.msg-at[hidden] { display: none; }
+.ma-opt { border: 1px solid var(--line-2); background: var(--solid); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.ma-opt.on, .ma-opt:hover { background: var(--accent-btn); color: #fff; }
+.msg-pin.ping { background: #c2410c; font-weight: 900; }
+.msg-bubble b.at, .ping-pop b.at { color: var(--accent-ink); }
+.msg-bubble b.at.me, .ping-pop b.at.me { background: color-mix(in srgb, #c2410c 16%, transparent); border-radius: 4px; padding: 0 2px; }
+.ping-pop { position: fixed; left: 16px; bottom: 48px; z-index: 80; width: min(320px, calc(100vw - 32px)); padding: 12px 14px;
+  background: var(--solid); color: var(--ink); border: 2px solid #c2410c; border-radius: 14px; box-shadow: var(--shadow); }
+.ping-pop[hidden] { display: none; }
+.ping-pop p { margin: 0; }
+.ping-pop .pg-who { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.ping-pop .pg-at { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #c2410c; color: #fff; font-weight: 900; font-size: 13px; }
+.ping-pop .pg-when { margin-top: 2px; font-size: 12px; color: var(--muted); }
+.ping-pop .pg-text { margin-top: 8px; font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.ping-pop .pg-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .msg-box textarea { display: block; width: 100%; margin: 0; padding-bottom: 22px; resize: none; font: inherit; }
 .msg-count { position: absolute; right: 10px; bottom: 6px; font-size: 11px; font-variant-numeric: tabular-nums; color: var(--faint); pointer-events: none; }
 .msg-count.near { color: var(--danger-ink, #c0392b); font-weight: 700; }
@@ -2036,10 +2053,9 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 [data-holiday^="m-"] h1 { text-shadow: 0 0 24px color-mix(in srgb, var(--boss-a) 55%, transparent); }
 [data-holiday="m-ai"] h1 { font-family: var(--mono); letter-spacing: .02em; }
 
-.banner.event.boss { gap: 10px; color: var(--ink); background: linear-gradient(160deg, rgba(8,12,22,.6), rgba(16,20,34,.52));
+.banner.event.boss { gap: 10px; color: var(--ink); background: linear-gradient(160deg, rgba(8,12,22,.72), rgba(16,20,34,.66));
   border: 1px solid color-mix(in srgb, var(--boss-a) 45%, transparent);
-  box-shadow: 0 10px 34px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.03) inset, 0 0 40px color-mix(in srgb, var(--boss-a) 18%, transparent);
-  backdrop-filter: blur(3px); }
+  box-shadow: 0 10px 34px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.03) inset, 0 0 40px color-mix(in srgb, var(--boss-a) 18%, transparent); }
 .boss-head { display: grid; justify-items: center; gap: 3px; text-align: center; }
 .boss-kick { font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--boss-b); }
 .boss-name { font-size: 28px; letter-spacing: -.01em; line-height: 1.1; color: #fff;

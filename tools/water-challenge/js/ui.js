@@ -30,11 +30,11 @@ import { monsterNow, fight, rulesOf } from "./monster.js";
 import { holdsDragon } from "./dragon.js";
 import { rankOf, statsOf } from "./race.js";
 
-import { msgOf, isNew, openMsgs, whenText } from "./msg.js";
+import { msgOf, isNew, openMsgs, whenText, mentionsMe, msgHtml } from "./msg.js";
 import { $, esc, fmt, fmtOz, fmtGal, todayKey, dateKey, prettyTime, has, parseKey, shiftKey, aAn } from "./util.js";
 
 /* Set by app.js: the Shop tab renders from shopui.js, which imports this module. */
-export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null, tape: null, bank: null, chest: null };
+export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null, tape: null, bank: null, chest: null, pings: null };
 
 export const ui = { tab: "today", amount: C.DEFAULT_AMOUNT, connected: false, lastSync: "", petPen: {}, shopPen: 0,
                     armed: "",     /* eid of the pour whose undo is waiting for a second click */
@@ -246,9 +246,10 @@ function msgView(p, i) {
   show("mp_" + i, !!m);
   show("mb_" + i, open);
   if (!m) return;
-  setEl("mp_" + i, fresh ? "!" : BUBBLE_SVG, "msg-pin" + (fresh ? " new" : " seen") + (open ? " open" : ""));
-  setTitle("mp_" + i, (open ? "Hide " : fresh ? "New message from " : "Message from ") + p.name);
-  if (open) setEl("mb_" + i, '<b>' + esc(p.name) + '</b> <span class="when">' + esc(whenText(m.at)) + '</span><p>' + esc(m.text) + '</p>', "msg-bubble");
+  const ping = fresh && mentionsMe(p);                     /* it names you: "@" (rev 1.63.0) */
+  setEl("mp_" + i, ping ? "@" : fresh ? "!" : BUBBLE_SVG, "msg-pin" + (ping ? " new ping" : fresh ? " new" : " seen") + (open ? " open" : ""));
+  setTitle("mp_" + i, open ? "Hide " + p.name + "'s message" : ping ? p.name + " mentioned you" : (fresh ? "New message from " : "Message from ") + p.name);
+  if (open) setEl("mb_" + i, '<b>' + esc(p.name) + '</b> <span class="when">' + esc(whenText(m.at)) + '</span><p>' + msgHtml(m.text, esc) + '</p>', "msg-bubble");
 }
 
 function updateGlasses() {
@@ -649,7 +650,7 @@ function iconUrl(draw) {
 }
 /* Pet art changed: the icon sheet is built again on next use. */
 export function resetIcons() {
-  iconsReady = false;
+  iconsReady = false; iconJob = null;
   const el = $("petIcons");
   if (el) el.remove();
   for (const k of Object.keys(htmlCache)) delete htmlCache[k];
@@ -660,8 +661,15 @@ export function resetIcons() {
    Each .pi-<key> only picks its cell; .pi elements are square, so percentages place it. */
 export function ensureIcons() {
   if (iconsReady) return;
-  iconsReady = true;
-  const css = [], cells = [
+  const job = iconJob || (iconJob = iconStart());
+  iconStep(job, null);
+  iconFinish(job, job.sheet ? job.sheet.toDataURL("image/png") : "");
+}
+/* The sheet is drawn a few cells at a time in idle time and encoded off the main thread (rev 1.63.0: the
+   first tab with icons spent ~66 ms on it at once, the worst click on the page). ensureIcons() finishes it. */
+let iconJob = null;
+function iconStart() {
+  const cells = [
     ...[1, 2, 3].flatMap(penKinds).map(k => ["pi-" + k, ctx => drawPortrait(ctx, 30, 42, 20, k, hashHue(C.PET_BASE_NAMES[k] + k))]),
     ["pi-grave", ctx => drawHeadstone(ctx, 30, 50, 26, 210)],
     ["pi-rw1", ctx => drawCritter(ctx, 30, 50, 17, 0, false, false, C.HOMUNCULUS_KIND, 210)],
@@ -670,30 +678,72 @@ export function ensureIcons() {
     ["pi-" + C.HOMUNCULUS_KIND, ctx => drawCritter(ctx, 30, 50, 17, 0, false, false, C.HOMUNCULUS_KIND, 210)],
     ["pi-" + C.MYSTERY_KIND, ctx => drawPortrait(ctx, 30, 42, 20, C.MYSTERY_KIND, hashHue(C.PET_BASE_NAMES[C.MYSTERY_KIND] + C.MYSTERY_KIND))],
     ["pi-" + C.AUTOMATON_KIND, ctx => drawPortrait(ctx, 30, 42, 20, C.AUTOMATON_KIND, C.PEN_REWARDS[2].hue)]];
+  const job = { cells, i: 0, css: [], sheet: null, ctx: null, cols: Math.ceil(Math.sqrt(cells.length)) };
+  job.rows = Math.ceil(cells.length / job.cols);
   try {
-    const cols = Math.ceil(Math.sqrt(cells.length)), rows = Math.ceil(cells.length / cols);
-    const sheet = document.createElement("canvas"), pct = (i, n) => (n > 1 ? i / (n - 1) * 100 : 0).toFixed(3) + "%";
-    sheet.width = cols * ICON_CELL; sheet.height = rows * ICON_CELL;
-    const ctx = sheet.getContext("2d");
-    cells.forEach(([cls, draw], i) => {
-      const cx = i % cols, cy = Math.floor(i / cols);
+    job.sheet = document.createElement("canvas");
+    job.sheet.width = job.cols * ICON_CELL; job.sheet.height = job.rows * ICON_CELL;
+    job.ctx = job.sheet.getContext("2d");
+  } catch { job.sheet = null; }
+  return job;
+}
+function iconStep(job, deadline) {
+  const pct = (i, n) => (n > 1 ? i / (n - 1) * 100 : 0).toFixed(3) + "%", { cols, rows, ctx } = job;
+  while (job.i < job.cells.length && (!deadline || deadline.timeRemaining() > 3)) {
+    const [cls, draw] = job.cells[job.i], cx = job.i % cols, cy = Math.floor(job.i / cols);
+    job.i++;
+    if (ctx) {
       ctx.save();
       ctx.beginPath(); ctx.rect(cx * ICON_CELL, cy * ICON_CELL, ICON_CELL, ICON_CELL); ctx.clip();   /* nothing spills into the next cell */
       ctx.translate(cx * ICON_CELL, cy * ICON_CELL); ctx.scale(2, 2);
       try { draw(ctx); } catch { }
       ctx.restore();
-      css.push("." + cls + "{background-position:" + pct(cx, cols) + " " + pct(cy, rows) + "}");
-    });
-    css.unshift(".pi{background-image:url(" + sheet.toDataURL("image/png") + ");background-size:" + cols * 100 + "% " + rows * 100 + "%}");
-  } catch { }
+    }
+    job.css.push("." + cls + "{background-position:" + pct(cx, cols) + " " + pct(cy, rows) + "}");
+  }
+  return job.i >= job.cells.length;
+}
+function iconFinish(job, url) {
+  if (iconsReady || job !== iconJob) return;
+  iconsReady = true; iconJob = null;
+  const css = job.css.slice();
+  if (url) css.unshift(".pi{background-image:url(" + url + ");background-size:" + job.cols * 100 + "% " + job.rows * 100 + "%}");
   /* the coin, shell and medal keep their own small images (the medal's box is not square) */
   css.push(".coin{background:center/contain no-repeat url(" + iconUrl(ctx => drawCoin(ctx, 30, 30, 58)) + ");box-shadow:none}");
   css.push(".shellico{background:center/contain no-repeat url(" + iconUrl(ctx => drawShell(ctx, 30, 30, 58)) + ")}");
   css.push(".medalico{background:center/contain no-repeat url(" + iconUrl(ctx => drawMedal(ctx, 30, 42, 70)) + ")}");
+  const old = $("petIcons");
+  if (old) old.remove();
   const el = document.createElement("style");
   el.id = "petIcons";
   el.textContent = css.join("\n");
   document.head.appendChild(el);
+}
+
+/* ---- idle warm-up (rev 1.63.0) ---------------------------------------------------------
+   After a render, idle time builds what a first click would otherwise wait for: the icon sheet, then
+   the History tab for the current data (it was 30 ms + 27 ms of season stats on its first open). */
+const idle = (fn, ms) => window.requestIdleCallback ? requestIdleCallback(fn, { timeout: ms }) : setTimeout(() => fn(null), 200);
+let warming = false;
+function warmUp() {
+  if (warming || !S.participants.length) return;
+  if (iconsReady && historyKey === S.dataVer + "|" + todayKey()) return;
+  warming = true;
+  idle(function step(dl) {
+    if (!iconsReady) {
+      const job = iconJob || (iconJob = iconStart());
+      if (!iconStep(job, dl && dl.timeRemaining ? dl : null)) { idle(step, 3000); return; }
+      if (job.sheet && job.sheet.toBlob) {
+        job.sheet.toBlob(b => { iconFinish(job, b ? URL.createObjectURL(b) : job.sheet.toDataURL("image/png")); }, "image/png");
+      } else iconFinish(job, job.sheet ? job.sheet.toDataURL("image/png") : "");
+      idle(step, 3000); return;
+    }
+    if (ui.tab !== "history" && historyKey !== S.dataVer + "|" + todayKey()) {
+      if (dl && dl.timeRemaining && dl.timeRemaining() < 15 && !dl.didTimeout) { idle(step, 4000); return; }
+      try { renderHistory(); } catch (e) { console.warn("history warm-up", e); }
+    }
+    warming = false;
+  }, 3000);
 }
 
 /* Pets tab cards fold to their header line, per person, in this browser only
@@ -1507,6 +1557,8 @@ export function render() {
   if (uiHooks.bottle) uiHooks.bottle();
   if (uiHooks.duels) uiHooks.duels();
   if (uiHooks.chest) uiHooks.chest();                                       /* a Community Chest win pops up */
+  if (uiHooks.pings) uiHooks.pings();                                       /* an @ mention pops up (rev 1.63.0) */
+  warmUp();
 }
 
 export function setTab(name) {

@@ -2,7 +2,8 @@
    (waterline, headroom, grid, reference image) and handles the tools. */
 
 import { drawShapes, tracePath, fxSpot, medalSpot } from "../js/petdefs.js";
-import { critterCrown, drawMedal, wearAt } from "../js/art.js";
+import { critterCrown, drawMedal, wearAt, drawHatParts } from "../js/art.js";
+import { drawDecor, drawEffect } from "../js/cosmetics.js";
 import { TALLEST_PET_R, UNDERWATER_TINT, WALL_GAP_R, narrowCup } from "../js/config.js";
 import * as G from "./geom.js";
 
@@ -123,17 +124,21 @@ export class Editor {
 
   handles() {
     const out = [], list = this.app.shapes || [], sel = this.selected();
+    const lockAt = spot => {                             /* the middle of the shape a spot is locked to */
+      const i = this.app.pins ? this.app.pins[spot] : -1, sh = i >= 0 && this.app.def.swim[i], b = sh && G.bounds([sh]);
+      return b ? this.toScreen((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2) : null;
+    };
     if (this.app.crown && this.app.def && this.app.pose === "swim") {
       const [x, y] = this.toScreen(this.app.def.crown[0], this.app.def.crown[1]);
-      out.push({ type: "crown", x, y });
+      out.push({ type: "crown", x, y, lock: lockAt("crown") });
     }
     if (this.app.fx && this.app.def && this.app.pose === "swim") {
       const s = fxSpot(this.app.def), [x, y] = this.toScreen(s[0], s[1]);
-      out.push({ type: "fx", x, y });
+      out.push({ type: "fx", x, y, lock: lockAt("fx") });
     }
     if (this.app.medal && this.app.def && this.app.pose === "swim") {
       const s = medalSpot(this.app.def), [x, y] = this.toScreen(s[0], s[1]);
-      out.push({ type: "medal", x, y });
+      out.push({ type: "medal", x, y, lock: lockAt("medal") });
     }
     if (this.app.def && this.app.pose === "swim" && !this.app.isHat && this.app.tool === "select") {
       const lx = narrowCup().reachFor(this.app.range), [, y] = this.toScreen(0, RANGE_HANDLE_Y);
@@ -456,7 +461,22 @@ export class Editor {
   cancelDraft() { this.draft = null; this.drag = null; this.redraw(); }
 
   /* ---- rendering ---------------------------------------------------------------- */
+  /* Play (rev studio 1.23.0): the item moving as the page moves it. Hats move their parts, cup items
+     bob / wobble / tilt in a glass 60% full, effects play round the centre. Handles stay where the
+     drawing rests. */
+  drawPlaying(L, shapes, def, z) {
+    const k = String(this.app.kind), t = performance.now() / 1000;
+    if (k.startsWith("decor:")) {
+      const f = this.app.cupFrame, box = { x: f.x0 * z, y: f.y0 * z, W: (f.x1 - f.x0) * z, H: (f.y1 - f.y0) * z }, surf = box.y + 0.4 * box.H;
+      if (this.app.water) { L.fillStyle = "rgba(96,178,232,.28)"; L.fillRect(box.x, surf, box.W, box.y + box.H - surf); }
+      drawDecor(L, k.slice(6), box, () => surf, t);
+    } else if (k.startsWith("effect:")) {
+      L.save(); L.globalAlpha = 0.22; drawShapes(L, shapes, z, this.app.hue, def.pal, false); L.restore();
+      for (const layer of ["back", "front"]) drawEffect(L, k.slice(7), 0, 0, z, t, this.app.hue, layer);
+    } else drawHatParts(L, k, shapes, def.pal, z, t);
+  }
   draw() {
+    if (this.app.playing && !this.playTimer) this.playTimer = setTimeout(() => { this.playTimer = 0; this.redraw(); }, 33);
     const { ctx, view: { ox, oy, z }, w: W, h: H, dpr, app } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = css("--canvas");
@@ -511,7 +531,8 @@ export class Editor {
     }
     if (def) {
       if (!shapes && app.ghost) { L.globalAlpha = 0.3; drawShapes(L, app.ghost, z, app.hue, def.pal, app.dead); L.globalAlpha = 1; }
-      if (shapes) drawShapes(L, shapes, z, app.hue, def.pal, app.dead);
+      if (shapes && app.playing) this.drawPlaying(L, shapes, def, z);
+      else if (shapes) drawShapes(L, shapes, z, app.hue, def.pal, app.dead);
       if (this.draft && this.draft.shape) { L.globalAlpha = 0.75; drawShapes(L, [this.draft.shape], z, app.hue, def.pal, false); L.globalAlpha = 1; }
       if (app.medal && swimPose) { const s = medalSpot(def); wearAt(L, z * s[0], z * s[1], def.medalRot, () => drawMedal(L, 0, 0, z * (def.medalScale || 1))); }
       if (app.crown && swimPose) wearAt(L, z * def.crown[0], z * def.crown[1], def.crownRot, () => critterCrown(L, 0, 0, z * (def.crownScale || 1), false));   /* only the glass wears it */
@@ -595,6 +616,12 @@ export class Editor {
       ctx.globalAlpha = 1;
     }
     for (const h of this.handles()) {
+      if (h.lock) {                                      /* a locked spot: a dashed tie to its shape's middle */
+        ctx.save(); ctx.setLineDash([3, 3]); ctx.lineWidth = 1.5; ctx.strokeStyle = css("--sel");
+        ctx.beginPath(); ctx.moveTo(h.lock[0], h.lock[1]); ctx.lineTo(h.x, h.y); ctx.stroke();
+        ctx.setLineDash([]); ctx.fillStyle = css("--sel"); ctx.beginPath(); ctx.arc(h.lock[0], h.lock[1], 3, 0, G.TAU); ctx.fill();
+        ctx.restore();
+      }
       ctx.lineWidth = 1.5;
       ctx.fillStyle = h.type === "crown" ? "#f0b429" : h.type === "fx" ? "#ff6fa3" : h.type === "medal" ? "#f2c14e" : css("--handle");
       ctx.strokeStyle = css("--sel");

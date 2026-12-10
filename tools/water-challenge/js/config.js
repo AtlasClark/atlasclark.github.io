@@ -1,7 +1,7 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.62.1";
+export const REV         = "rev 1.63.0";
 export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
@@ -117,8 +117,11 @@ export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
    shared session, and a friend (bond >= friendAt) multiplies the gain by friend.
    Mood (-2 Awful .. 2 Great) multiplies gains; a lucky session (hit) is x hitMult and
    lifts mood; a treat lifts it for treatCost shells, one a pet a day. */
-export const TRAIN = { kind: "train", since: "2026-12-03", drownSince: "2026-12-04", energyMax: 100,
-                       cost: [18, 20, 18, 20, 12], link: [1, 3, 4, 0, -1], main: [3, 3.5, 4, 4.5, 5], focusMain: 0.8,
+/* rev 1.63.0 (user 2026-12-10: any mix of sessions must be able to spend all the energy): costs are 20s and a 10,
+   and energy comes in steps of energyStep, so whatever is left is always a multiple of 10 the Float Tank can use
+   (was 18 / 20 / 18 / 20 / 12 on any whole number: five 18s left 10, under the Float Tank's 12). */
+export const TRAIN = { kind: "train", since: "2026-12-03", drownSince: "2026-12-04", energyMax: 100, energyStep: 10,
+                       cost: [20, 20, 20, 20, 10], link: [1, 3, 4, 0, -1], main: [3, 3.5, 4, 4.5, 5], focusMain: 0.8,
                        side: 1.1, safe: 50, failStep: 1.5, focusFail: 0.5, failLose: 2,
                        facEvery: 12, facMax: 5, crewMax: 5, show: 0.55, perFac: 3,
                        partner: 0.6, partnerSide: 0.3, specialist: 0.6, specialAt: 60,
@@ -130,7 +133,7 @@ export const FACILITIES = ["Dive Block", "Lap Lane", "Deep End", "Wave Pool", "F
    training, and every species able to reach 99 in every stat: rarer pets just start higher).
    bands: [stat value, share of each training point it gets from there up] (full below the first);
    counted again from every stored session, so older training is re-scored too. focusOnly: the
-   Float Tank (cost 12, was 6) trains Focus alone (its side gain went to Speed). */
+   Float Tank (cost 10 since rev 1.63.0; 12, was 6) trains Focus alone (its side gain went to Speed). */
 export const GROWTH = { bands: [[57, 0.5], [64, 0.28], [71, 0.14], [78, 0.07], [86, 0.035], [92, 0.018]], focusOnly: 4,
                         tier: [0.5, 0.6, 0.72, 0.86, 1, 1, 1] };
 /* tier: share of each training point by rarity (Common, Uncommon, Rare, Epic, ???, pen reward, dragon).
@@ -249,7 +252,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */
@@ -312,6 +315,7 @@ export const TIE_EPSILON       = 0.05;
 export const QUICK_SIZES    = [8, 12, 16.9, 20, 24, 32, 40, 64];
 export const DEFAULT_AMOUNT = 8;
 export const MSG_MAX        = 140;   /* characters in a glass message (msg.js); the cloud Worker checks it too */
+export const MSG_PING_DAYS  = 2;     /* an @ mention pops up for a message up to this many days old (rev 1.63.0) */
 export const LONG_PRESS_MS  = 450;   /* touch: hold a glass this long for the pour menu */
 export const PRESS_SLOP     = 10;    /* px a finger may move before the press counts as a scroll */
 /* "by" values that are not people, so never offered as a username */

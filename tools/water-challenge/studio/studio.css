@@ -210,6 +210,11 @@ button, input, select { font: inherit; color: inherit; }
 .parts li { padding: 3px 0; }
 .parts li.gone { color: var(--warn); }
 .spots { display: grid; grid-template-columns: 58px repeat(4, minmax(0, 1fr)); gap: 4px; align-items: center; }
+/* spots locked to a shape (studio 1.23.0) */
+.locks { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 4px 6px; align-items: center; }
+.locks > label { font-size: 12px; color: var(--muted); }
+.locks select { min-width: 0; }
+.layer .pin { font-size: 10px; margin-left: 2px; }
 .spots > span { font-size: 12px; color: var(--muted); line-height: 1.15; }
 .spots > span em, .spots .link { display: block; font-style: normal; font-size: 10px; color: var(--faint); }
 .link { border: 0; background: none; padding: 0; color: var(--accent) !important; cursor: pointer; text-decoration: underline; font: inherit; }

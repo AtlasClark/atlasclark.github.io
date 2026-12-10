@@ -36,13 +36,25 @@ test("energy is today's water as a share of the goal, less what training used", 
   const goal = (await player(0)) && null; void goal;
   const p = await player(32), g = model.personalGoal(p, util.todayKey());
   const e = train.energyOf(p);
-  assert.equal(e.earned, Math.round(T.energyMax * Math.min(1, 32 / g)));
+  assert.equal(e.earned, Math.floor(T.energyMax * Math.min(1, 32 / g) / T.energyStep + 1e-9) * T.energyStep);
+  assert.equal(e.earned % T.energyStep, 0, "energy comes in steps");
   assert.equal(e.used, 0);
   const full = await player(200);
   assert.equal(train.energyOf(full).earned, T.energyMax, "past the goal gives no more");
   const dry = await player(0);
   assert.equal(train.energyOf(dry).earned, 0);
   assert.match(train.trainBlock(dry, 3, 1), /Drink some water/);
+});
+
+test("any mix of sessions can spend all the energy (rev 1.63.0)", () => {
+  const step = T.energyStep, least = Math.min(...T.cost);
+  assert.ok(T.cost.every(c => c % step === 0), "every cost is a whole number of steps");
+  assert.equal(least, step, "one facility costs a single step, so any leftover can be spent");
+  assert.equal(T.energyMax % step, 0);
+  /* walk every order of picks from full energy: nothing is ever stranded */
+  const ends = new Set(), walk = left => { const can = T.cost.filter(c => c <= left); if (!can.length) { ends.add(left); return; } for (const c of new Set(can)) walk(left - c); };
+  walk(T.energyMax);
+  assert.deepEqual([...ends], [0]);
 });
 
 test("a session spends energy and keeps its points in the spend; stats are base plus training", async () => {

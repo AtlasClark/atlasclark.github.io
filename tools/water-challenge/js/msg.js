@@ -5,7 +5,7 @@
    What this browser has read is kept here only (localStorage). */
 
 import * as C from "./config.js";
-import { S } from "./model.js";
+import { S, activeParticipants } from "./model.js";
 
 const READ_KEY = "awc-msg-read";
 
@@ -48,6 +48,7 @@ export function markRead(p) {
   if (!m) return;
   readMap()[p.name] = m.id;
   try { localStorage.setItem(READ_KEY, JSON.stringify(read)); } catch { }
+  if (mentionsMe(p)) markPinged(m.id);                     /* read in its bubble: no pop-up for it */
 }
 
 /* Open bubbles, by name: shown until clicked again. */
@@ -64,4 +65,57 @@ export function whenText(at) {
   const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   if (d.toDateString() === now.toDateString()) return t;
   return d.toLocaleDateString([], now - d < 6 * 864e5 ? { weekday: "short" } : { month: "short", day: "numeric" }) + " " + t;
+}
+
+/* ---- @ mentions (rev 1.63.0): "@Ada" in a message pings Ada ------------------------ */
+const PING_KEY = "awc-ping-seen";
+const WORD = /[\p{L}\p{N}_]/u;
+/* The player names written after "@" in text (longest name first, any case, not run into a longer word). */
+export function mentions(text, names = activeParticipants().map(p => p.name)) {
+  const t = String(text || ""), out = new Set(), byLen = names.filter(Boolean).slice().sort((a, b) => b.length - a.length);
+  for (let i = t.indexOf("@"); i >= 0; i = t.indexOf("@", i + 1)) {
+    const rest = t.slice(i + 1).toLowerCase();
+    const hit = byLen.find(n => rest.startsWith(n.toLowerCase()) && !WORD.test(rest.charAt(n.length)));
+    if (hit) out.add(hit);
+  }
+  return [...out];
+}
+/* p's message names me (my glass). */
+export function mentionsMe(p, me = S.mine) {
+  const m = msgOf(p);
+  return !!(me && m && p.name !== me && mentions(m.text).includes(me));
+}
+/* The text as HTML with each @name in bold (esc = the page's escaper). */
+export function msgHtml(text, esc, me = S.mine) {
+  const names = activeParticipants().map(p => p.name).filter(Boolean).sort((a, b) => b.length - a.length);
+  let out = "", last = 0;
+  const t = String(text || "");
+  for (let i = t.indexOf("@"); i >= 0; i = t.indexOf("@", i + 1)) {
+    const rest = t.slice(i + 1).toLowerCase(), hit = names.find(n => rest.startsWith(n.toLowerCase()) && !WORD.test(rest.charAt(n.length)));
+    if (!hit) continue;
+    out += esc(t.slice(last, i)) + '<b class="at' + (hit === me ? " me" : "") + '">' + esc(t.slice(i, i + 1 + hit.length)) + '</b>';
+    last = i + 1 + hit.length; i = last - 1;
+  }
+  return out + esc(t.slice(last));
+}
+let pinged = null;
+function pingMap() {
+  if (!pinged) { try { pinged = JSON.parse(localStorage.getItem(PING_KEY) || "{}") || {}; } catch { pinged = {}; } }
+  return pinged;
+}
+/* Messages that name me, not closed here yet and at most MSG_PING_DAYS old: [{ p, m }], newest first. */
+export function pingsFor(me = S.mine, now = Date.now()) {
+  if (!me) return [];
+  const seen = pingMap(), out = [];
+  for (const p of activeParticipants()) {                  /* players on the board only */
+    const m = msgOf(p);
+    if (m && !seen[m.id] && now - m.at < C.MSG_PING_DAYS * 864e5 && mentionsMe(p, me)) out.push({ p, m });
+  }
+  return out.sort((a, b) => b.m.at - a.m.at);
+}
+export function markPinged(id, now = Date.now()) {
+  const map = pingMap();
+  map[id] = now;
+  for (const k of Object.keys(map)) if (now - map[k] > 14 * 864e5) delete map[k];      /* the list stays short */
+  try { localStorage.setItem(PING_KEY, JSON.stringify(map)); } catch { }
 }

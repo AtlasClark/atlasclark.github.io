@@ -23,6 +23,7 @@ import { initCasino, renderCasino, casinoTabChanged, watchDuels } from "./raceui
 import { initMarket, renderMarket, marketTabChanged, renderTape } from "./marketui.js";
 import { checkChestWins } from "./chestpop.js";
 import { initGripe } from "./gripeui.js";
+import { initPings, checkPings, initMentionList } from "./pingui.js";
 import { initBank, renderBank } from "./bankui.js";
 import { initTrain, renderTrain, trainTabChanged } from "./trainui.js";
 import { initBJ, renderBJ } from "./bjui.js";
@@ -536,6 +537,7 @@ async function addWater(name, oz) {
 }
 
 /* ---- glass messages (msg.js) ------------------------------------------- */
+let closeAtList = () => {};
 function openMsgDialog() {
   const p = S.mine && findParticipant(S.mine);
   if (!p || !guard()) return;
@@ -544,6 +546,7 @@ function openMsgDialog() {
   t.value = m ? m.text : "";
   $("msgClear").hidden = !m;
   msgCount();
+  closeAtList();
   d.returnValue = "";
   d.showModal();
   t.focus(); t.select();
@@ -804,6 +807,7 @@ function wire() {
   uiHooks.renderMarket = renderMarket;
   uiHooks.tape = renderTape;
   uiHooks.chest = checkChestWins;
+  uiHooks.pings = checkPings;
   uiHooks.bank = renderBank;
   uiHooks.renderTrain = renderTrain;
   uiHooks.duels = watchDuels;
@@ -812,6 +816,8 @@ function wire() {
   initCasino({ settle, guard: shopGuard, whoAmI: () => askIdentity(false) });
   initBank({ settle, askConfirm });
   initGripe({ settle });
+  initPings({ render, tab });
+  closeAtList = initMentionList($("msgText"), $("msgAt"), msgCount);
   initMarket({ settle, guard: shopGuard, whoAmI: () => askIdentity(false), openTab: () => { tab("market"); scrollTo({ top: 0 }); } });
   initTrain({ settle, guard: shopGuard, askConfirm, whoAmI: () => askIdentity(false) });
   initBJ({ settle, guard: shopGuard, finishGuard: guard });
