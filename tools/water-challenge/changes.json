@@ -1,5 +1,11 @@
 [
   {
+    "rev": "1.64.1",
+    "notes": [
+      "A new personal hat: the Tie-dye cowgirl hat."
+    ]
+  },
+  {
     "rev": "1.64.0",
     "notes": [
       "Chat during a 1v1 race: anyone watching can type under the track.",
