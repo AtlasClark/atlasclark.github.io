@@ -20,6 +20,7 @@ import { holdsDragon, hoardTotal } from "./dragon.js";
 import { hydrationEarned } from "./hydration.js";
 import { monsterEarned } from "./monster.js";
 import { isStock, holdings, worth, stockSpent, stockBack, tradeCheck, kickbacksOf, stockOf, listBlock, isListed } from "./market.js";
+import { tradeFlow, offerState, findOffer, sentOn, whole } from "./trade.js";
 
 const isShell = s => C.SHELL_KINDS.includes(s.kind);
 const isShard = s => C.SHARD_KINDS.includes(s.kind);
@@ -28,11 +29,12 @@ const isToss = s => s.kind === C.TOSS.kind;
 const isBJ = s => s.kind === C.BJ.kind;
 const isDuelBet = s => s.kind === C.DUEL.betKind;                    /* rev 1.60.0 */
 const isSwap = s => s.kind === C.SWAP.kind;
+const isTrade = s => s.kind === C.TRADE.kind;                         /* rev 1.64.0 */
 /* Training spends (rev 1.57.0) cost 0; a treat or a trick keeps its price in `shells`, so a
    page older than 1.57.0 counts nothing for them. */
 const TRAIN_KINDS = [C.TRAIN.kind, C.TRAIN.treatKind, C.TRAIN.crewKind, C.TRICK_KIND];
 const isTrainy = s => TRAIN_KINDS.includes(s.kind);
-const notTokens = s => isShell(s) || isShard(s) || isSplinko(s) || isToss(s) || isBJ(s) || isTrainy(s) || isDuelBet(s) || isSwap(s);
+const notTokens = s => isShell(s) || isShard(s) || isSplinko(s) || isToss(s) || isBJ(s) || isTrainy(s) || isDuelBet(s) || isSwap(s) || isTrade(s);
 const isRace = s => s.kind === C.RACE_KIND;
 /* Games staked in shells, whose spend keeps { bet, won } and costs 0. */
 const shellGame = s => isSplinko(s) || isToss(s) || isBJ(s) || isDuelBet(s) || (isRace(s) && s.cur === "shell");
@@ -61,7 +63,7 @@ function kept(name, fn) {
     return name in m.v ? m.v[name] : (m.v[name] = fn(p));
   };
 }
-export const earnedTotal = kept("tokens", p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens + bankOf(p).tokens + swapTokens(p));
+export const earnedTotal = kept("tokens", p => tokensEarned(p) + capBonus(p) + chestWinnings(p) + hydrationEarned(p).tokens + monsterEarned(p).tokens + raceTokensWon(p) + hoardTotal(p).tokens + bankOf(p).tokens + swapTokens(p) + tradeFlow(p).tokens);
 /* Tokens bought with shells (rev 1.60.0). */
 export const swapTokens = p => spendsBy(p, C.SWAP.kind).reduce((a, s) => a + (Number(s.tokens) || 0), 0);
 
@@ -120,6 +122,11 @@ setSpendCheck((m, disk) => {
   if (added.some(s => s.kind === C.BANK.kind && Number(s.tokens) < 0) && balance(m) < 0) return "not enough tokens";   /* an admin may not take a bank below zero */
   if (added.some(s => s.kind === C.BANK.kind && Number(s.shells) < 0) && shellBalance(m) < 0) return "not enough shells";
   if (added.some(isStock)) { const why = tradeCheck(m); if (why) return why; }
+  if (added.some(s => isTrade(s) && s.role !== "decline" && s.role !== "cancel")) {          /* rev 1.64.0 */
+    if (balance(m) < 0) return "not enough tokens";
+    if (shellBalance(m) < 0) return "not enough shells";
+    for (const s of added) if (isTrade(s) && (s.role === "gift" || s.role === "offer") && sentOn(m, String(s.at).slice(0, 10)) > C.TRADE.perDay) return "no trades left today";
+  }
   for (const s of added) if (isToss(s) && tossesOn(m, String(s.at).slice(0, 10)) > C.TOSS.perDay) return "no tosses left today";
   for (const s of added) if (isDuelBet(s) && spendsBy(m, C.DUEL.betKind).filter(x => x.take === s.take).length > 1) return "one bet a race";
   for (const s of added) if (isBJ(s) && s.role === "deal" && bjHandsOn(m, String(s.at).slice(0, 10)) > C.BJ.perDay) return "no hands left today";
@@ -637,6 +644,54 @@ export async function fileGripe(p) {
 
 /* ---- shells for a token (rev 1.60.0) ---------------------------------------------------- */
 export const swapBlock = p => !p ? "Set your glass first." : shellBalance(p) < C.SWAP.shells ? "Needs " + C.SWAP.shells.toLocaleString() + " shells." : "";
+/* ---- trades between players (rev 1.64.0; rules in trade.js) ---- */
+/* "" when p may send `to` the amounts `send` {shells, tokens} asking `want` {shells, tokens} back
+   (nothing wanted = a gift). */
+export function tradeBlock(p, to, send, want) {
+  if (!p) return "Pick your glass first.";
+  const q = to && findParticipant(to);
+  if (!q || q.name === p.name) return "Pick a player.";
+  const T = C.TRADE, all = [send.shells, send.tokens, want.shells, want.tokens];
+  if (all.some(v => !(Number.isInteger(v) && v >= 0))) return "Whole numbers only.";
+  if (!send.shells && !send.tokens) return "Put something in to send.";
+  if (send.shells > T.maxShells || want.shells > T.maxShells) return "Up to " + T.maxShells + " shells a side.";
+  if (send.tokens > T.maxTokens || want.tokens > T.maxTokens) return "Up to " + T.maxTokens + " tokens a side.";
+  if (sentOn(p, todayKey()) >= T.perDay) return "That's " + T.perDay + " trades today. Back tomorrow.";
+  if (send.shells > shellBalance(p)) return "Not enough shells.";
+  if (send.tokens > balance(p)) return "Not enough tokens.";
+  return "";
+}
+export async function tradeSend(p, to, send, want) {
+  if (tradeBlock(p, to, send, want)) return null;
+  const offer = want.shells > 0 || want.tokens > 0, before = copy(p);
+  const sp = spend(p, C.TRADE.kind, 0, Object.assign({ role: offer ? "offer" : "gift", to, shells: send.shells, tokens: send.tokens },
+                                                      offer ? { askShells: want.shells, askTokens: want.tokens } : {}));
+  return (await saveOrUndo(p, before, null)) ? sp : null;
+}
+/* "" when p may accept offer `id`. */
+export function acceptBlock(p, id) {
+  const o = findOffer(id), st = offerState(id);
+  if (!p || !o || o.s.to !== p.name) return "That offer isn't for you.";
+  if (!st || st.state !== "open") return st && st.state === "cancelled" ? "They took it back." : "That offer has closed.";
+  if (whole(o.s.askShells) > shellBalance(p)) return "Not enough shells.";
+  if (whole(o.s.askTokens) > balance(p)) return "Not enough tokens.";
+  return "";
+}
+/* p answers offer `id`: accept or decline. */
+export async function tradeReply(p, id, yes) {
+  const o = findOffer(id);
+  if (!o || (yes ? acceptBlock(p, id) : o.s.to !== p.name || offerState(id).state !== "open")) return null;
+  const before = copy(p), sp = spend(p, C.TRADE.kind, 0, { role: yes ? "accept" : "decline", offer: id, from: o.from });
+  return (await saveOrUndo(p, before, null)) ? sp : null;
+}
+/* p takes back its own open offer `id`. */
+export async function tradeCancel(p, id) {
+  const o = findOffer(id);
+  if (!o || o.from !== p.name || offerState(id).state !== "open") return null;
+  const before = copy(p), sp = spend(p, C.TRADE.kind, 0, { role: "cancel", offer: id });
+  return (await saveOrUndo(p, before, null)) ? sp : null;
+}
+
 export async function swapShells(p) {
   if (swapBlock(p)) return null;
   const before = copy(p), sp = spend(p, C.SWAP.kind, 0, { shells: C.SWAP.shells, tokens: 1 });
@@ -1001,7 +1056,7 @@ function runs(p) {
   return out;
 }
 export const shellAward = run => Math.min(C.SHELL_MAX, Math.max(1, run));
-export const shellsEarned = kept("shells", p => Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + duelBetWon(p) + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells);
+export const shellsEarned = kept("shells", p => Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + duelBetWon(p) + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells + tradeFlow(p).shells);
 /* Shells won on 1v1 bets (rev 1.60.0; stakes are in shellsSpent). */
 export const duelBetWon = p => spendsBy(p, C.DUEL.betKind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 /* Shells won back on shell Plinko (the stakes are in shellsSpent). */

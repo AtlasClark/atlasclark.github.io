@@ -24,6 +24,7 @@ import { initMarket, renderMarket, marketTabChanged, renderTape } from "./market
 import { checkChestWins } from "./chestpop.js";
 import { initGripe } from "./gripeui.js";
 import { initPings, checkPings, initMentionList } from "./pingui.js";
+import { checkTrades } from "./tradeui.js";
 import { initBank, renderBank } from "./bankui.js";
 import { initTrain, renderTrain, trainTabChanged } from "./trainui.js";
 import { initBJ, renderBJ } from "./bjui.js";
@@ -808,6 +809,7 @@ function wire() {
   uiHooks.tape = renderTape;
   uiHooks.chest = checkChestWins;
   uiHooks.pings = checkPings;
+  uiHooks.trades = checkTrades;
   uiHooks.bank = renderBank;
   uiHooks.renderTrain = renderTrain;
   uiHooks.duels = watchDuels;

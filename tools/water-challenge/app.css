@@ -1634,9 +1634,20 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .purse-note .run i.on { background: #f6a98a; }
 @media (max-width: 560px) { .purse { grid-template-columns: 1fr; } .purse-bal { justify-content: flex-start; } }
 /* shards, with the reroll card beside them (rev 1.56.0) */
-.shop-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 22px; margin-top: 22px; align-items: start; }
-@media (max-width: 900px) { .shop-grid { grid-template-columns: 1fr; } .shop-reroll { order: -1; } }   /* the daily reroll first on a phone */
-.shop-grid > .panel { margin: 0; }
+/* Shop tab (rev 1.64.0): one column, one gap between panels; the daily reroll sits in the Shards panel's corner */
+#view-shop > div { display: flex; flex-direction: column; gap: 22px; }
+#view-shop > div > .panel { margin: 0; }
+#view-shop > div > [hidden] { display: none; }
+.shards-top { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 0 20px; align-items: start; }
+.shards-top .panel-heading { margin-bottom: 12px; }
+.reroll-card { padding: 10px 12px 12px; border: 1px solid var(--line-2); border-radius: 14px; background: var(--solid-2); }
+.rr-title { display: flex; flex-direction: column; gap: 2px; margin: 0 0 8px; font-weight: 700; font-size: 14px; color: var(--title); }
+.rr-title .eyebrow { margin: 0; }
+.reroll-card .reroll-now { margin-bottom: 8px; padding: 0; background: none; gap: 10px; font-size: 13px; }
+.reroll-card .reroll-now .pi { width: 36px; height: 36px; }
+.reroll-card .btn { width: 100%; }
+.reroll-card .hint { margin: 6px 0 0; font-size: 12px; }
+@media (max-width: 760px) { .shards-top { grid-template-columns: 1fr; } .reroll-card { margin-bottom: 12px; } }
 /* the Casino tab (rev 1.46.0): the races, with Plinko beside them on a wide screen */
 .casino-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 520px); gap: 22px; margin-top: 22px; align-items: start; }
 @media (max-width: 1180px) { .casino-grid { grid-template-columns: minmax(0, 1fr); } }
@@ -1708,6 +1719,17 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .duel-card h2 { margin: 2px 30px 10px 0; font-size: 19px; color: var(--title); }
 .duel-card h2 .vs { margin: 0 8px; font-size: 13px; color: var(--faint); font-weight: 700; }
 .duel-card h2 .dot { margin-right: 6px; }
+/* race chat (rev 1.64.0, js/duelchat.js) */
+.duel-chat { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.duel-chat[hidden] { display: none; }
+.dc-list { list-style: none; margin: 0 0 8px; padding: 0; max-height: 132px; overflow-y: auto; font-size: 13.5px; line-height: 1.45; }
+.dc-list li { padding: 1px 2px; overflow-wrap: anywhere; color: var(--ink); }
+.dc-list li b { margin-right: 4px; }
+.dc-list li.mine b { color: var(--accent-ink); }
+.dc-list li .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.dc-list .dc-empty { color: var(--muted); }
+.dc-form { display: flex; gap: 8px; }
+.dc-form input { flex: 1; min-width: 0; }
 .duel-x { position: absolute; top: 10px; right: 12px; width: 30px; height: 30px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 22px; line-height: 1; cursor: pointer; }
 .duel-x:hover { background: var(--pc-hover); }
 .duel-result { min-height: 22px; margin: 4px 0 0; font-size: 15px; font-weight: 700; color: var(--ink-2); text-align: center; }
@@ -1809,7 +1831,6 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .shardico.t3 path { fill: #9a63d0; } .shardico.t4 path { fill: #d4932f; }
 
 /* ---- style shop ---- */
-.shop-style { margin-top: 22px; }
 .style-wrap { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 22px; align-items: start; }
 @media (max-width: 700px) { .style-wrap { grid-template-columns: 1fr; } }
 .style-room { position: relative; border-radius: 16px; background: var(--solid-2); border: 1px solid var(--line); }
@@ -1829,7 +1850,6 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .style-item.worn .sp { color: var(--good); }
 .style-act { margin-top: 14px; }
 /* the Hat shop (rev 1.50.0) */
-.shop-hats { margin-top: 22px; }
 .hat-wrap { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 22px; align-items: start; }
 @media (max-width: 700px) { .hat-wrap { grid-template-columns: 1fr; } }
 .hat-room canvas { height: 240px; }
@@ -2003,7 +2023,10 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .msg-pin.ping { background: #c2410c; font-weight: 900; }
 .msg-bubble b.at, .ping-pop b.at { color: var(--accent-ink); }
 .msg-bubble b.at.me, .ping-pop b.at.me { background: color-mix(in srgb, #c2410c 16%, transparent); border-radius: 4px; padding: 0 2px; }
-.ping-pop { position: fixed; left: 16px; bottom: 48px; z-index: 80; width: min(320px, calc(100vw - 32px)); padding: 12px 14px;
+/* bottom-left pop-ups (rev 1.64.0): @ pings and trade offers stack here */
+.corner-stack { position: fixed; left: 16px; bottom: 48px; z-index: 80; display: flex; flex-direction: column-reverse; gap: 10px; pointer-events: none; }
+.corner-stack > * { pointer-events: auto; }
+.ping-pop { position: relative; width: min(320px, calc(100vw - 32px)); padding: 12px 14px;
   background: var(--solid); color: var(--ink); border: 2px solid #c2410c; border-radius: 14px; box-shadow: var(--shadow); }
 .ping-pop[hidden] { display: none; }
 .ping-pop p { margin: 0; }
@@ -2371,3 +2394,34 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 
 /* Another player's pet in a purse race (rev 1.58.1) */
 .rf-own { font-weight: 700; color: var(--accent-ink); }
+
+/* Trade (rev 1.64.0, js/tradeui.js) */
+.trade-panel { padding-top: 16px; padding-bottom: 16px; }
+.trade-panel .panel-heading { margin-bottom: 10px; }
+.trade-panel .panel-heading h2 { font-size: 20px; }
+.tx-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.tx-to { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.tx-to select { min-width: 150px; }
+/* give | get: two boxes, red edge out, green edge in (rev 1.64.0) */
+.tx-side { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--line-2); border-left-width: 4px; background: var(--solid-2); }
+.tx-side.give { border-left-color: var(--bad); }
+.tx-side.get { border-left-color: var(--good); }
+.tx-lab { font-weight: 700; font-size: 13px; color: var(--title); margin-right: 2px; }
+.tx-arrow { font-size: 20px; line-height: 1; color: var(--muted); }
+@media (max-width: 560px) { .tx-arrow { display: none; } .tx-side { flex: 1 1 100%; } .tx-lab { min-width: 62px; } }
+.tx-side label { display: flex; align-items: center; gap: 4px; }
+.tx-side label .coin, .tx-side label .shellico { margin: 0; }
+.tx-side input { width: 62px; }
+.tx-form #txWhy { flex-basis: 100%; margin: 0; }
+.tx-lists h3 { margin: 12px 0 6px; font-size: 14px; color: var(--title); }
+.tx-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tx-list li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 12px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 10px; }
+.tx-acts { display: flex; gap: 6px; }
+.trade-pop { width: min(320px, calc(100vw - 32px)); padding: 12px 14px; background: var(--solid); color: var(--ink);
+  border: 2px solid var(--accent-btn); border-radius: 14px; box-shadow: var(--shadow); }
+.trade-pop[hidden] { display: none; }
+.trade-pop p { margin: 0 0 6px; }
+.trade-pop .tp-deal { line-height: 1.5; }
+.trade-pop .tp-why { color: var(--bad); font-size: 13px; }
+.tp-acts { display: flex; justify-content: flex-end; gap: 6px; }

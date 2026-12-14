@@ -1,7 +1,7 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.63.0";
+export const REV         = "rev 1.64.0";
 export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
@@ -193,9 +193,14 @@ export const DUEL = { kind: "duel", lead: 7, endSecs: 6, perDay: 3,
                       /* rev 1.60.0: a betting window. A race accepted now starts betLead s after it is taken (it keeps
                          `lead` in its record; older ones start after `lead`); bets close betClose s before the start.
                          Anyone may back either pet at the booker's odds, 1..betMax shells (kind betKind). */
-                      betLead: 67, betClose: 7, betMax: 50, betKind: "duelbet" };
+                      betLead: 67, betClose: 7, betMax: 50, betKind: "duelbet",
+                      /* rev 1.64.0: race chat (js/duelchat.js), live only; the cloud Worker also caps a line at 80 */
+                      chatMax: 80, chatGap: 1500 };
 /* Shells for a token (rev 1.60.0): a "swap" spend { shells, tokens: 1 } in the player's own file. */
 export const SWAP = { kind: "swap", shells: 1000 };
+/* Trades between players (rev 1.64.0, js/trade.js): gifts and offers, a cap per side of one trade and
+   a number sent a day (my picks, told the user; change them here). */
+export const TRADE = { kind: "trade", maxShells: 250, maxTokens: 25, perDay: 10 };
 /* The complaints box (rev 1.62.0, user 2026-12-09: a gag): a complaint is shredded on screen and never kept. Only
    who and when is saved (a "gripe" spend, cost 0), for the Whiners block in the recaps. perDay: past it the
    shredder still runs but nothing more is counted. */
@@ -252,7 +257,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/duelchat.js", "js/trade.js", "js/tradeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */

@@ -264,17 +264,35 @@
           <p id="shopBalance" class="purse-bal"></p>
           <p id="shopPurseNote" class="purse-note"></p>
         </div>
-        <div id="shopGrid" class="shop-grid">
-            <div class="panel shop-buy">
+        <div id="tradePanel" class="panel trade-panel" hidden>
+          <div class="panel-heading"><p class="eyebrow" id="txEyebrow"></p><h2>Trade</h2></div>
+          <form id="txForm" class="tx-form" autocomplete="off">
+            <label class="tx-to">With <select id="txTo" class="txt" aria-label="Player to trade with"></select></label>
+            <div class="tx-side give" role="group" aria-label="You give"><span class="tx-lab">You give</span>
+              <label><input id="txGiveS" class="txt" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Shells to give"><span class="shellico" title="shells"></span></label>
+              <label><input id="txGiveT" class="txt" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Tokens to give"><span class="coin" title="tokens"></span></label></div>
+            <span class="tx-arrow" aria-hidden="true">&#8644;</span>
+            <div class="tx-side get" role="group" aria-label="You get"><span class="tx-lab">You get</span>
+              <label><input id="txWantS" class="txt" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Shells to get"><span class="shellico" title="shells"></span></label>
+              <label><input id="txWantT" class="txt" type="number" min="0" step="1" inputmode="numeric" placeholder="0" aria-label="Tokens to get"><span class="coin" title="tokens"></span></label></div>
+            <button id="txGo" class="btn primary">Offer Trade</button>
+            <p id="txWhy" class="hint"></p>
+          </form>
+          <div id="txLists" class="tx-lists"></div>
+        </div>
+        <div id="shopGrid" class="panel shop-buy">
+          <div class="shards-top">
+            <div class="shards-main">
               <div class="panel-heading"><p class="eyebrow">Repeats give shards &middot; Combine 3 into 1 of the next tier</p><h2>Shards</h2></div>
               <div id="shardBar" class="shard-bar"></div>
-              <div id="buyPens" class="pen-tabs" hidden></div>
-              <div id="buyGrid" class="buy-grid"></div>
             </div>
-            <div id="shopReroll" class="panel shop-reroll">
-              <div class="panel-heading"><p class="eyebrow" id="rerollEyebrow">1 token &middot; once a day</p><h2>Reroll today's pet</h2></div>
+            <div id="shopReroll" class="reroll-card">
+              <p class="rr-title">Reroll today's pet <span id="rerollEyebrow" class="eyebrow">1 token &middot; once a day</span></p>
               <div id="rerollBox"></div>
             </div>
+          </div>
+          <div id="buyPens" class="pen-tabs" hidden></div>
+          <div id="buyGrid" class="buy-grid"></div>
         </div>
         <div id="styleShop" class="panel shop-style" hidden>
           <div class="panel-heading"><h2>Style shop</h2></div>
@@ -447,8 +465,17 @@
     <div id="duelBets" class="duel-bets" hidden></div>
     <div id="duelWrap" class="race-wrap"><canvas id="duelCanvas" aria-label="The race"></canvas></div>
     <p id="duelResult" class="duel-result" role="status"></p>
+    <div id="duelChat" class="duel-chat" hidden>
+      <ol id="dcList" class="dc-list" aria-label="Race chat" aria-live="polite"></ol>
+      <form id="dcForm" class="dc-form">
+        <input id="dcText" class="txt" maxlength="80" autocomplete="off" aria-label="Chat message" placeholder="Say something">
+        <button id="dcSend" class="btn primary small">Send</button>
+      </form>
+    </div>
   </div>
 </div>
+
+<div id="cornerStack" class="corner-stack"></div>
 
 <footer class="statusbar">
   <span class="rev" id="revLabel"></span>
@@ -523,7 +550,7 @@
 <dialog id="msgDialog" class="dlg">
   <form method="dialog">
     <h3>Your message</h3>
-    <p class="hint">It floats over your pet for everyone to read. Type @ to ping someone.</p>
+    <p class="hint">It floats over your pet for everyone to read. Type @ to ping someone, or @everyone.</p>
     <div class="msg-box">
       <textarea id="msgText" class="txt" rows="3" maxlength="140" spellcheck="true" aria-describedby="msgCount"></textarea>
       <span id="msgCount" class="msg-count" aria-live="polite">0 / 140</span>

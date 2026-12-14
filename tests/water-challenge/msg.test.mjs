@@ -33,6 +33,8 @@ test("@ mentions: names after @, longest first, any case, whole names only (rev 
   assert.deepEqual(M.mentions("@Ada, then @ada again", names), ["Ada"], "once each");
   assert.deepEqual(M.mentions("@Benny and ben@x.com and @ Cy", names), [], "no part words, no bare @");
   assert.deepEqual(M.mentions("", names), []);
+  assert.deepEqual(M.mentions("lunch @Everyone!", names), [M.EVERYONE], "@everyone (rev 1.64.0)");
+  assert.deepEqual(M.mentions("@everyones", names), [], "not part of a longer word");
 });
 
 test("a folder keeps the newer message whoever writes last", async () => {

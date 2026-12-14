@@ -70,9 +70,12 @@ export function whenText(at) {
 /* ---- @ mentions (rev 1.63.0): "@Ada" in a message pings Ada ------------------------ */
 const PING_KEY = "awc-ping-seen";
 const WORD = /[\p{L}\p{N}_]/u;
-/* The player names written after "@" in text (longest name first, any case, not run into a longer word). */
+/* "@everyone" pings every player on the board (rev 1.64.0, user 2026-12-14: anyone may use it). */
+export const EVERYONE = "everyone";
+/* The player names written after "@" in text (longest name first, any case, not run into a longer word);
+   EVERYONE when the text has "@everyone". */
 export function mentions(text, names = activeParticipants().map(p => p.name)) {
-  const t = String(text || ""), out = new Set(), byLen = names.filter(Boolean).slice().sort((a, b) => b.length - a.length);
+  const t = String(text || ""), out = new Set(), byLen = [...names.filter(Boolean), EVERYONE].sort((a, b) => b.length - a.length);
   for (let i = t.indexOf("@"); i >= 0; i = t.indexOf("@", i + 1)) {
     const rest = t.slice(i + 1).toLowerCase();
     const hit = byLen.find(n => rest.startsWith(n.toLowerCase()) && !WORD.test(rest.charAt(n.length)));
@@ -83,17 +86,21 @@ export function mentions(text, names = activeParticipants().map(p => p.name)) {
 /* p's message names me (my glass). */
 export function mentionsMe(p, me = S.mine) {
   const m = msgOf(p);
-  return !!(me && m && p.name !== me && mentions(m.text).includes(me));
+  if (!me || !m || p.name === me) return false;
+  const hit = mentions(m.text);
+  return hit.includes(me) || hit.includes(EVERYONE);
 }
+/* p's message pings everyone. */
+export const pingsAll = p => { const m = msgOf(p); return !!m && mentions(m.text).includes(EVERYONE); };
 /* The text as HTML with each @name in bold (esc = the page's escaper). */
 export function msgHtml(text, esc, me = S.mine) {
-  const names = activeParticipants().map(p => p.name).filter(Boolean).sort((a, b) => b.length - a.length);
+  const names = [...activeParticipants().map(p => p.name).filter(Boolean), EVERYONE].sort((a, b) => b.length - a.length);
   let out = "", last = 0;
   const t = String(text || "");
   for (let i = t.indexOf("@"); i >= 0; i = t.indexOf("@", i + 1)) {
     const rest = t.slice(i + 1).toLowerCase(), hit = names.find(n => rest.startsWith(n.toLowerCase()) && !WORD.test(rest.charAt(n.length)));
     if (!hit) continue;
-    out += esc(t.slice(last, i)) + '<b class="at' + (hit === me ? " me" : "") + '">' + esc(t.slice(i, i + 1 + hit.length)) + '</b>';
+    out += esc(t.slice(last, i)) + '<b class="at' + (hit === me || hit === EVERYONE ? " me" : "") + '">' + esc(t.slice(i, i + 1 + hit.length)) + '</b>';
     last = i + 1 + hit.length; i = last - 1;
   }
   return out + esc(t.slice(last));

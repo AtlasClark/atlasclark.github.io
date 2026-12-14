@@ -1,5 +1,14 @@
 [
   {
+    "rev": "1.64.0",
+    "notes": [
+      "Chat during a 1v1 race: anyone watching can type under the track.",
+      "Trade shells and tokens with other players in the Shop: send a gift, or offer a swap they can accept or decline.",
+      "Type @everyone in your message to ping the whole team.",
+      "The 1,000 shells for a token button now says Convert, so it isn't mixed up with trading."
+    ]
+  },
+  {
     "rev": "1.63.0",
     "notes": [
       "Ping someone: type @ and their name in your message. They get a pop-up and see an @ over your pet.",

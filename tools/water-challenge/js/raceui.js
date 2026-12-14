@@ -22,6 +22,7 @@ import { lineArt } from "./petdefs.js";
 import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
 import { shopFor } from "./shopui.js";
 import { emit } from "./live.js";
+import { initDuelChat, chatShow } from "./duelchat.js";
 
 const R = C.RACE, RATE = R.rate;
 const LANE_COL = ["#e4572e", "#f2a541", "#76b041", "#17bebb", "#4f6fd8", "#a05cc5"];
@@ -57,6 +58,7 @@ export function initCasino(h) {
   hooks = h;
   MAIN = { cv: $("raceCanvas"), wrap: $("raceWrap"), lanes: R.lanes };
   STAGE = { cv: $("duelCanvas"), wrap: $("duelWrap"), lanes: 2 };
+  initDuelChat();
   cv = MAIN.cv;
   initDuels();
   $("casinoBalance").addEventListener("click", e => { if (e.target.closest("[data-act=whoami]")) hooks.whoAmI(); });
@@ -673,6 +675,7 @@ function startDuel(take, p, now) {
                              '<i class="dot" style="background:' + field[1].tint + '"></i>' + whoOf(field[1]);
   $("duelResult").textContent = "";
   $("duelStage").hidden = false;
+  chatShow(take.id);
   $("duelAsk").hidden = true;
   duel.p = p; duel.sec = -1;
   if (betPick.take !== take.id) Object.assign(betPick, { take: take.id, on: -1 });
@@ -766,6 +769,7 @@ function duelTick() {
 function closeDuel() {
   if (duel && duel.done) raceDone.add(duel.take.id);
   duel = null;
+  chatShow(null);
   $("duelStage").hidden = true;
   $("duelBets").hidden = true;
   watchDuels();                                                       /* another race may be waiting, or a challenge */

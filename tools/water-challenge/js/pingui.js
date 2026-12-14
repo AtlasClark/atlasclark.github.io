@@ -5,7 +5,7 @@
 
 import { S, activeParticipants } from "./model.js";
 import { $, esc } from "./util.js";
-import { pingsFor, markPinged, markRead, openMsgs, msgHtml, whenText } from "./msg.js";
+import { pingsFor, markPinged, markRead, openMsgs, msgHtml, whenText, pingsAll, EVERYONE } from "./msg.js";
 
 let hooks = { render: () => {}, tab: () => {} }, box = null, shown = "";
 
@@ -21,7 +21,7 @@ export function checkPings() {
   if (key === shown) return;
   shown = key;
   box.dataset.id = m.id; box.dataset.name = p.name;
-  box.querySelector(".pg-who").innerHTML = '<span class="pg-at" aria-hidden="true">@</span><b>' + esc(p.name) + '</b> mentioned you';
+  box.querySelector(".pg-who").innerHTML = '<span class="pg-at" aria-hidden="true">@</span><b>' + esc(p.name) + '</b> ' + (pingsAll(p) ? "pinged everyone" : "mentioned you");
   box.querySelector(".pg-when").textContent = whenText(m.at) + (list.length > 1 ? " · 1 of " + list.length : "");
   box.querySelector(".pg-text").innerHTML = msgHtml(m.text, esc);
 }
@@ -32,7 +32,7 @@ function build() {
   box.innerHTML = '<p class="pg-who"></p><p class="pg-when"></p><p class="pg-text"></p>' +
     '<div class="pg-acts"><button type="button" class="btn small" data-pg="ok">Got it</button>' +
     '<button type="button" class="btn primary small" data-pg="show">Show</button></div>';
-  document.body.append(box);
+  (document.getElementById("cornerStack") || document.body).append(box);
   box.addEventListener("click", e => {
     const b = e.target.closest("[data-pg]");
     if (!b) return;
@@ -59,7 +59,8 @@ export function initMentionList(ta, list, onChange) {
     const upto = ta.selectionStart, before = ta.value.slice(0, upto), i = before.lastIndexOf("@");
     const typed = i >= 0 ? before.slice(i + 1) : "";
     if (i < 0 || /\s/.test(typed) || (i > 0 && /[\p{L}\p{N}_]/u.test(before.charAt(i - 1)))) return close();
-    names = activeParticipants().map(p => p.name).filter(n => n && n !== S.mine && n.toLowerCase().startsWith(typed.toLowerCase())).slice(0, 6);
+    names = [EVERYONE, ...activeParticipants().map(p => p.name).filter(n => n && n !== S.mine)]
+      .filter(n => n.toLowerCase().startsWith(typed.toLowerCase())).slice(0, 7);          /* @everyone first (rev 1.64.0) */
     if (!names.length) return close();
     at = i; pick = Math.min(pick, names.length - 1);
     list.innerHTML = names.map((n, k) => '<button type="button" role="option" class="ma-opt' + (k === pick ? " on" : "") + '" aria-selected="' + (k === pick) +

@@ -49,12 +49,13 @@
    Without GitHub: in this folder, npx wrangler deploy, then npx wrangler secret put OWNER_CODE.
    TIME_ZONE and BACKUP_HOUR are [vars] in wrangler.toml. */
 
-const REV = "cloud 1.0";
+const REV = "cloud 1.2";
 const ORIGINS = ["https://atlasclark.github.io", "http://localhost:5517", "http://127.0.0.1:5517"];
 const SPECIAL = ["_settings.json", "_pets.json"];
 const HIDRATE_TAG = "hidrate";                 /* "by" on bottle entries (js/config.js) */
 const MAX_FILE = 1500000;                      /* SQLite keeps up to 2 MB in one value */
-const MAX_LIVE = 6000, LIVE_KEEP_MS = 120000, LIVE_KINDS = ["drop", "pour", "unlock"];
+const MAX_LIVE = 6000, LIVE_KEEP_MS = 120000, LIVE_KINDS = ["drop", "pour", "unlock", "chat"];
+const CHAT_MAX = 80;                           /* 1v1 race chat (cloud 1.2): characters in one message */
 const MAX_PEOPLE = 80, MAX_CODES = 200, MAX_IMPORT = 120;
 const FAIL_MAX = 12, FAIL_WINDOW_MS = 600000;
 const USED_EVERY_MS = 300000;                  /* "last used" is written at most this often */
@@ -279,7 +280,7 @@ export class Challenge {
       case "PUT /file": { const b = await body(); return this.write(who, b.name, Number(b.ver) || 0, b.body); }
       case "GET /ws": return this.upgrade(request, who);
       case "POST /live": {
-        const b = await body(), err = this.addLive(b.ev);
+        const b = await body(), err = this.addLive(b.ev, who);
         if (err) throw bad(400, err);
         this.broadcast({ t: "live", ev: b.ev });
         return json({ ok: true });
@@ -428,10 +429,16 @@ export class Challenge {
   }
 
   /* ---- live events ---- */
-  addLive(ev) {
+  addLive(ev, who) {
     if (!ev || typeof ev !== "object" || Array.isArray(ev)) return "not an event";
     if (!LIVE_KINDS.includes(ev.type || "drop")) return "unknown event type";
     if (typeof ev.id !== "string" || ev.id.length > 80 || !isFinite(Number(ev.at))) return "an event needs an id and a time";
+    if (ev.type === "chat") {                   /* a race chat line: short text, and the name comes from the sender's code */
+      if (typeof ev.text !== "string" || !ev.text.trim() || ev.text.length > CHAT_MAX) return "a chat line is 1 to " + CHAT_MAX + " characters";
+      if (typeof ev.take !== "string" || ev.take.length > 80) return "a chat line needs its race";
+      ev.by = (who && (who.glass || who.user)) || "";
+      if (!ev.by) return "no name for this code";
+    }
     const text = JSON.stringify(ev);
     if (text.length > MAX_LIVE) return "the event is too large";
     const m = markup(ev);
@@ -463,7 +470,11 @@ export class Challenge {
     if (msg === "ping") { ws.send("pong"); return; }
     let o = null;
     try { o = JSON.parse(msg); } catch { return; }
-    if (o && o.t === "live" && !this.addLive(o.ev)) this.broadcast({ t: "live", ev: o.ev }, ws);
+    if (o && o.t === "live") {
+      let who = null;
+      try { who = ws.deserializeAttachment(); } catch { }
+      if (!this.addLive(o.ev, who)) this.broadcast({ t: "live", ev: o.ev }, ws);
+    }
   }
   async webSocketClose(ws, code) { try { ws.close([1005, 1006, 1015].includes(code) ? 1000 : code, "closed"); } catch { } }
   async webSocketError() { }

@@ -168,6 +168,15 @@ test("cloud page: sign in, pour, merge after a clash, live events, revoke", asyn
   assert.deepEqual(got.map(e => e.id), ["l2"], "only the other page's event");
   assert.equal((await ask("/api/live", OWNER, { method: "POST", body: JSON.stringify({ ev: { type: "drop", id: "l3", at: 1, name: "<script>" } }) })).status, 400);
 
+  /* 1v1 race chat (cloud 1.2): the Worker stamps the sender's glass and refuses long or empty lines */
+  const chat = ev => ask("/api/live", PAT.code, { method: "POST", body: JSON.stringify({ ev: Object.assign({ type: "chat", at: Date.now(), take: "s:race1" }, ev) }) });
+  assert.equal((await chat({ id: "c1", text: "go duck", by: "Someone Else" })).status, 200);
+  const line = (await ask("/api/live", OWNER)).j.events.find(e => e.id === "c1");
+  assert.equal(line.by, "Pat Test", "the name comes from the code, not the page");
+  assert.equal((await chat({ id: "c2", text: "x".repeat(81) })).status, 400);
+  assert.equal((await chat({ id: "c3", text: "  " })).status, 400);
+  assert.equal((await chat({ id: "c4", text: "hi", take: undefined })).status, 400);
+
   /* the evening backup is the Worker's */
   assert.equal(await store.backupIfDue("2026-10-29"), 0);
 

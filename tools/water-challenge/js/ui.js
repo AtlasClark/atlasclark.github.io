@@ -30,11 +30,12 @@ import { monsterNow, fight, rulesOf } from "./monster.js";
 import { holdsDragon } from "./dragon.js";
 import { rankOf, statsOf } from "./race.js";
 
-import { msgOf, isNew, openMsgs, whenText, mentionsMe, msgHtml } from "./msg.js";
+import { msgOf, isNew, openMsgs, whenText, mentionsMe, msgHtml, pingsAll } from "./msg.js";
+import { offerState, findOffer, amountText, gives, asks } from "./trade.js";
 import { $, esc, fmt, fmtOz, fmtGal, todayKey, dateKey, prettyTime, has, parseKey, shiftKey, aAn } from "./util.js";
 
 /* Set by app.js: the Shop tab renders from shopui.js, which imports this module. */
-export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null, tape: null, bank: null, chest: null, pings: null };
+export const uiHooks = { renderShop: null, renderCasino: null, renderMarket: null, renderTrain: null, duels: null, bottle: null, tape: null, bank: null, chest: null, pings: null, trades: null };
 
 export const ui = { tab: "today", amount: C.DEFAULT_AMOUNT, connected: false, lastSync: "", petPen: {}, shopPen: 0,
                     armed: "",     /* eid of the pour whose undo is waiting for a second click */
@@ -248,7 +249,7 @@ function msgView(p, i) {
   if (!m) return;
   const ping = fresh && mentionsMe(p);                     /* it names you: "@" (rev 1.63.0) */
   setEl("mp_" + i, ping ? "@" : fresh ? "!" : BUBBLE_SVG, "msg-pin" + (ping ? " new ping" : fresh ? " new" : " seen") + (open ? " open" : ""));
-  setTitle("mp_" + i, open ? "Hide " + p.name + "'s message" : ping ? p.name + " mentioned you" : (fresh ? "New message from " : "Message from ") + p.name);
+  setTitle("mp_" + i, open ? "Hide " + p.name + "'s message" : ping ? p.name + (pingsAll(p) ? " pinged everyone" : " mentioned you") : (fresh ? "New message from " : "Message from ") + p.name);
   if (open) setEl("mb_" + i, '<b>' + esc(p.name) + '</b> <span class="when">' + esc(whenText(m.at)) + '</span><p>' + msgHtml(m.text, esc) + '</p>', "msg-bubble");
 }
 
@@ -366,6 +367,10 @@ function renderActivity() {
       else if (s.kind === C.TRAIN.kind) trains.push(s);
       else if (s.kind === C.TRAIN.crewKind) continue;                /* a crew change says nothing to the others */
       else if (s.kind === C.GRIPE.kind) continue;                    /* complaints only show in the recap (Whiners) */
+      else if (s.kind === C.TRADE.kind) {                            /* rev 1.64.0: gifts, offers and trades that went through */
+        const st = (offerState(s.role === "offer" ? s.id : s.offer) || {}).state;           /* a trade that went through shows once, as the accept */
+        if (s.role === "gift" || (s.role === "offer" && st !== "taken") || (s.role === "accept" && st === "taken")) pets.push({ kind: "spend", p, s, ts: s.at });
+      }
       else if (s.kind === C.DUEL.kind) { if (s.role === "take") pets.push({ kind: "spend", p, s, ts: s.at }); }   /* only a race that was run */
       else pets.push({ kind: "spend", p, s, ts: s.at });
     }
@@ -1093,6 +1098,18 @@ function raceLine(p, races, when) {
   }
   return head + ' ran ' + races.length + ' races' + (wins ? ', won ' + wins : '') + ' <span class="dim">&middot; ' + bits.join(' &middot; ') + '</span>' + forgotText(races);
 }
+/* A trade record as a line (rev 1.64.0). */
+function tradeLine(p, s, when) {
+  const head = '<span class="tag">trade</span>' + when + '<strong>' + esc(p.name) + '</strong> ';
+  if (s.role === "gift") return head + 'sent <strong>' + esc(String(s.to || "?")) + '</strong> ' + esc(amountText(gives(s)));
+  if (s.role === "offer") {
+    const st = (offerState(s.id) || {}).state;
+    return head + 'offered <strong>' + esc(String(s.to || "?")) + '</strong> ' + esc(amountText(gives(s))) + ' for ' + esc(amountText(asks(s))) +
+           (st === "open" ? ' <span class="dim">&middot; waiting</span>' : ' <span class="dim">&middot; no deal</span>');
+  }
+  const o = findOffer(s.offer);
+  return head + 'took <strong>' + esc(String(s.from || "?")) + '</strong>&rsquo;s trade' + (o ? ': ' + esc(amountText(gives(o.s))) + ' for ' + esc(amountText(asks(o.s))) : '');
+}
 /* Tricks forgotten in Legend runs (rev 1.60.0). */
 function forgotText(races) {
   const f = races.filter(s => (s.forgot === 0 || s.forgot === 1) && s.trick);
@@ -1122,7 +1139,8 @@ function spendLine(p, s, when) {
     return '<span class="tag">1v1</span>' + when + name + 'bet ' + coins(Number(s.bet) || 0, "shell") + ' on ' + (s.of ? '<strong>' + esc(String(s.of)) + '</strong>&rsquo;s ' : 'the ') + esc(petLabel(k)) + ' in a 1v1' +
            (won ? ' <span class="pill good">+' + coins(won, "shell") + '</span>' : ' <span class="dim">&middot; lost</span>');
   }
-  if (s.kind === C.SWAP.kind) return '<span class="tag">shop</span>' + when + name + 'traded ' + (Number(s.shells) || 0).toLocaleString() + ' shells for ' + (Number(s.tokens) || 1) + ' token';
+  if (s.kind === C.TRADE.kind) return tradeLine(p, s, when);
+  if (s.kind === C.SWAP.kind) return '<span class="tag">shop</span>' + when + name + 'converted ' + (Number(s.shells) || 0).toLocaleString() + ' shells to ' + (Number(s.tokens) || 1) + ' token';
   if (s.kind === C.RACE_KIND) return raceLine(p, [s], when);
   if (s.kind === C.TOSS.kind) return tossLine(p, [s], when);
   if (s.kind === C.BJ.kind) return bjLine(p, [s], when);
@@ -1558,6 +1576,7 @@ export function render() {
   if (uiHooks.duels) uiHooks.duels();
   if (uiHooks.chest) uiHooks.chest();                                       /* a Community Chest win pops up */
   if (uiHooks.pings) uiHooks.pings();                                       /* an @ mention pops up (rev 1.63.0) */
+  if (uiHooks.trades) uiHooks.trades();                                     /* a trade offer pops up (rev 1.64.0) */
   warmUp();
 }
 
