@@ -6,8 +6,8 @@ import * as C from "./config.js";
 import { findParticipant } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, todayKey } from "./util.js";
-import { statsOf, rating, rankOf, aptitude, canRace, DIST_WEIGHTS } from "./race.js";
-import { energyOf, facilities, crewOf, crewPicked, bondOf, crewAt, moodOf, moodName, preview, trainBlock, trainsOf, sessionsOn, crewHelp, crewBoost, crewRanked } from "./train.js";
+import { statsOf, rating, rankOf, aptitude, canRace, DIST_WEIGHTS, byRank } from "./race.js";
+import { energyOf, facilities, crewOf, crewPicked, bondOf, crewLift, moodOf, moodName, preview, trainBlock, trainsOf, sessionsOn, crewHelp, crewBoost, crewRanked } from "./train.js";
 import { trainPlay, treatBlock, treatPlay, learnBlock, learnTrick, setCrew, topClass } from "./shop.js";
 import { petLabel, rarityLabel, petBinIndex, penOf } from "./pets.js";
 import { setMsg, ensureIcons, ui, render, setHtml, purseHtml } from "./ui.js";
@@ -25,7 +25,7 @@ try {
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(pick)); } catch { } };
 const fresh = p => findParticipant(p.name) || p;
 const alive = (p, k) => has(p.pets, k) && !(p.graves && has(p.graves, k));
-const racers = p => Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k) && alive(p, k)).sort((a, b) => a - b);
+const racers = p => Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k) && alive(p, k)).sort((a, b) => a - b);   /* byRank in renderTrain */
 const MOOD_CLS = ["m0", "m1", "m2", "m3", "m4"];
 const fmt = v => (Math.round(v * 10) / 10).toString();
 const prettyDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -83,7 +83,7 @@ export function renderTrain() {
   $("trGrid").hidden = !p;
   setHtml("trBalance", purseHtml(p));
   if (!p) return;
-  const kinds = racers(p);
+  const kinds = byRank(p, racers(p));
   if (!kinds.includes(pick.pet)) { const worn = store.petKindFor(p); pick.pet = kinds.includes(worn) ? worn : kinds.length ? kinds[0] : -1; }
   renderEnergy(p);
   const k = pick.pet;
@@ -135,18 +135,18 @@ function renderCard(p, k) {
 }
 
 function renderFacs(p, k) {
-  const facs = facilities(p), at = crewAt(p, k), e = energyOf(p);
+  const facs = facilities(p), e = energyOf(p);
   setHtml("trFacs", STATS.map((n, f) => {
-    const pv = preview(p, k, f), fac = facs[f], crew = at[f], fail = Math.round(pv.fail * 100), short = e.left < T.cost[f];
+    const pv = preview(p, k, f), fac = facs[f], fail = Math.round(pv.fail * 100), short = e.left < T.cost[f];
     return '<button type="button" class="tr-fac' + (f === pick.fac ? ' on' : '') + (short ? ' short' : '') + '" data-fac="' + f + '" aria-pressed="' + (f === pick.fac) + '">' +
       '<span class="tf-name">' + esc(C.FACILITIES[f]) + '</span><span class="tf-stat">' + n + '</span>' +
       '<span class="tf-lv" title="Level ' + fac.level + (fac.next ? ' &middot; ' + fac.next + ' more sessions to the next' : ' &middot; top level') + '">' +
         Array.from({ length: T.facMax }, (_, i) => '<i' + (i < fac.level ? ' class="on"' : '') + '></i>').join("") + '</span>' +
-      '<span class="tf-crew">' + (crew.length ? crew.map(c => '<i class="pi pi-' + c + (bondOf(p, c) >= T.friendAt ? ' friend' : '') + '" title="' + esc(petLabel(c)) +
-        ' &middot; bond ' + bondOf(p, c) + (bondOf(p, c) >= T.friendAt ? ' &middot; friend' : '') + '"></i>').join("") : '<span class="dim">no crew</span>') + '</span>' +
+      '<span class="tf-crew"' + (pv.crew.length ? ' title="' + esc(pv.crew.map(c => petLabel(c) + ' +' + fmt(crewLift(p, c, f))).join(', ')) + '"' : '') + '>' +
+        (pv.crew.length ? 'Crew +' + fmt(pv.lift) : '<span class="dim">no crew</span>') + '</span>' +
       '<span class="tf-gain">' + (pv.capped ? '<span class="dim">' + n + ' maxed</span>' : '+' + fmt(pv.gain[f]) + ' ' + n) +
         (pv.gain[pv.link] > 0 ? ' <span class="dim">+' + fmt(pv.gain[pv.link]) + ' ' + STATS[pv.link] + '</span>' : '') + '</span>' +
-      '<span class="tf-foot"><span class="tf-cost">' + T.cost[f] + ' energy</span>' + (fail && !short ? '<span class="tf-fail">' + fail + '% fail</span>' : '') + '</span></button>';
+      '<span class="tf-foot"><span class="tf-cost">' + T.cost[f] + ' energy</span>' + (fail && !short ? '<span class="tf-fail" title="A fail costs about ' + fmt(pv.loss) + ' ' + n + '">' + fail + '% fail</span>' : '') + '</span></button>';
   }).join(""));
   const why = busy ? "" : trainBlock(p, k, pick.fac);
   $("trGo").disabled = busy || !!why;
@@ -178,7 +178,7 @@ function renderCrew(p, k) {
     const h = crewHelp(p, c);
     return '<li><i class="pi pi-' + c + '"></i><span class="tc-name">' + esc(petLabel(c)) + (b >= T.friendAt ? ' <span class="pill good">friend</span>' : '') +
            '<small class="dim">' + (st ? 'Best at ' + STATS[st.indexOf(Math.max(...st))] : 'Helps out') + (h > 0 ? ' &middot; +' + fmt(h) + ' in races' : '') + '</small></span>' +
-           '<span class="tc-bond" title="Bond ' + b + ' of 100. Friends (' + T.friendAt + '+) give x' + T.friend + '."><i style="width:' + b + '%"></i></span></li>';
+           '<span class="tc-bond" title="Bond ' + b + ' of 100. Friends (' + T.friendAt + '+) help ' + Math.round((T.crewFriend - 1) * 100) + '% more."><i style="width:' + b + '%"></i></span></li>';
   }).join("") + '</ul>' : '<p class="dim">No other pets yet.</p>') +
     (crew.length ? '<p class="tc-total">In races: <b>+' + fmt(crewBoost(p, k)) + '</b> to every stat of the ' + esc(petLabel(k)) + '</p>' : '') +
     '<p class="hint">' + (crewPicked(p) ? '' : 'Your best rated pets, until you pick. ') + 'The pet in training sits this out.</p>' +
@@ -297,9 +297,9 @@ function tour() {
     { el: q("#trCard .tr-stats"), title: "Its stats", text: "The thin mark is the species&rsquo; usual value, the gold mark its limit. The striped part shows what the next session should add." },
     { el: q("#trCard .tr-apt"), title: "Distances", text: "How well it suits a Sprint, a Mile and a Long race. A Sprint is mostly Start, Speed and Burst; a Long race is Stamina first. The guide has the full table." },
     { el: q("#trCard [data-act=treat]"), title: "Treats", text: "Lifts its mood one step for " + n(T.treatCost) + " shells, once a day. A happy pet trains better and runs a little faster." },
-    { el: q("#trFacs"), title: "Facilities", text: "One per stat, plus a little of a second. Each card shows the gain, the energy it costs and any chance to fail. Pets on a card are crew helping there this time." },
+    { el: q("#trFacs"), title: "Facilities", text: "One per stat, plus a little of a second. Each card shows the gain, what the crew adds, the energy it costs and any chance to fail." },
     { el: q("#trGo"), title: "Train", text: "One session at the picked facility. Double-click a facility to train there straight away." },
-    { el: q(".tr-crew"), title: "Crew", text: "Up to " + n(T.crewMax) + " helpers. Every session together builds the bond. Friends help a lot more." },
+    { el: q(".tr-crew"), title: "Crew", text: "Up to " + n(T.crewMax) + " helpers. They help every session, more when their own stat there is high. Each day together builds the bond." },
     { el: q(".tr-tricks"), title: "Tricks", text: "Race moves for " + n(C.TRICKS[0].cost) + " shells each. Each one is best at one distance." },
     { el: q("#tab-casino"), title: "Then race", text: "Purse races are in the Casino. Pick a class your pet fits and a distance it suits. The top three get paid." },
   ], { done: () => { try { localStorage.setItem(TOUR_KEY, "1"); } catch { } $("trTour").classList.remove("new"); } });
@@ -323,7 +323,7 @@ function guideHtml() {
       "Today&rsquo;s water fills it in steps of " + n(T.energyStep) + ": " + n(T.energyMax) + " at your goal, half at half your goal. Past the goal adds nothing.",
       "Every point can be spent: the Float Tank takes " + n(Math.min(...T.cost)) + ", the rest " + n(Math.max(...T.cost)) + ".",
       "It starts again every day. Nothing carries over.",
-      "Under " + n(T.safe) + " a session can fail: " + n(T.failStep + "%") + " for each point under. A fail gives nothing, can cost a point or two and lowers mood."])) +
+      "Under " + n(T.safe) + " a session can fail: " + n(T.failStep + "%") + " for each point under. A fail gives nothing, takes back about one session&rsquo;s gain and lowers mood."])) +
     sec("Facilities", '<table class="tg-tab"><thead><tr><th>Facility</th><th>Trains</th><th>Energy</th></tr></thead><tbody>' +
       C.FACILITIES.map((f, i) => '<tr><td>' + f + '</td><td>' + STATS[i] + (T.link[i] >= 0 ? ' <span class="dim">+ ' + STATS[T.link[i]] + '</span>' : '') + '</td><td>' + T.cost[i] + '</td></tr>').join("") +
       '</tbody></table>' + li([
@@ -332,8 +332,8 @@ function guideHtml() {
       n(Math.round(T.hit * 100) + "%") + " of sessions are great ones: half as much again, and a better mood."])) +
     sec("Crew", li([
       "Pick up to " + n(T.crewMax) + " of your pets. With none picked, your best rated pets help.",
-      "Each session they turn up at random facilities. Each one there adds to the gain, more if its own stat there is " + n(T.specialAt) + " or better.",
-      "Bond grows every session together. At " + n(T.friendAt) + " a crew pet is a friend: x" + T.friend + " each.",
+      "They all help every session, at any facility. Each adds a little, more the higher its own stat there (full help at " + n(T.liftFrom + T.liftSpan) + ").",
+      "Bond grows " + n(T.bondDay) + " for each day they train together. At " + n(T.friendAt) + " a crew pet is a friend and helps " + n(Math.round((T.crewFriend - 1) * 100) + "%") + " more.",
       "The crew helps in races too: each crew pet adds (its rating &minus; " + C.CREW_RACE.from + ") &divide; " + C.CREW_RACE.per + " to every stat of the pet racing, more for a friend. Train more pets to build a stronger crew."])) +
     sec("Mood and treats", li([
       C.MOODS.join(", ") + ". Training gains go from x" + T.mood[0] + " to x" + T.mood[4] + ", and race speed a little.",

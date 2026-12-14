@@ -11,7 +11,7 @@ import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
 import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf, duelOdds, duelPay, duelBetBlock, duelBet, duelBetOf, duelBets, betsClose, duelLead } from "./shop.js";
-import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DIST_WEIGHTS, rating } from "./race.js";
+import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DIST_WEIGHTS, rating, byRank } from "./race.js";
 import { moodOf, moodName, crewBoost } from "./train.js";
 import { raceDone, racesHeld, hiddenIds } from "./reveal.js";
 import { housePot } from "./housepot.js";
@@ -128,12 +128,13 @@ export function renderCasino() {
 const live = () => run || shown;
 
 function renderRace(p) {
-  const kinds = Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k)).sort((a, b) => a - b);
+  const held = new Set(racesHeld(p).map(s => s.id));
+  if (run) held.add(run.id);
+  const kinds = byRank(p, Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k)), held);
   const cur = live();
   if (cur) pick.pet = cur.out.kind;
   else if (pick.pet !== HOUSE && !kinds.includes(pick.pet)) { const worn = store.petKindFor(p); pick.pet = kinds.includes(worn) ? worn : kinds.length ? kinds[0] : HOUSE; }
-  const k = pick.pet, house = k === HOUSE, held = new Set(racesHeld(p).map(s => s.id));
-  if (run) held.add(run.id);
+  const k = pick.pet, house = k === HOUSE;
 
   setHtml("racePets", '<button type="button" class="race-pet house' + (house ? ' on' : '') + '" data-pet="' + HOUSE +
     '" title="House race: six strangers, none of them yours"><span class="flag" aria-hidden="true"></span><span class="hl">House</span></button>' + kinds.map(x => {
@@ -599,7 +600,7 @@ function renderAsk() {
   el.hidden = !first;
   if (!first) return;
   ensureIcons();
-  const kinds = Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k)).sort((a, b) => a - b);
+  const kinds = byRank(p, Object.keys(p.pets || {}).map(Number).filter(k => k >= 0 && k < C.PET_MAX && canRace(k)));
   const rested = kinds.filter(k => duelsLeft(p, k) > 0);
   if (askPick.id !== first.ask.id || !rested.includes(askPick.pet)) {
     const worn = store.petKindFor(p);

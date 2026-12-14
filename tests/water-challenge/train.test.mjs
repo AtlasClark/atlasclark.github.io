@@ -99,28 +99,52 @@ test("the spend check refuses training past today's energy (two pages at once)",
   await assert.rejects(store.saveParticipant(p, null).then(ok => { if (!ok) throw new Error("refused"); }));
 });
 
-test("facilities level up with use; the crew turns up at random and bonds grow", async () => {
+test("facilities level up with use; the whole crew helps every session and bonds grow by day (rev 1.64.2)", async () => {
   const p = await player(200);
   assert.deepEqual(train.facilities(p).map(f => f.level), [1, 1, 1, 1, 1]);
-  const now = util.localStamp(new Date(Date.now() - 86400000));
-  for (let i = 0; i < T.facEvery; i++) p.spends.push({ id: "f" + i, at: now, kind: T.kind, cost: 0, pet: 3, stat: 0, e: 0, ok: true, gain: [0, 0, 0, 0, 0], with: [7] });
+  const day = n => util.shiftKey(util.todayKey(), -n) + "T10:00:00";
+  for (let i = 0; i < T.facEvery; i++) p.spends.push({ id: "f" + i, at: day(1 + (i % 4)), kind: T.kind, cost: 0, pet: 3, stat: 0, e: 0, ok: true, gain: [0, 0, 0, 0, 0], with: [7] });
   model.dataChanged();
   assert.equal(train.facilities(p)[0].level, 2);
-  assert.equal(train.bondOf(p, 7), Math.min(100, T.facEvery * T.bondStep));
-  assert.ok(train.bondOf(p, 7) >= T.friendAt, "a friend now");
+  assert.equal(train.bondOf(p, 7), 4 * T.bondDay, "one step per day together, not per session");
   const crew = train.crewOf(p, 3);
   assert.ok(!crew.includes(3), "the trainee sits out");
   assert.ok(crew.length <= T.crewMax);
-  const at = train.crewAt(p, 3);
-  assert.deepEqual(train.crewAt(p, 3), at, "the same picture on a reload");
-  assert.ok(at.flat().every(k => crew.includes(k)));
   await shop.setCrew(p, [9, 8]);
   assert.deepEqual(train.crewOf(p, 3), [9, 8], "the picked crew");
   assert.ok(train.crewPicked(p));
-  /* a friend at the facility multiplies the gain */
-  let f = -1, n = 0;
-  for (; n < 200 && f < 0; n++) { const a = train.crewAt(p, 3, util.todayKey(), n); f = a.findIndex(x => x.length); }
-  assert.ok(f >= 0, "someone turns up within a few sessions");
+  /* every facility gets the whole crew, the same on every session */
+  for (let f = 0; f < 5; f++) {
+    const pv = train.preview(p, 3, f), want = train.crewLift(p, 9, f) + train.crewLift(p, 8, f);
+    assert.deepEqual(pv.crew, [9, 8]);
+    assert.ok(Math.abs(pv.lift - want) < 1e-9);
+    assert.ok(pv.lift >= 2 * T.crewBase);
+  }
+  /* a crew pet trained in a stat helps more there; a friend helps crewFriend times as much */
+  const lo = train.crewLift(p, 9, 1);
+  for (let i = 0; i < 6; i++) p.spends.push({ id: "g" + i, at: day(20 + i), kind: T.kind, cost: 0, pet: 9, stat: 1, e: 0, ok: true, gain: [0, 9, 0, 0, 0] });
+  model.dataChanged();
+  const hi = train.crewLift(p, 9, 1);
+  assert.ok(hi > lo, "trained in Speed: more help at the Lap Lane");
+  assert.ok(hi <= T.crewBase + T.crewStat + 1e-9);
+  for (let i = 0; i < 8; i++) p.spends.push({ id: "b" + i, at: day(40 + i), kind: T.kind, cost: 0, pet: 3, stat: 2, e: 0, ok: true, gain: [0, 0, 0, 0, 0], with: [9] });
+  model.dataChanged();
+  assert.ok(train.bondOf(p, 9) >= T.friendAt, "a friend after enough days");
+  assert.ok(Math.abs(train.crewLift(p, 9, 1) - hi * T.crewFriend) < 1e-9);
+});
+
+test("a fail takes back one session's gain, never more than the stored loss (rev 1.64.2, older fails too)", () => {
+  const fail = (stat, x) => race.sessionGain({ stat, pet: 5, ok: false, gain: [0, 0, 0, 0, 0].map((_, i) => i === stat ? -T.failLose : 0) }, x)[stat];
+  const one = (stat, x) => race.growBy(x, T.main[0] * (stat === 4 ? T.focusMain : 1)) - x;
+  assert.equal(fail(1, Array(5).fill(45)), -T.failLose, "low stats: one session is more than the stored 2");
+  for (const v of [66, 80, 92]) {
+    const x = Array(5).fill(v);
+    assert.ok(Math.abs(fail(1, x) + one(1, v)) < 1e-9, "at " + v);
+    assert.ok(Math.abs(fail(4, x) + one(4, v)) < 1e-9, "Float Tank at " + v);
+    assert.ok(-fail(1, x) < 1, "small at high stats");
+  }
+  assert.equal(train.failChance(T.safe, 0), 0);
+  assert.ok(Math.abs(train.failChance(T.safe - 20, 0) - 20 * T.failStep / 100) < 1e-9);
 });
 
 test("mood: wins, treats and great sessions lift it, fails drop it, and it settles back", async () => {
@@ -194,4 +218,15 @@ test("a drowning before drownSince never resets", async () => {
   model.dataChanged();
   assert.equal(race.statsOf(p, 3).st[1], base[1] + 5);
   assert.equal(race.resetDay(p, 3), "");
+});
+
+test("pet pickers list the best rated first (rev 1.64.2)", async () => {
+  const p = await player(200);
+  const kinds = Object.keys(p.pets).map(Number), sorted = race.byRank(p, kinds);
+  assert.deepEqual(sorted.slice().sort((a, b) => a - b), kinds.slice().sort((a, b) => a - b), "same pets");
+  const r = sorted.map(k => race.rating(race.statsOf(p, k).st));
+  assert.ok(r.every((v, i) => i === 0 || r[i - 1] >= v), "rating never rises down the list");
+  p.spends.push({ id: "up", at: util.shiftKey(util.todayKey(), -1) + "T10:00:00", kind: T.kind, cost: 0, pet: sorted.at(-1), stat: 0, e: 0, ok: true, gain: [40, 40, 40, 40, 40] });
+  model.dataChanged();
+  assert.equal(race.byRank(p, kinds)[0], sorted.at(-1), "training moves a pet to the front");
 });

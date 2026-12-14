@@ -82,13 +82,15 @@ export function growBy(v, raw) {
   return x;
 }
 /* What a training spend did to each stat, from where the stats stood (x, exact): gains climb
-   with growBy; a fail's loss is as stored. A Float Tank session (facility 4) trains Focus only
+   with growBy. A fail takes what one level-1 session there would add now, at most the stored
+   loss (rev 1.64.2, older fails too). A Float Tank session (facility 4) trains Focus only
    (rev 1.62.0: its side gain to Speed is no longer counted, older sessions too). */
 export function sessionGain(s, x) {
-  const f = Number(s.stat), g = Array.isArray(s.gain) ? s.gain : [], m = trainMult(Number(s.pet));
+  const f = Number(s.stat), g = Array.isArray(s.gain) ? s.gain : [], m = trainMult(Number(s.pet)), T = C.TRAIN;
   return x.map((v, i) => {
     const raw = Number(g[i]) || 0;
-    if (raw <= 0) return raw;
+    if (raw < 0) return -Math.min(-raw, growBy(v, T.main[0] * (i === C.GROWTH.focusOnly ? T.focusMain : 1) * m) - v);
+    if (raw === 0) return 0;
     if (f === C.GROWTH.focusOnly && i !== f) return 0;
     return growBy(v, raw * m) - v;
   });
@@ -194,6 +196,11 @@ function workStats(p, k, skip, upto) {
   return { kind: k, base, st, x, cap: base.map(highOf), races, wins, sessions, tricks: tricksOf(p, k), since, reset, eff };
 }
 export const rating = st => Math.round(sum(st) / N_STATS);
+/* kinds best first (rev 1.64.2, user: pet pickers by rank): rating, then the exact stats, then kind. skip as for statsOf. */
+export function byRank(p, kinds, skip) {
+  const r = new Map(kinds.map(k => { const s = statsOf(p, k, skip); return [k, [rating(s.st), sum(s.x)]]; }));
+  return kinds.slice().sort((a, b) => r.get(b)[0] - r.get(a)[0] || r.get(b)[1] - r.get(a)[1] || a - b);
+}
 /* The rank letter for a rating, and its index in C.RANKS. */
 export const rankIndex = v => { let i = 0; while (i + 1 < C.RANKS.length && v >= C.RANKS[i + 1][1]) i++; return i; };
 export const rankOf = st => C.RANKS[rankIndex(Array.isArray(st) ? rating(st) : st)][0];

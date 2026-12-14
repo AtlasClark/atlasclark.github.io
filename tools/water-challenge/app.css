@@ -2250,9 +2250,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .tf-lv { display: flex; gap: 3px; }
 .tf-lv i { width: 9px; height: 4px; border-radius: 2px; background: var(--line-2); }
 .tf-lv i.on { background: var(--gold-ink); }
-.tf-crew { display: flex; gap: 2px; min-height: 28px; align-items: center; }
-.tf-crew .pi { width: 26px; height: 26px; margin: 0; border-radius: 50%; }
-.tf-crew .pi.friend { box-shadow: 0 0 0 2px var(--gold-ink); background-color: var(--gold-bg); }
+.tf-crew { display: flex; gap: 2px; min-height: 20px; align-items: center; font-size: 12px; font-weight: 600; }
 .tf-gain { font-weight: 800; color: var(--good); font-size: 12px; }
 .tf-foot { display: flex; gap: 6px; flex-wrap: wrap; font-size: 11px; }
 .tf-cost { color: var(--faint); }

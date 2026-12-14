@@ -1,5 +1,14 @@
 [
   {
+    "rev": "1.64.2",
+    "notes": [
+      "Your whole crew helps every training session now, and pets with a high stat help more there.",
+      "Training fails start lower (under 40 energy) and only take back about one session's gain. Past fails were re-counted, so some stats went up.",
+      "Crew bonds grow by day trained together.",
+      "Pets in Training and the Casino are listed best rank first."
+    ]
+  },
+  {
     "rev": "1.64.1",
     "notes": [
       "A new personal hat: the Tie-dye cowgirl hat."

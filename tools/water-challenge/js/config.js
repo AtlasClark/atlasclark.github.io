@@ -1,7 +1,7 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.64.1";
+export const REV         = "rev 1.64.2";
 export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
@@ -110,11 +110,14 @@ export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
    drownSince (rev 1.57.3): a drowning from this day on puts the pet's stats back to its species' values.
    Energy comes from today's water: energyMax at 100% of the day's goal, none past it.
    A session at a facility costs energy and raises its stat (main) and a linked one (link).
-   Below `safe` energy a session can fail (failStep % per point under it): no gain, the
-   stat loses failLose, mood drops. Facilities level up every facEvery sessions (1-5).
-   Crew: up to crewMax of the player's other pets help at random facilities each session;
-   each adds partner (+specialist when its own stat there is 60+); bond grows bondStep per
-   shared session, and a friend (bond >= friendAt) multiplies the gain by friend.
+   Below `safe` energy a session can fail (failStep % per point under it): no gain, mood drops,
+   and the stat loses what one level-1 session (main[0]) would add there, at most failLose
+   (rev 1.64.2, user: a flat 2 wiped out many sessions at high stats; older fails re-counted).
+   Facilities level up every facEvery sessions (1-5).
+   Crew (rev 1.64.2, user: trained pets should help, not random turn-ups): every crew pet (up to
+   crewMax) helps every session at any facility: crewBase + crewStat x its own stat there from
+   liftFrom (0) to liftFrom + liftSpan (full); a friend's help x crewFriend; side + crewSide each.
+   Bond: bondDay for each day it trained with the pet; a friend at friendAt. friend: race help only.
    Mood (-2 Awful .. 2 Great) multiplies gains; a lucky session (hit) is x hitMult and
    lifts mood; a treat lifts it for treatCost shells, one a pet a day. */
 /* rev 1.63.0 (user 2026-12-10: any mix of sessions must be able to spend all the energy): costs are 20s and a 10,
@@ -122,10 +125,10 @@ export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
    (was 18 / 20 / 18 / 20 / 12 on any whole number: five 18s left 10, under the Float Tank's 12). */
 export const TRAIN = { kind: "train", since: "2026-12-03", drownSince: "2026-12-04", energyMax: 100, energyStep: 10,
                        cost: [20, 20, 20, 20, 10], link: [1, 3, 4, 0, -1], main: [3, 3.5, 4, 4.5, 5], focusMain: 0.8,
-                       side: 1.1, safe: 50, failStep: 1.5, focusFail: 0.5, failLose: 2,
-                       facEvery: 12, facMax: 5, crewMax: 5, show: 0.55, perFac: 3,
-                       partner: 0.6, partnerSide: 0.3, specialist: 0.6, specialAt: 60,
-                       bondStep: 7, friendAt: 80, friend: 1.25,
+                       side: 1.1, safe: 40, failStep: 1, focusFail: 0.5, failLose: 2,
+                       facEvery: 12, facMax: 5, crewMax: 5,
+                       crewBase: 0.06, crewStat: 0.12, liftFrom: 40, liftSpan: 50, crewFriend: 1.5, crewSide: 0.03, specialAt: 60,
+                       bondDay: 10, friendAt: 80, friend: 1.25,
                        mood: [0.75, 0.88, 1, 1.1, 1.2], hit: 0.08, hitMult: 1.5,
                        treatKind: "treat", treatCost: 4, crewKind: "crew" };
 export const FACILITIES = ["Dive Block", "Lap Lane", "Deep End", "Wave Pool", "Float Tank"];
