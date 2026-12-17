@@ -1,7 +1,7 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.64.2";
+export const REV         = "rev 1.65.0";
 export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
@@ -64,10 +64,16 @@ export const PLINKO_ROW_SECS = 0.26;
    shells (never past the balance); the right call pays double. A true 50/50 with no house
    edge, so the cap and perDay keep it small (and the log: one record per toss, about
    120 characters). A "toss" spend keeps { bet, call, side, won } and costs 0. */
-/* Player banks (rev 1.58.0, js/bankui.js): an admin gives or takes tokens and shells. Each
-   change is a "bank" spend in the player's own file { tokens, shells, note } (cost 0; by =
-   the admin). max: the most one change may move; note: its longest note. */
+/* Player banks (rev 1.58.0): an admin gives or takes tokens and shells, and shards by rarity from rev 1.65.0
+   (Admin view, js/adminui.js). Each change is a "bank" spend in the player's own file { tokens, shells, shards?,
+   note } (cost 0; by = the admin). max: the most one change may move; note: its longest note. */
 export const BANK = { kind: "bank", max: 9999, note: 80 };
+/* Admin adjustments (rev 1.65.0, user: one panel for every player value now that the data is in the cloud).
+   "adj" spends in the player's own file (cost 0, by = the admin), rules in js/adjust.js:
+   role stat {pet, d: [5 stat points]}, reset {pet} (training and race points before it stop counting),
+   mood {pet, m -2..2}, luck {pts}, undo {of: id of an adj or bank record}, log {what} (a direct edit:
+   pours, pets, goals, away days, colour, message). maxStat: the most one stat change may move. */
+export const ADMIN = { kind: "adj", note: 80, maxStat: 99 };
 export const TOSS = { kind: "toss", max: 25, perDay: 20, sides: ["shell", "pearl"], secs: 1.7 };
 /* Blackjack (rev 1.52.0; rules js/blackjack.js, table js/bjui.js): shells 2 / 5 / 10, an endless deck, the dealer
    stands on all 17s, blackjack pays 2 to 1 (rev 1.58.0; was 3 to 2 rounded down), five cards without a bust win
@@ -260,7 +266,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/bankui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/duelchat.js", "js/trade.js", "js/tradeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/adjust.js", "js/admin.js", "js/adminui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/duelchat.js", "js/trade.js", "js/tradeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */

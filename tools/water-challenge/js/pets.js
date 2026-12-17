@@ -415,7 +415,7 @@ export async function equipPet(name, kind) {
 
 /* ---- the dragon (rev 1.53.0, dragon.js) ------------------------------------------- */
 /* Off it goes: out of the pen, and off the glass with the pet worn before it (if alive). */
-function letGo(p) {
+export function letGo(p) {
   delete p.pets[String(C.MYSTERY_KIND)];
   if (petKindFor(p) === C.MYSTERY_KIND) {
     const back = Number(p.lastRoll);

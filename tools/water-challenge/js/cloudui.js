@@ -25,9 +25,10 @@ export function applyRole() {
   ui.admin = admin;
   document.body.classList.toggle("cloud", c);
   document.body.classList.toggle("not-admin", !admin);
-  for (const k of ["challenge", "goals", "events", "hats", "prices", "bank"]) document.querySelector('.sp-card[data-card="' + k + '"]').hidden = !admin;
+  for (const k of ["challenge", "goals", "events", "hats", "prices"]) document.querySelector('.sp-card[data-card="' + k + '"]').hidden = !admin;
   document.querySelector('.sp-card[data-card="pets"]').hidden = !art;
   $("spFoot").hidden = !admin;
+  $("adminBtn").hidden = !admin;                                   /* the Admin view (rev 1.65.0) */
   $("codesCard").hidden = $("cloudCard").hidden = !(c && admin);
   $("studioLink").href = c ? "studio/?cloud" : "studio/";
 }

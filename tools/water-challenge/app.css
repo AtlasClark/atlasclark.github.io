@@ -2377,19 +2377,6 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .rr-key { color: var(--accent-ink); }
 .rr-foot { margin-top: 6px !important; font-size: 11.5px; }
 
-/* Settings > Player banks (rev 1.58.0, admins) */
-.bank-list { display: flex; flex-direction: column; gap: 6px; }
-.bank-note { width: 100%; margin-bottom: 4px; }
-.bank-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "name name bal" "tok sh go"; gap: 4px 6px; align-items: center;
-  padding: 6px 0; border-top: 1px solid var(--line); }
-.bank-row .bank-name { grid-area: name; } .bank-row .bank-bal { grid-area: bal; justify-self: end; }
-.bank-row [data-k="tokens"] { grid-area: tok; } .bank-row [data-k="shells"] { grid-area: sh; } .bank-row .btn { grid-area: go; }
-.bank-row .txt { width: 100%; min-width: 0; }
-.bank-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bank-bal { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
-.bank-bal .coin, .bank-bal .shellico { display: inline-block; width: 13px; height: 13px; margin-left: 6px; }
-.bank-log { margin: 0; padding-left: 16px; font-size: 12px; }
-
 /* Another player's pet in a purse race (rev 1.58.1) */
 .rf-own { font-weight: 700; color: var(--accent-ink); }
 
@@ -2423,3 +2410,74 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .trade-pop .tp-deal { line-height: 1.5; }
 .trade-pop .tp-why { color: var(--bad); font-size: 13px; }
 .tp-acts { display: flex; justify-content: flex-end; gap: 6px; }
+
+/* Admin view (rev 1.65.0, js/adminui.js): header button + panel; theme tokens only. */
+.admin-btn svg { width: 18px; height: 18px; display: block; }
+.admin-btn.on { color: #fff; background: var(--accent-btn); border-color: var(--accent-btn); }
+.admin-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.admin-head .panel-heading { margin-bottom: 0; }
+.adm-who { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13px; color: var(--muted); }
+.adm-who select { min-width: 160px; font-weight: 700; color: var(--ink); }
+.adm-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.adm-tab { font: inherit; font-size: 13px; font-weight: 700; padding: 6px 14px; border-radius: 999px; cursor: pointer;
+  background: var(--solid-2); color: var(--ink); border: 1px solid var(--line-2); }
+.adm-tab:hover { border-color: var(--muted); }
+.adm-tab[aria-selected="true"] { background: var(--accent-btn); border-color: var(--accent-btn); color: #fff; }
+.adm-body { display: flex; flex-direction: column; gap: 14px; }
+.adm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.adm-span2 { grid-column: span 2; }
+@media (max-width: 900px) { .adm-grid { grid-template-columns: minmax(0, 1fr); } .adm-span2 { grid-column: auto; } }
+.adm-card { background: var(--solid-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.adm-card h3 { margin: 0 0 10px; font-size: 14px; }
+.adm-card .hint { margin: 8px 0 0; }
+.adm-bal { display: flex; flex-wrap: wrap; gap: 16px; font-size: 15px; }
+.adm-bal > span { display: inline-flex; align-items: center; gap: 5px; }
+.adm-bal .coin, .adm-bal .shellico { display: inline-block; width: 18px; height: 18px; }
+.adm-shards { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.adm-shards span { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line-2); }
+.adm-shards b { color: var(--ink); }
+.adm-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 10px; margin-top: 6px; }
+.adm-form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.adm-form .adm-wide { flex: 1 1 180px; }
+.adm-form .adm-wide .txt { width: 100%; }
+.adm-num { width: 64px; text-align: right; font-variant-numeric: tabular-nums; }
+.adm-hue { display: flex; align-items: center; gap: 8px; }
+.adm-hue input { flex: 1; accent-color: var(--accent-btn); }
+.adm-hue .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
+.adm-pets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 460px; overflow: auto; }
+.adm-pets li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 5px 4px; border-bottom: 1px solid var(--line); }
+.adm-pets .pi { width: 32px; height: 32px; margin: 0; }
+.adm-pet { display: flex; flex-direction: column; min-width: 0; }
+.adm-pet b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-pets .pill.bad { background: var(--warn-bg); color: var(--warn-ink); }
+.adm-acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 560px) { .adm-pets li { grid-template-columns: 34px minmax(0, 1fr) auto; } .adm-acts { grid-column: 1 / -1; justify-content: flex-start; } }
+.adm-strip { margin-bottom: 2px; }
+.adm-tab, .adm-days { border-collapse: collapse; }
+table.adm-tab { width: 100%; font-size: 13px; }
+table.adm-tab th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line-2); }
+table.adm-tab td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.adm-days tr.met td:first-child { box-shadow: inset 3px 0 0 var(--good); }
+.adm-scroll { overflow-x: auto; }
+.adm-pours { display: flex; flex-wrap: wrap; gap: 6px; }
+.adm-pour, .adm-goal { display: inline-flex; align-items: center; gap: 4px; }
+.adm-pour { padding: 2px 4px 2px 8px; border-radius: 8px; border: 1px solid var(--line-2); }
+.adm-pour .adm-num, .adm-goal .adm-num { width: 52px; }
+.adm-pour .btn, .adm-goal .btn { display: none; }
+.adm-pour.edit .btn, .adm-goal.edit .btn { display: inline-flex; }
+.adm-x { font: inherit; font-size: 15px; line-height: 1; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; padding: 0;
+  background: transparent; color: var(--muted); border: 1px solid transparent; }
+.adm-x:hover, .adm-x:focus-visible { color: var(--bad); border-color: var(--line-2); }
+.adm-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.adm-nav label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.adm-away { margin: 0 0 6px; padding-left: 18px; font-size: 13px; }
+.adm-info { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0; font-size: 13px; }
+.adm-info dt { color: var(--muted); font-weight: 700; }
+.adm-info dd { margin: 0; }
+.adm-log { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.adm-log li { padding: 6px 2px; border-bottom: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+.adm-log li.gone .adm-what { text-decoration: line-through; color: var(--muted); }
+.adm-log .btn { margin-left: auto; }
+[data-holiday="atlas"] .adm-tab[aria-selected="true"], [data-holiday="atlas"] .admin-btn.on { color: #10110E; }
+:is([data-holiday="hairline"], [data-holiday="blueprint"]) .adm-tab[aria-selected="true"],
+:is([data-holiday="hairline"], [data-holiday="blueprint"]) .admin-btn.on { background: transparent; border-color: var(--hl-hi); color: var(--hl-hi); }

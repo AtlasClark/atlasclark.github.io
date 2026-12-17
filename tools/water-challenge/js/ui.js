@@ -18,6 +18,7 @@ import * as G from "./glass.js";
 import { diag, dir, cloud, sourceName } from "./store.js";
 import { defs as petDefs, hats as petHats, petSource, setLineArt, lineArt } from "./petdefs.js";
 import { shownKind, hiddenPets, shownBalance, shownShells, hiddenIds, rollHoldLeft, rollCardDone } from "./reveal.js";
+import { undoneIds } from "./adjust.js";
 import { spendsOn, shopDay, lookOf, hatOf, winShare, casinoOn, addCasino, petRanking, whiners } from "./shop.js";
 import { COSMETICS, drawShell } from "./cosmetics.js";
 import { applyPrices, priceList, cleanPrices } from "./prices.js";
@@ -367,6 +368,8 @@ function renderActivity() {
       else if (s.kind === C.TRAIN.kind) trains.push(s);
       else if (s.kind === C.TRAIN.crewKind) continue;                /* a crew change says nothing to the others */
       else if (s.kind === C.GRIPE.kind) continue;                    /* complaints only show in the recap (Whiners) */
+      else if (s.kind === C.ADMIN.kind) continue;                    /* admin changes show in the Admin view's log (rev 1.65.0) */
+      else if (s.kind === C.BANK.kind && undoneIds(p).has(s.id)) continue;   /* a bank change the admin took back */
       else if (s.kind === C.TRADE.kind) {                            /* rev 1.64.0: gifts, offers and trades that went through */
         const st = (offerState(s.role === "offer" ? s.id : s.offer) || {}).state;           /* a trade that went through shows once, as the accept */
         if (s.role === "gift" || (s.role === "offer" && st !== "taken") || (s.role === "accept" && st === "taken")) pets.push({ kind: "spend", p, s, ts: s.at });
@@ -1150,7 +1153,7 @@ function spendLine(p, s, when) {
   if (s.kind === "cosmetic") return '<span class="tag">style</span>' + when + name + 'bought ' + esc((COSMETICS[s.item] || { name: "a look" }).name) +
                                     ' <span class="rar">' + s.cost + ' shells</span>';
   if (s.kind === C.BANK.kind) {                                     /* an admin's change (rev 1.58.0) */
-    const bits = [[Number(s.tokens), "token"], [Number(s.shells), "shell"]].filter(x => x[0]).map(([n, u]) => (n > 0 ? 'got ' : 'lost ') + Math.abs(n) + ' ' + u + (Math.abs(n) === 1 ? '' : 's'));
+    const bits = [[Number(s.tokens), "token"], [Number(s.shells), "shell"], ...C.PET_BINS.map((b, i) => [Array.isArray(s.shards) ? Number(s.shards[i]) : 0, b.name + " shard"])].filter(x => x[0]).map(([n, u]) => (n > 0 ? 'got ' : 'lost ') + Math.abs(n) + ' ' + u + (Math.abs(n) === 1 ? '' : 's'));
     return '<span class="tag">bank</span>' + when + name + esc(bits.join(" and ")) + ' from the bank' + (s.note ? ' <span class="dim">&middot; ' + esc(s.note) + '</span>' : '');
   }
   if (s.kind === C.TRAIN.treatKind) return '<span class="tag">training</span>' + when + name + 'gave the ' + esc(petLabel(k)) + ' a treat';
@@ -1567,6 +1570,7 @@ export function render() {
   else if (ui.tab === "casino") { if (uiHooks.renderCasino) uiHooks.renderCasino(); }
   else if (ui.tab === "market") { if (uiHooks.renderMarket) uiHooks.renderMarket(); }
   else if (ui.tab === "train") { if (uiHooks.renderTrain) uiHooks.renderTrain(); }
+  else if (ui.tab === "admin") { if (uiHooks.renderAdmin) uiHooks.renderAdmin(); }
   else renderHistory();
   renderTeamBar();
   if (uiHooks.tape) uiHooks.tape();
@@ -1582,10 +1586,11 @@ export function render() {
 
 export function setTab(name) {
   ui.tab = name;
-  for (const t of ["today", "history", "pets", "shop", "train", "casino", "market"]) {
+  for (const t of ["today", "history", "pets", "shop", "train", "casino", "market", "admin"]) {
     $("view-" + t).hidden = t !== name;
-    $("tab-" + t).setAttribute("aria-selected", String(t === name));
+    if ($("tab-" + t)) $("tab-" + t).setAttribute("aria-selected", String(t === name));
   }
+  if ($("adminBtn")) $("adminBtn").classList.toggle("on", name === "admin");
   if (name === "pets") htmlCache.pets = "";
   render();
 }
@@ -1874,7 +1879,6 @@ export function fillSettings() {
   renderEvents();
   renderHats();
   renderPrices();
-  if (uiHooks.bank) uiHooks.bank();
   renderRoster();
 }
 

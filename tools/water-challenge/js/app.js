@@ -23,9 +23,9 @@ import { initCasino, renderCasino, casinoTabChanged, watchDuels } from "./raceui
 import { initMarket, renderMarket, marketTabChanged, renderTape } from "./marketui.js";
 import { checkChestWins } from "./chestpop.js";
 import { initGripe } from "./gripeui.js";
+import { initAdmin, renderAdmin } from "./adminui.js";
 import { initPings, checkPings, initMentionList } from "./pingui.js";
 import { checkTrades } from "./tradeui.js";
-import { initBank, renderBank } from "./bankui.js";
 import { initTrain, renderTrain, trainTabChanged } from "./trainui.js";
 import { initBJ, renderBJ } from "./bjui.js";
 import { shellsEarned, earnedTotal } from "./shop.js";
@@ -803,6 +803,8 @@ function wire() {
   $("tab-casino").onclick = () => tab("casino");
   $("tab-market").onclick = () => tab("market");
   $("tab-train").onclick = () => tab("train");
+  $("adminBtn").onclick = () => tab(ui.tab === "admin" ? "today" : "admin");
+  uiHooks.renderAdmin = renderAdmin;
   uiHooks.renderShop = renderShop;
   uiHooks.renderCasino = () => { renderPlinko(); renderCasino(); renderBJ(); };
   uiHooks.renderMarket = renderMarket;
@@ -810,14 +812,13 @@ function wire() {
   uiHooks.chest = checkChestWins;
   uiHooks.pings = checkPings;
   uiHooks.trades = checkTrades;
-  uiHooks.bank = renderBank;
   uiHooks.renderTrain = renderTrain;
   uiHooks.duels = watchDuels;
   uiHooks.bottle = bottleView;
   initShop({ settle, guard: shopGuard, askConfirm, pollSoon, whoAmI: () => askIdentity(false) });
   initCasino({ settle, guard: shopGuard, whoAmI: () => askIdentity(false) });
-  initBank({ settle, askConfirm });
   initGripe({ settle });
+  initAdmin({ settle, askConfirm, guard, openTab: tab });
   initPings({ render, tab });
   closeAtList = initMentionList($("msgText"), $("msgAt"), msgCount);
   initMarket({ settle, guard: shopGuard, whoAmI: () => askIdentity(false), openTab: () => { tab("market"); scrollTo({ top: 0 }); } });

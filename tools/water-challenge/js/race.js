@@ -10,6 +10,7 @@
 import * as C from "./config.js";
 import { spendsBy } from "./util.js";
 import { dragonArrival, dragonStart } from "./dragon.js";
+import { adjOf, statAdjs } from "./adjust.js";
 
 const R = C.RACE, N_STATS = C.RACE_STATS.length;
 export const START = 0, SPEED = 1, STAMINA = 2, BURST = 3, FOCUS = 4;
@@ -166,7 +167,9 @@ function workStats(p, k, skip, upto) {
   }
   const left = s => !!(skip && skip.has(s.id)) || (!!upto && String(s.at) > upto);
   const skipped = s => left(s) || (since && dayOf(s) < since);
-  const counts = s => !reset || dayOf(s) > reset;                          /* points after the last drowning */
+  let cut2 = "";                                                           /* an admin's training reset (rev 1.65.0) */
+  for (const s of adjOf(p, "reset")) if (Number(s.pet) === k && !left(s) && String(s.at) > cut2) cut2 = String(s.at);
+  const counts = s => (!reset || dayOf(s) > reset) && (!cut2 || String(s.at) > cut2);   /* points after the last drowning or reset */
   const grows = [];
   for (const s of spendsBy(p, C.RACE_KIND)) {
     if (Number(s.pet) !== k || skipped(s)) continue;
@@ -179,6 +182,7 @@ function workStats(p, k, skip, upto) {
     sessions++;
     if (Array.isArray(s.gain) && counts(s)) grows.push({ at: String(s.at), s });
   }
+  for (const s of statAdjs(p, k)) if (!left(s) && counts(s)) grows.push({ at: String(s.at), s, adj: true });   /* admin stat points, as given */
   grows.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
   /* 1v1 wins before training (rev 1.56.0): +1 to the stat the race drew (g). */
   for (const q of people()) for (const s of spendsBy(q, C.DUEL.kind)) {
@@ -188,7 +192,7 @@ function workStats(p, k, skip, upto) {
   }
   const x = base.map((b, i) => clamp(b + d[i], lowOf(b), highOf(b))), eff = {};
   for (const e of grows) {
-    const g = sessionGain(e.s, x);
+    const g = e.adj ? x.map((_, i) => Math.trunc(Number(e.s.d[i])) || 0) : sessionGain(e.s, x);
     eff[e.s.id] = g;
     for (let i = 0; i < N_STATS; i++) x[i] = clamp(x[i] + g[i], lowOf(base[i]), highOf(base[i]));
   }

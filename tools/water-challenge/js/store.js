@@ -275,7 +275,7 @@ export function mergeAway(mem, disk) {
   return order.map(k => by[k]);
 }
 
-function mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll) {
+function mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll, force) {
   const out = { name: p.name, color: p.color, created: p.created, equippedPet: petKindFor(p),
                 petRollDay: p.petRollDay || "", graveDay: p.graveDay || "",
                 lastRoll: n1(p.lastRoll), prevRoll: n1(p.prevRoll), rollKind: n1(p.rollKind),
@@ -330,6 +330,9 @@ function mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll)
       out.entries.push(e);
     }
   }
+  /* An admin's edit wins over the disk (rev 1.65.0): day goals { day: oz | null to clear }, the whole away list. */
+  if (force && force.dayGoals) for (const [d, v] of Object.entries(force.dayGoals)) { if (v === null) delete out.dayGoals[d]; else out.dayGoals[d] = Number(v); }
+  if (force && Array.isArray(force.away)) out.away = mergeAway(force.away, null);
   return out;
 }
 
@@ -340,13 +343,13 @@ function mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll)
 let spendCheck = null;
 export function setSpendCheck(fn) { spendCheck = fn; }
 
-export async function saveParticipant(p, removedIds, removedPets, revivedPets, clearRoll) {
+export async function saveParticipant(p, removedIds, removedPets, revivedPets, clearRoll, force) {
   if (!online()) return false;
   const name = participantFileName(p.name);
   try {
     let merged = null;
     const ok = await updateFile(name, disk => {
-      merged = mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll);
+      merged = mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll, force);
       if (spendCheck) {
         const why = spendCheck(Object.assign({}, p, merged), disk);
         if (why) throw new Error(why + ", so nothing was written");

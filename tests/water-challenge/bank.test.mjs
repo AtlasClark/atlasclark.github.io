@@ -28,7 +28,7 @@ test("a bank change counts in the balances and keeps its note", async () => {
   assert.deepEqual([sp.kind, sp.cost, sp.tokens, sp.shells, sp.note], [C.BANK.kind, 0, 3, 25, "Bug refund for the race"], "one plain line, no < or >");
   assert.equal(shop.balance(p), t0 + 3);
   assert.equal(shop.shellBalance(p), s0 + 25);
-  assert.deepEqual(shop.bankOf(p), { tokens: 3, shells: 25 });
+  assert.deepEqual(shop.bankOf(p), { tokens: 3, shells: 25, shards: C.PET_BINS.map(() => 0) });
   assert.ok(await shop.bankAdjust(p, 0, -10));
   assert.equal(shop.shellBalance(p), s0 + 15, "a minus takes");
 });

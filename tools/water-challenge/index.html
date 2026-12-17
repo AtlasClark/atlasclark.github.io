@@ -43,6 +43,11 @@
     </div>
     <!-- the sync pill shows only when offline; the complaints box (rev 1.62.0) is a gag: the note is shredded and never kept -->
     <div class="hdr-right"><span id="syncPill" class="sync-pill bad">offline</span>
+      <!-- admin controls (rev 1.65.0): admins only -->
+      <button type="button" id="adminBtn" class="icon-btn admin-btn" aria-label="Admin controls" data-tip="Admin controls" hidden><svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <circle cx="16" cy="6" r="2.3" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="12" r="2.3" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="18" cy="18" r="2.3" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       <button type="button" id="gripeBtn" class="icon-btn gripe-btn" aria-label="Complaints box" data-tip="Complaints box"><svg viewBox="0 0 44 40" aria-hidden="true">
         <path d="M4 12 L8 6 H36 L40 12 Z" fill="#a8733b" stroke="#4e2f12" stroke-width="1.5"/>
         <rect x="14" y="8" width="16" height="2.2" rx="1" fill="#120a04"/>
@@ -96,11 +101,6 @@
           <p class="hint">Leave a box blank for the usual price. A new price counts from the next purchase; nothing already bought changes.</p>
           <div id="priceList" class="price-list"></div>
           <button type="button" id="priceReset" class="btn muted small">Back to the usual prices</button>
-        </details>
-        <details class="sp-card" data-card="bank">
-          <summary>Player banks</summary>
-          <p class="hint">Give or take tokens and shells. Type a minus to take. Each change shows in Happenings.</p>
-          <div id="bankList" class="bank-list"></div>
         </details>
         <details class="sp-card" data-card="roster">
           <summary>Roster <b id="rosterCount" class="sp-count"></b></summary>
@@ -450,6 +450,18 @@
           <ul id="bjFeed" class="plinko-feed"></ul>
         </div>
         </div>
+      </div>
+    </section>
+
+    <!-- Admin view (rev 1.65.0, js/adminui.js): opened from the header button, admins only -->
+    <section id="view-admin" hidden>
+      <div class="panel admin-panel">
+        <div class="admin-head">
+          <div class="panel-heading"><p class="eyebrow">Admins only &middot; every change is logged</p><h2>Admin</h2></div>
+          <label class="adm-who">Player <select id="admWho" class="txt"></select></label>
+        </div>
+        <nav id="admTabs" class="adm-tabs" role="tablist" aria-label="Admin sections"></nav>
+        <div id="admBody" class="adm-body"></div>
       </div>
     </section>
   </main>

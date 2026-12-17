@@ -1,5 +1,12 @@
 [
   {
+    "rev": "1.65.0",
+    "notes": [
+      "Admins get a controls button beside the complaints box: balances, shards, pets, stats, mood, luck, pours on any day, goals, away days and glass colour, all in one place.",
+      "Every admin change is logged and most can be undone."
+    ]
+  },
+  {
     "rev": "1.64.2",
     "notes": [
       "Your whole crew helps every training session now, and pets with a high stat help more there.",

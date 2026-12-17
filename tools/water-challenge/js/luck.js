@@ -10,6 +10,7 @@
 import * as C from "./config.js";
 import { S, dailyTotals, personalGoal, metGoal } from "./model.js";
 import { todayKey } from "./util.js";
+import { adjOf } from "./adjust.js";
 
 const L = C.LUCK;
 /* Records luck counts: house races staked in shells, shell Plinko, 1v1 bets. */
@@ -29,12 +30,14 @@ export function luckOf(p, skip) {
      luck wears it down and nothing is banked past full). */
   const ev = (p.spends || []).filter(s => luckGame(s) && day(s) >= L.since && !(ids && skip.has(s.id)))
     .map(s => ({ at: String(s.at), bet: Number(s.bet) || 0, won: Number(s.won) || 0 }));
+  for (const s of adjOf(p, "luck")) if (!(ids && skip.has(s.id))) ev.push({ at: String(s.at), set: Number(s.pts) || 0 });   /* an admin sets it (rev 1.65.0) */
   const by = dailyTotals(p), today = todayKey();
   for (const d in by) if (d >= L.since && d < today && by[d] > 0 && metGoal(by[d], personalGoal(p, d))) ev.push({ at: d + "T23:59:59", goal: true });
   ev.sort((x, y) => x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
   let pts = 0, from = L.since, goals = 0, lost = 0;
   for (const e of ev) {
-    if (e.goal) { pts += L.perGoal; goals++; }
+    if (e.set !== undefined) pts = e.set;
+    else if (e.goal) { pts += L.perGoal; goals++; }
     else if (e.bet > 0 && e.won >= L.resetAt * e.bet) { pts = 0; from = e.at.slice(0, 10); goals = 0; lost = 0; continue; }
     else { pts += (e.bet - e.won) * L.perShell; lost += e.bet - e.won; }
     pts = Math.max(0, Math.min(L.full, pts));

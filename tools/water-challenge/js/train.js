@@ -13,6 +13,7 @@ import * as C from "./config.js";
 import { S, totalOn, personalGoal } from "./model.js";
 import { has, todayKey, spendsBy, shiftKey } from "./util.js";
 import { statsOf, rating, canRace, baseStats, highCap, growBy, trainMult, sessionGain } from "./race.js";
+import { adjOf } from "./adjust.js";
 
 const T = C.TRAIN, N = C.RACE_STATS.length;
 const dayOf = s => String(s.at).slice(0, 10);
@@ -107,13 +108,14 @@ export function moodOf(p, k, day = todayKey(), skip) {
   for (const s of trainsOf(p)) if (Number(s.pet) === k) ev.push([s.at, s.ok === false ? -1 : s.hit ? 1 : 0, s.id]);
   for (const s of spendsBy(p, T.treatKind)) if (Number(s.pet) === k) ev.push([s.at, 1, s.id]);
   for (const s of spendsBy(p, C.RACE_KIND)) if (Number(s.pet) === k && s.cls && Number(s.place) === 1) ev.push([s.at, 1, s.id]);
+  for (const s of adjOf(p, "mood")) if (Number(s.pet) === k) ev.push([s.at, { set: Number(s.m) || 0 }, s.id]);   /* an admin sets it (rev 1.65.0) */
   ev.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   let m = 0, last = "";
   for (const [at, d, id] of ev) {
     const dd = String(at).slice(0, 10);
     if (dd > day || (skip && skip.has(id))) continue;
     if (last) m = settle(m, last, dd);
-    m = clamp(m + d, -2, 2); last = dd;
+    m = clamp(typeof d === "object" ? d.set : m + d, -2, 2); last = dd;
   }
   return last ? settle(m, last, day) : m;
 }

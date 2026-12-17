@@ -21,6 +21,7 @@ import { hydrationEarned } from "./hydration.js";
 import { monsterEarned } from "./monster.js";
 import { isStock, holdings, worth, stockSpent, stockBack, tradeCheck, kickbacksOf, stockOf, listBlock, isListed } from "./market.js";
 import { tradeFlow, offerState, findOffer, sentOn, whole } from "./trade.js";
+import { undoneIds, undoable } from "./adjust.js";
 
 const isShell = s => C.SHELL_KINDS.includes(s.kind);
 const isShard = s => C.SHARD_KINDS.includes(s.kind);
@@ -119,8 +120,15 @@ setSpendCheck((m, disk) => {
     if (s.kind === C.TRAIN.treatKind && treatsOn(m, Number(s.pet), day) > 1) return "one treat a day";
     if (isRace(s) && s.cls && classRacesOn(m, day) > C.RACE.perPlayer) return "no races left today";
   }
-  if (added.some(s => s.kind === C.BANK.kind && Number(s.tokens) < 0) && balance(m) < 0) return "not enough tokens";   /* an admin may not take a bank below zero */
-  if (added.some(s => s.kind === C.BANK.kind && Number(s.shells) < 0) && shellBalance(m) < 0) return "not enough shells";
+  /* an admin may not take a bank below zero (rev 1.65.0: shards too, and an undo of a gift counts as a take) */
+  const takes = added.filter(s => s.kind === C.BANK.kind).map(s => ({ t: Number(s.tokens) || 0, sh: Number(s.shells) || 0, sd: Array.isArray(s.shards) ? s.shards.map(Number) : [] }));
+  for (const s of added) if (s.kind === C.ADMIN.kind && s.role === "undo") {
+    const o = (m.spends || []).find(x => x.id === s.of);
+    if (o && o.kind === C.BANK.kind) takes.push({ t: -(Number(o.tokens) || 0), sh: -(Number(o.shells) || 0), sd: Array.isArray(o.shards) ? o.shards.map(v => -(Number(v) || 0)) : [] });
+  }
+  if (takes.some(x => x.t < 0) && balance(m) < 0) return "not enough tokens";
+  if (takes.some(x => x.sh < 0) && shellBalance(m) < 0) return "not enough shells";
+  for (const x of takes) for (let i = 0; i < x.sd.length; i++) if (x.sd[i] < 0 && n[i] < 0) return "not enough " + (C.PET_BINS[i] || {}).name + " shards";
   if (added.some(isStock)) { const why = tradeCheck(m); if (why) return why; }
   if (added.some(s => isTrade(s) && s.role !== "decline" && s.role !== "cancel")) {          /* rev 1.64.0 */
     if (balance(m) < 0) return "not enough tokens";
@@ -305,26 +313,84 @@ export const bjWon = p => spendsBy(p, C.BJ.kind).reduce((a, s) => a + (Number(s.
 export const tossWon = p => spendsBy(p, C.TOSS.kind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 
 /* ---- player banks (rev 1.58.0, admins only; js/bankui.js) ---------------------------- */
-/* What admins have given (or taken, below zero) to p: { tokens, shells }. */
-export const bankOf = p => spendsBy(p, C.BANK.kind).reduce((a, s) => {
-  a.tokens += Math.trunc(Number(s.tokens)) || 0; a.shells += Math.trunc(Number(s.shells)) || 0; return a;
-}, { tokens: 0, shells: 0 });
-/* "" when the change may be made, otherwise why not. */
-export function bankBlock(p, tokens, shells) {
-  if (![tokens, shells].every(Number.isInteger)) return "Whole numbers only, minus to take.";
-  if (!tokens && !shells) return "Type an amount.";
-  if (Math.abs(tokens) > C.BANK.max || Math.abs(shells) > C.BANK.max) return "At most " + C.BANK.max + " at a time.";
+/* What admins have given (or taken, below zero) to p: { tokens, shells, shards: [per rarity] }. An undone record counts nothing. */
+export const bankOf = p => {
+  const u = undoneIds(p);
+  return spendsBy(p, C.BANK.kind).reduce((a, s) => {
+    if (u.has(s.id)) return a;
+    a.tokens += Math.trunc(Number(s.tokens)) || 0; a.shells += Math.trunc(Number(s.shells)) || 0;
+    if (Array.isArray(s.shards)) for (let i = 0; i < a.shards.length; i++) a.shards[i] += Math.trunc(Number(s.shards[i])) || 0;
+    return a;
+  }, { tokens: 0, shells: 0, shards: C.PET_BINS.map(() => 0) });
+};
+const cleanNote = note => String(note || "").replace(/[<>\s]+/g, " ").trim().slice(0, C.BANK.note);
+/* "" when the change may be made, otherwise why not. shards: change per rarity (rev 1.65.0). */
+export function bankBlock(p, tokens, shells, sh = []) {
+  if (![tokens, shells, ...sh].every(Number.isInteger)) return "Whole numbers only, minus to take.";
+  if (!tokens && !shells && !sh.some(Boolean)) return "Type an amount.";
+  if ([tokens, shells, ...sh].some(v => Math.abs(v) > C.BANK.max)) return "At most " + C.BANK.max + " at a time.";
   if (balance(p) + tokens < 0) return p.name + " has only " + balance(p) + " tokens.";
   if (shellBalance(p) + shells < 0) return p.name + " has only " + shellBalance(p) + " shells.";
+  const n = shards(p);
+  for (let i = 0; i < sh.length; i++) if (sh[i] < 0 && n[i] + sh[i] < 0) return p.name + " has only " + n[i] + " " + C.PET_BINS[i].name + " shards.";
   return "";
 }
 /* Saves the change in p's file; the note is one plain line. */
-export async function bankAdjust(p, tokens, shells, note = "") {
-  if (bankBlock(p, tokens, shells)) return null;
-  const before = copy(p), text = String(note || "").replace(/[<>\s]+/g, " ").trim().slice(0, C.BANK.note);
-  spend(p, C.BANK.kind, 0, Object.assign({ tokens, shells }, text ? { note: text } : {}));
+export async function bankAdjust(p, tokens, shells, note = "", sh = []) {
+  if (bankBlock(p, tokens, shells, sh)) return null;
+  const before = copy(p), text = cleanNote(note), extra = { tokens, shells };
+  if (sh.some(Boolean)) extra.shards = C.PET_BINS.map((_, i) => sh[i] || 0);
+  if (text) extra.note = text;
+  spend(p, C.BANK.kind, 0, extra);
   return (await saveOrUndo(p, before, null)) ? true : null;
 }
+
+/* ---- admin adjustments (rev 1.65.0; rules js/adjust.js, view js/adminui.js) --------------- */
+const ROLES = ["stat", "reset", "mood", "luck"];
+/* "" when an adj record of `role` with fields f may be saved for p, otherwise why not. */
+export function adjBlock(p, role, f) {
+  if (!ROLES.includes(role)) return "Unknown change.";
+  if (role === "luck") return Number.isInteger(f.pts) && f.pts >= 0 && f.pts <= C.LUCK.full ? "" : "Luck runs 0 to " + C.LUCK.full + ".";
+  const k = Number(f.pet);
+  if (!has(p.pets, k) || !canRace(k)) return "Pick one of " + p.name + "'s racing pets.";
+  if (role === "mood") return Number.isInteger(f.m) && f.m >= -2 && f.m <= 2 ? "" : "Pick a mood.";
+  if (role === "stat") {
+    const d = f.d;
+    if (!Array.isArray(d) || d.length !== C.RACE_STATS.length || !d.every(Number.isInteger)) return "Whole numbers only, minus to take.";
+    if (!d.some(Boolean)) return "Type an amount.";
+    if (d.some(v => Math.abs(v) > C.ADMIN.maxStat)) return "At most " + C.ADMIN.maxStat + " at a time.";
+  }
+  return "";
+}
+export async function adminAdjust(p, role, f, note = "") {
+  if (adjBlock(p, role, f)) return null;
+  const before = copy(p), text = cleanNote(note), extra = { role };
+  if (role === "luck") extra.pts = f.pts; else extra.pet = Number(f.pet);
+  if (role === "mood") extra.m = f.m;
+  if (role === "stat") extra.d = f.d.slice();
+  if (text) extra.note = text;
+  spend(p, C.ADMIN.kind, 0, extra);
+  return (await saveOrUndo(p, before, null)) ? true : null;
+}
+/* "" when record id in p's file may be taken back, otherwise why not. */
+export function undoBlock(p, id) {
+  const s = (p.spends || []).find(x => x.id === id);
+  if (!undoable(s)) return "That change can't be undone.";
+  if (undoneIds(p).has(id)) return "Already undone.";
+  if (s.kind === C.BANK.kind) {
+    const neg = v => -(Math.trunc(Number(v)) || 0);
+    return bankBlock(p, neg(s.tokens), neg(s.shells), C.PET_BINS.map((_, i) => Array.isArray(s.shards) ? neg(s.shards[i]) : 0)).replace("Type an amount.", "");
+  }
+  return "";
+}
+export async function adminUndo(p, id) {
+  if (undoBlock(p, id)) return null;
+  const before = copy(p);
+  spend(p, C.ADMIN.kind, 0, { role: "undo", of: id });
+  return (await saveOrUndo(p, before, null)) ? true : null;
+}
+/* Adds a log line for a direct edit (admin.js saves it with the edit). */
+export const adminNote = (p, what) => spend(p, C.ADMIN.kind, 0, { role: "log", what: cleanNote(what) });
 
 /* A dragon's aura on a pet's race stats: +DRAGON.aura each, up to the stat ceiling. */
 export const withAura = st => st.map(v => Math.min(C.RACE.statMax, v + C.DRAGON.aura));
@@ -758,6 +824,7 @@ export function shards(p, skip = {}) {
     } else if (s.kind === "fuse" && t >= 0 && t < n.length - 1) { n[t] -= C.SHARD_FUSE; n[t + 1]++; }
     else if (s.kind === "shard" && t >= 0 && t < n.length) n[t] -= Number(s.cost) || 1;   /* 1 before rev 1.37.0 */
   }
+  bankOf(p).shards.forEach((v, i) => { n[i] += v; });                                     /* admin gifts (rev 1.65.0) */
   return n;
 }
 
@@ -1049,6 +1116,7 @@ function joins(a, b) {
   for (let k = shiftKey(a, 1); k < b; k = shiftKey(k, 1)) if (!freeDay(k)) return false;
   return true;
 }
+export function shellRuns(p) { return runs(p); }
 function runs(p) {
   const days = [...new Set((p.entries || []).filter(e => Number(e.oz) > 0 && e.date >= C.SHELLS_SINCE).map(e => e.date))].sort(), out = {};
   let run = 0, prev = "";
