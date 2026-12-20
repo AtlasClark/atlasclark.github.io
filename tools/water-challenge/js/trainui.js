@@ -87,6 +87,7 @@ export function renderTrain() {
   if (!kinds.includes(pick.pet)) { const worn = store.petKindFor(p); pick.pet = kinds.includes(worn) ? worn : kinds.length ? kinds[0] : -1; }
   renderEnergy(p);
   const k = pick.pet;
+  $("trPets").style.setProperty("--per", Math.ceil(kinds.length / 3));
   setHtml("trPets", kinds.length ? kinds.map(x => {
     const st = statsOf(p, x), m = moodOf(p, x);
     return '<button type="button" class="race-pet' + (x === k ? ' on' : '') + '" data-pet="' + x + '" title="' + esc(petLabel(x)) +
@@ -160,7 +161,7 @@ function renderCrew(p, k) {
     const ranked = crewRanked(p), best = new Set(ranked.slice(0, T.crewMax).filter(x => x.help > 0 || x.special > 0).map(x => x.k));
     const boost = Math.round([...crewEdit].reduce((a, x) => a + crewHelp(p, x), 0) * 10) / 10;
     setHtml("trCrew", '<p class="hint">Pick up to ' + T.crewMax + '. Stronger pets help more, in training and in races. &#9733; marks your best.</p>' +
-      '<div class="race-pets tr-pick">' + ranked.map(({ k: x, help, special }) => {
+      '<div class="race-pets tr-pick" style="--per:' + Math.ceil(ranked.length / 3) + '">' + ranked.map(({ k: x, help, special }) => {
         const why = [help > 0 ? '+' + fmt(help) + ' to every stat in races' : '', special ? special + ' stat' + (special === 1 ? '' : 's') + ' at ' + T.specialAt + '+' : ''].filter(Boolean).join(' &middot; ');
         return '<button type="button" class="race-pet' + (crewEdit.has(x) ? ' on' : '') + (best.has(x) ? ' best' : '') + '" data-crew="' + x + '" title="' + esc(petLabel(x)) + (why ? ' &middot; ' + why : '') + '">' +
           '<i class="pi pi-' + x + '"></i><span class="rl">' + (canRace(x) ? rankOf(statsOf(p, x).st) : '&#9733;') + '</span>' +
@@ -359,7 +360,9 @@ function guideHtml() {
       "In the Casino. Your pet against five rivals from the class, some of them other players' pets. The top three get paid. Stats never change from a race.",
       "Each class has an entry fee. Any pet may race in any class; the one marked <b>Suggested</b> pays it the most on average.",
       n(C.RACE.perPlayer) + " purse races a day, with any of your pets.",
-      "Each distance rewards different stats: see <b>Stats and distances</b>."]) +
+      "Each distance rewards different stats: see <b>Stats and distances</b>.",
+      "A pet rated more than " + C.RACE_CUT.over + " above a class's top takes " + Math.round(C.RACE_CUT.per * 100) + "% less of its purse for each point past that, down to " +
+        Math.round(C.RACE_CUT.floor * 100) + "%. " + C.RACE_CLASSES.at(-1).name + " is never cut."]) +
       '<table class="tg-tab"><thead><tr><th>Class</th><th>Rivals rated</th><th>Fee</th><th>1st / 2nd / 3rd</th></tr></thead><tbody>' +
       C.RACE_CLASSES.map(c => '<tr><td>' + c.name + '</td><td>' + c.lo + '&ndash;' + c.hi + '</td><td>' + c.fee + '</td><td>' + c.purse.join(" / ") + '</td></tr>').join("") +
       '</tbody></table>');

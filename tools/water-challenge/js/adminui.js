@@ -129,7 +129,7 @@ function stats(p) {
   if (!racers.length) return '<div class="adm-grid">' + card("Pets", '<p class="dim">No racing pets.</p>', "adm-span2") + luck + '</div>';
   if (!racers.includes(statPet)) statPet = racers.includes(store.petKindFor(p)) ? store.petKindFor(p) : racers[0];
   const k = statPet, me = statsOf(p, k), base = baseStats(k), m = moodOf(p, k);
-  const strip = '<div class="race-pets adm-strip">' + racers.map(x => '<button type="button" class="race-pet' + (x === k ? ' on' : '') + '" data-act="spet" data-k="' + x + '" title="' +
+  const strip = '<div class="race-pets adm-strip" style="--per:' + Math.ceil(racers.length / 3) + '">' + racers.map(x => '<button type="button" class="race-pet' + (x === k ? ' on' : '') + '" data-act="spet" data-k="' + x + '" title="' +
     esc(petLabel(x)) + '"><i class="pi pi-' + x + '"></i><span class="rl">' + rankOf(statsOf(p, x).st) + '</span></button>').join("") + '</div>';
   const table = '<div data-go="stat"><table class="adm-tab"><thead><tr><th>Stat</th><th>Species</th><th>Now</th><th>Change</th></tr></thead><tbody>' +
     STATS.map((s, i) => '<tr><td>' + s + '</td><td class="dim">' + base[i] + '</td><td><b>' + me.st[i] + '</b></td><td>' + box("st" + i, "&plusmn;") + '</td></tr>').join("") +

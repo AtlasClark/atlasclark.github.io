@@ -394,3 +394,16 @@ test("casino tallies for the recaps: races, house races, shell drops, 1v1 both w
   assert.deepEqual([ben.duelWins, ben.duelLosses, ben.any], [1, 1, true]);
   assert.equal(shop.casinoOn(b, "2026-11-11").any, false);
 });
+
+test("purse cut (rev 1.65.1): a pet rated well above a class takes less of its purse; the top class never cuts", async () => {
+  const { C: K } = web, shop = await import(pathToFileURL(path.join(JS, "shop.js")));
+  const sea = K.RACE_CLASSES.find(c => c.key === "sea"), top = K.RACE_CLASSES.at(-1), X = K.RACE_CUT;
+  assert.equal(shop.purseShare(sea, sea.hi + X.over), 1, "no cut up to hi + over");
+  assert.ok(Math.abs(shop.purseShare(sea, sea.hi + X.over + 5) - (1 - 5 * X.per)) < 1e-9, "per point past that");
+  assert.equal(shop.purseShare(sea, 99), X.floor, "never below the floor");
+  assert.equal(shop.purseShare(top, 99), 1, "the top class is never cut");
+  assert.deepEqual(shop.purseFor(sea, 50), sea.purse);
+  assert.deepEqual(shop.purseFor(sea, sea.hi + X.over + 5), sea.purse.map(v => Math.round(v * (1 - 5 * X.per))));
+  for (const r of [40, 60, 80, 95]) for (let i = 1; i < K.RACE_CLASSES.length; i++)
+    assert.ok(shop.purseFor(K.RACE_CLASSES[i], r)[0] >= shop.purseFor(K.RACE_CLASSES[i - 1], r)[0], "a higher class never pays a smaller 1st: " + r);
+});

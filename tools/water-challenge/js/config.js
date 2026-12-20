@@ -1,7 +1,7 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.65.0";
+export const REV         = "rev 1.65.1";
 export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
@@ -172,8 +172,14 @@ export const RACE_CLASSES = [
   { key: "pond",   name: "Pond Stakes", lo: 47, hi: 56, fee: 4,  purse: [12, 7, 3],   tricks: 0 },
   { key: "lake",   name: "Lake Derby",  lo: 54, hi: 63, fee: 6,  purse: [19, 11, 5],  tricks: 0.2 },
   { key: "sea",    name: "Sea Cup",     lo: 61, hi: 70, fee: 8,  purse: [27, 14, 7],  tricks: 0.4 },
-  { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, fee: 10, purse: [30, 16, 8],  tricks: 0.6 },
+  { key: "ocean",  name: "Ocean Crown", lo: 68, hi: 77, fee: 10, purse: [38, 21, 8],  tricks: 0.6 },
   { key: "legend", name: "Legend Run",  lo: 74, hi: 86, fee: 12, purse: [90, 23, 5],  tricks: 0.85, both: true }];
+/* Purse cut (rev 1.65.1, user 2026-12-20: a strong pet parked in Sea Cup out-earned Ocean Crown, so
+   nobody climbed): a pet rated more than `over` points above a class's top (hi) takes `per` less of
+   the purse for each point past that, down to `floor`. The top class is never cut. With Ocean
+   38/21/8 (was 30/16/8) each class pays best in its own band; measured with 2 tricks, a day's
+   6 races at its best class: rating 76 / 85 / 94 = 69 / 118 / 200 (about the same as before). */
+export const RACE_CUT = { over: 3, per: 0.08, floor: 0.25 };
 /* Legend runs (rev 1.60.0): every rival knows two tricks (`both`). A run could also make the pet
    forget a trick (records keep forgot = the slot); removed in rev 1.62.0 (user), old records still count. */
 /* "Suggested" (rev 1.58.4): the class that pays the pet the most on average, from `runs` test races
@@ -531,7 +537,7 @@ export const FLOOR_GAP = 2;
    Each balance shows the stage of the last `at[t / s]` value it reaches (pile.js STAGES); a stage is
    at most `height` of the glass tall; a coin is `item` px across (by glass width). Off when
    p.pile is false. */
-export const PILE = { at: { t: [1, 2, 3, 4, 5, 10, 20, 35, 60, 100], s: [1, 2, 3, 5, 10, 25, 50, 100, 250, 500] },
+export const PILE = { at: { t: [1, 2, 3, 4, 5, 10, 20, 35, 60, 100], s: [1, 2, 3, 5, 10, 25, 50, 100, 250, 500, 1000, 5000, 10000] },
                       height: 0.22, item: [9, 15] };
 export function narrowCup() {
   const W = Math.round(CARD_MIN * GLASS_W_RATIO) - 8, r = Math.min(W * PET_R_SHARE, PET_R_MAX), wr = W / r;

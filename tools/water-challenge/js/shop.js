@@ -411,6 +411,14 @@ export const distOf = key => C.DISTANCES.find(d => d.key === key) || C.DISTANCES
    same fixed seeds every time, so every screen agrees; memo per stats / tricks / distance.
    Every class is open to every pet. */
 const suggestMemo = new Map();
+/* The share of a class's purse a pet rated r takes (C.RACE_CUT, rev 1.65.1): 1 up to hi + over. */
+export function purseShare(cls, r) {
+  const X = C.RACE_CUT, past = r - cls.hi - X.over;
+  if (cls === C.RACE_CLASSES.at(-1) || past <= 0) return 1;
+  return Math.max(X.floor, 1 - X.per * past);
+}
+/* The purse (1st / 2nd / 3rd) class cls pays a pet rated r. */
+export const purseFor = (cls, r) => { const f = purseShare(cls, r); return f === 1 ? cls.purse : cls.purse.map(v => Math.round(v * f)); };
 export function topClass(st, tricks = [], dist = "mile") {
   const d = distOf(dist), t = (tricks || []).filter(Boolean), key = st.join(".") + "|" + t.join(".") + "|" + d.key;
   let best = suggestMemo.get(key);
@@ -420,9 +428,10 @@ export function topClass(st, tricks = [], dist = "mile") {
   let top = -Infinity;
   for (const c of near.length ? near : [C.RACE_CLASSES[0]]) {
     let net = 0;
+    const pay = purseFor(c, r);
     for (let i = 0; i < G.runs; i++) {
       const f = makeClassField(c, me, "suggest|" + c.key + "|" + i), lane = f.findIndex(x => x.me);
-      net += (c.purse[runRace(f, "suggest|" + i, false, d.len).place[lane] - 1] || 0) - c.fee;
+      net += (pay[runRace(f, "suggest|" + i, false, d.len).place[lane] - 1] || 0) - c.fee;
     }
     if (net > top) { top = net; best = c; }
   }
@@ -529,8 +538,9 @@ export async function racePlay(p, k, bet, seed = Math.floor(Math.random() * 4294
 export async function classPlay(p, k, cls, dist, seed = Math.floor(Math.random() * 4294967296)) {
   if (classBlock(p, k, cls, dist)) return null;
   const before = copy(p), s = raceSetup(p, k, todayKey(), cls, dist), res = runRace(s.field, seed, false, s.dist.len);
-  const place = res.place[s.mine], won = s.cls.purse[place - 1] || 0;
-  const sp = spend(p, C.RACE_KIND, 0, { pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key });
+  const share = purseShare(s.cls, rating(s.me.st)), place = res.place[s.mine], won = purseFor(s.cls, rating(s.me.st))[place - 1] || 0;
+  const sp = spend(p, C.RACE_KIND, 0, Object.assign({ pet: k, cur: "shell", bet: s.cls.fee, on: k, type: "purse", won, place, cls: s.cls.key, dist: s.dist.key },
+    share < 1 ? { share: Math.round(share * 100) } : {}));
   if (!(await saveOrUndo(p, before, null))) return null;
   return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, cls: s.cls, dist: s.dist, plain: s.me.st.slice(),
            bet: { cur: "shell", stake: s.cls.fee, on: s.mine, type: "purse" }, won, place, places: res.place, secs: res.secs, len: s.dist.len,

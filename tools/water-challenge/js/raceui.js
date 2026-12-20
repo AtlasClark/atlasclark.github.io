@@ -10,7 +10,7 @@ import * as C from "./config.js";
 import { findParticipant, S } from "./model.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
-import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf, duelOdds, duelPay, duelBetBlock, duelBet, duelBetOf, duelBets, betsClose, duelLead } from "./shop.js";
+import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, purseShare, purseFor, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf, duelOdds, duelPay, duelBetBlock, duelBet, duelBetOf, duelBets, betsClose, duelLead } from "./shop.js";
 import { statsOf, runRace, rankOf, aptitude, FRAME_SECS, canRace, raceReport, DIST_WEIGHTS, rating, byRank } from "./race.js";
 import { moodOf, moodName, crewBoost } from "./train.js";
 import { raceDone, racesHeld, hiddenIds } from "./reveal.js";
@@ -136,6 +136,7 @@ function renderRace(p) {
   else if (pick.pet !== HOUSE && !kinds.includes(pick.pet)) { const worn = store.petKindFor(p); pick.pet = kinds.includes(worn) ? worn : kinds.length ? kinds[0] : HOUSE; }
   const k = pick.pet, house = k === HOUSE;
 
+  $("racePets").style.setProperty("--per", Math.ceil((kinds.length + 1) / 3));
   setHtml("racePets", '<button type="button" class="race-pet house' + (house ? ' on' : '') + '" data-pet="' + HOUSE +
     '" title="House race: six strangers, none of them yours"><span class="flag" aria-hidden="true"></span><span class="hl">House</span></button>' + kinds.map(x => {
     const st = statsOf(p, x, held);
@@ -175,10 +176,11 @@ function renderRace(p) {
   const w = DIST_WEIGHTS[dist.key] || DIST_WEIGHTS.mile;
   document.querySelectorAll("#raceBody .rc-stats .rs").forEach((el, i) => el.classList.toggle("off", !house && !w[i]));
   if (!house) {
-    const best = topClass(me.st, me.tricks, dist.key).key;
+    const best = topClass(me.st, me.tricks, dist.key).key, r = rating(me.st);
     setHtml("raceClass", '<div class="rcl-row"><b>Class</b><span class="rcl-set">' + C.RACE_CLASSES.map(c => '<button type="button" class="rcl' + (c.key === cls.key ? ' on' : '') + '" data-cls="' + c.key + '"' +
-        (cur ? ' disabled' : '') + ' title="Rivals rated ' + c.lo + '-' + c.hi + '. ' + c.fee + ' shells in, purse ' + c.purse.join(' / ') + '."><b>' + esc(c.name) + '</b><small>' +
-        c.lo + '&ndash;' + c.hi + ' &middot; ' + c.fee + ' in</small><small>pays ' + c.purse[0] + ' / ' + c.purse[1] + ' / ' + c.purse[2] + '</small>' +
+        (cur ? ' disabled' : '') + ' title="Rivals rated ' + c.lo + '-' + c.hi + '. ' + c.fee + ' shells in, purse ' + c.purse.join(' / ') + '.' +
+        (purseShare(c, r) < 1 ? ' Your pet is rated well above it, so it takes ' + Math.round(purseShare(c, r) * 100) + '% of the purse.' : '') + '"><b>' + esc(c.name) + '</b><small>' +
+        c.lo + '&ndash;' + c.hi + ' &middot; ' + c.fee + ' in</small><small' + (purseShare(c, r) < 1 ? ' class="rcl-cut">cut to ' : '>pays ') + purseFor(c, r).join(' / ') + '</small>' +
         (c.key === best ? '<em class="rcl-tip">Suggested</em>' : '') + '</button>').join("") + '</span></div>' +
       '<div class="rcl-row"><b>Distance</b><span class="rcl-set">' + C.DISTANCES.map(d => '<button type="button" class="rcl' + (d.key === dist.key ? ' on' : '') + '" data-dist="' + d.key + '"' + (cur ? ' disabled' : '') +
         '><b>' + esc(d.name) + '</b><small>suits it: ' + aptitude(me.st, d.key) + '</small></button>').join("") + '</span></div>');
@@ -616,7 +618,7 @@ function renderAsk() {
   };
   setHtml("duelAsk", '<p><i class="dot" style="background:' + first.from.color + '"></i><b>' + esc(first.from.name) + '</b> wants a race. Their ' +
     '<b>' + esc(petLabel(theirs)) + '</b> <span class="dim">rank ' + rankOf(st.st) + ' &middot; rating ' + rating(st.st) + '</span></p>' +
-    (kinds.length ? '<div class="race-pets">' + kinds.map(petBtn).join("") + '</div>' : '<p class="dim">You have no pet to race yet.</p>') +
+    (kinds.length ? '<div class="race-pets" style="--per:' + Math.ceil(kinds.length / 2) + '">' + kinds.map(petBtn).join("") + '</div>' : '<p class="dim">You have no pet to race yet.</p>') +
     (why ? '<p class="dim">' + esc(why) + '</p>' : '') +
     '<div class="acts">' + (askPick.pet >= 0 ? '<button type="button" class="btn primary small" data-act="take"' + (why ? ' disabled' : '') + '>Race with the ' + esc(petLabel(askPick.pet)) + '</button>'
                                              : kinds.length ? '<span class="dim">All your pets have run their 1v1 races today.</span>' : '') +

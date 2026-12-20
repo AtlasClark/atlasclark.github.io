@@ -159,8 +159,8 @@ export class Preview {
       return;
     }
     const gw = Math.min(110, gh * 0.53);                              /* bank pile stages on a glass floor */
-    PILE.at.t.forEach((n, i) => {
-      const sh = PILE.at.s[i];
+    PILE.at.s.forEach((sh, i) => {                                 /* tokens hold at their top stage past its end */
+      const n = PILE.at.t[Math.min(i, PILE.at.t.length - 1)];
       if (x + gw > W - 8) return;
       this.glass(x, top, gw, gh, 0.35, L => drawPile(L, x + gw / 2, top + gh, gw - 8, gh - 7, Math.max(0, 0.212 * gw - 4), n, sh),
                  n + " / " + sh);

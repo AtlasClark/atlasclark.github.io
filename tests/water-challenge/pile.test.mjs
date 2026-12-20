@@ -23,7 +23,7 @@ test("each balance range has its own stage, in order; none below 1", () => {
     assert.equal(pile.STAGES[k].length, at.length, k + ": one stage per range");
   }
   assert.equal(C.PILE.at.t.at(-1), 100, "gold tops out at 100");
-  assert.equal(C.PILE.at.s.at(-1), 500, "shells top out at 500");
+  assert.equal(C.PILE.at.s.at(-1), 10000, "shells top out at 10,000 (rev 1.65.1)");
 });
 
 test("bigger balances look bigger, and every stage fits its corner at every glass size", () => {

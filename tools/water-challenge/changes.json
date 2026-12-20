@@ -1,5 +1,14 @@
 [
   {
+    "rev": "1.65.1",
+    "notes": [
+      "Ocean Crown pays more: 38 / 21 / 8.",
+      "Racing a class far below your pet's level now pays a smaller purse, so climbing pays off.",
+      "Bigger shell piles in your glass at 1,000, 5,000 and 10,000 shells.",
+      "Pet pickers in Races and Training fit three even rows."
+    ]
+  },
+  {
     "rev": "1.65.0",
     "notes": [
       "Admins get a controls button beside the complaints box: balances, shards, pets, stats, mood, luck, pours on any day, goals, away days and glass colour, all in one place.",

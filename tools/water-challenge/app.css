@@ -1684,8 +1684,13 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .bj-acts .btn.bj-double { background: #0f4c7a; }
 .bj-acts .btn:disabled { opacity: .45; cursor: default; filter: none; transform: none; }
 .shop-balance .shellico { display: inline-block; width: 17px; height: 17px; vertical-align: -3px; margin-right: 5px; }
-.race-pets { display: flex; flex-wrap: wrap; gap: 6px; max-height: 148px; overflow: auto; padding: 2px; }
-.race-pet { position: relative; padding: 4px 4px 3px; border: 1px solid var(--chip-line); border-radius: 12px; background: var(--pc-bg); cursor: pointer; }
+/* Pet strips (rev 1.65.1): a grid exactly --rp-rows tall; --per = tiles wanted per row (the page sets
+   ceil(pets / rows)), so the rows come out even when they fit; past that, whole rows scroll. */
+.race-pets { --rp-row: 56px; --rp-rows: 3; display: grid; gap: 6px; padding: 2px; overflow-y: auto; scroll-snap-type: y mandatory; scroll-padding: 2px;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(50px, calc(100% / var(--per, 99) - 6px), 76px), 1fr));
+  grid-auto-rows: var(--rp-row); max-height: calc(var(--rp-rows) * var(--rp-row) + (var(--rp-rows) - 1) * 6px + 4px); }
+.race-pet { position: relative; display: grid; place-content: center; justify-items: center; padding: 4px 4px 3px; border: 1px solid var(--chip-line);
+  border-radius: 12px; background: var(--pc-bg); cursor: pointer; scroll-snap-align: start; }
 .race-pet .pi { width: 40px; height: 40px; margin: 0; }
 .race-pet .rl { position: absolute; top: 2px; right: 4px; font-size: 9px; font-weight: 800; color: var(--muted); }
 .race-pet .pips { display: flex; justify-content: center; gap: 3px; margin-top: 1px; }
@@ -1712,7 +1717,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .duel-ask { position: fixed; right: 16px; bottom: 46px; z-index: 88; width: min(360px, calc(100vw - 32px)); padding: 14px 16px; border-radius: 16px;
             background: var(--solid); border: 1px solid var(--accent); box-shadow: var(--shadow); color: var(--ink-2); font-size: 13.5px; }
 .duel-ask p { margin: 0 0 8px; }
-.duel-ask .race-pets { max-height: 104px; margin-bottom: 10px; }
+.duel-ask .race-pets { --rp-rows: 2; margin-bottom: 10px; }
 .duel-ask .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .duel-stage { position: fixed; inset: 0; z-index: 89; display: grid; place-items: start center; padding: 70px 16px 16px; background: var(--scrim); }
 .duel-card { position: relative; width: min(820px, 100%); padding: 18px 20px 14px; border-radius: 20px; background: var(--solid); box-shadow: var(--shadow); }
@@ -2264,7 +2269,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .tc-name small { font-weight: 500; font-size: 11px; }
 .tc-bond { height: 7px; border-radius: 4px; background: var(--track); overflow: hidden; }
 .tc-bond i { display: block; height: 100%; background: linear-gradient(90deg, #f08bb4, #e2b21c); }
-.tr-pick { max-height: 220px; margin-bottom: 10px; }
+.tr-pick { --rp-row: 64px; margin-bottom: 10px; }
 .tr-crew-acts { display: flex; gap: 8px; }
 .tt-slots { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; color: var(--ink-2); margin-bottom: 8px; }
 .tt-slot { padding: 2px 9px; border-radius: 999px; border: 1px dashed var(--chip-line); font-size: 12px; color: var(--faint); }
@@ -2291,6 +2296,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .rc-stats .rs.off small { visibility: hidden; }
 .rcl.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 .rcl:disabled { opacity: .45; cursor: default; }
+.rcl small.rcl-cut { color: var(--warn-ink); font-weight: 700; }   /* rev 1.65.1: purse cut for a pet rated well above the class */
 .rf-odds { text-align: right; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rf-odds b { color: var(--ink-2); }
 .rf-tr { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 6px; background: var(--gold-bg); color: var(--gold-ink-2); font-size: 10px; font-weight: 800; vertical-align: 1px; }
