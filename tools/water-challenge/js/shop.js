@@ -452,7 +452,7 @@ export function rivalPets(p, day = todayKey()) {
       for (const k of Object.keys(q.pets || {}).map(Number).sort((a, b) => a - b)) {
         if (!has(q.pets, k) || isGrave(q, k) || !canRace(k)) continue;
         const me = statsOf(q, k);
-        list.push({ owner: q.name, kind: k, hue: hueOf(q, k), st: raceStats(q, k, me.st), tricks: me.tricks, mood: moodOf(q, k, day), aura });
+        list.push({ owner: q.name, kind: k, hue: hueOf(q, k), st: raceStats(q, k, me.st), own: me.st, tricks: me.tricks, mood: moodOf(q, k, day), aura });
       }
     }
     rivalMemo = { key, list };
@@ -473,6 +473,7 @@ export function raceSetup(p, k, day = todayKey(), cls = "", dist = "") {
       : makeClassField(c, { kind: k, hue, st: withCrew(aura ? withAura(me.st) : me.st, crew), tricks: me.tricks, mood }, seed, rivalPets(p, day));
     if (aura) field.find(x => x.me).aura = true;
     if (crew) field.find(x => x.me).crew = crew;
+    if (!house) field.find(x => x.me).own = me.st;                  /* rev 1.65.2: its own stats, for its rank in the table */
     s = { key, field, odds: raceOdds(field, "odds|" + key, C.RACE.oddsRuns, d.len), me, n, cls: c, dist: d, mood, crew, mine: field.findIndex(f => f.me) };
     if (setups.size > 60) setups.clear();
     setups.set(key, s);

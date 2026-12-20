@@ -253,7 +253,8 @@ export function makeClassField(cls, me, seed, others = []) {
   const fit = others.filter(o => o.kind !== me.kind && canRace(o.kind) && inBand(cls, o.st));
   for (let i = 0; i < R.ghosts && fit.length; i++) {
     const g = fit.splice(Math.floor(r() * fit.length), 1)[0];
-    out.push({ kind: g.kind, hue: g.hue, st: g.st.slice(), tricks: (g.tricks || []).filter(Boolean), mood: g.mood || 0, owner: g.owner, aura: !!g.aura });
+    out.push({ kind: g.kind, hue: g.hue, st: g.st.slice(), tricks: (g.tricks || []).filter(Boolean), mood: g.mood || 0, owner: g.owner, aura: !!g.aura,
+               own: g.own ? g.own.slice() : undefined });
     for (let j = fit.length - 1; j >= 0; j--) if (fit[j].owner === g.owner || fit[j].kind === g.kind) fit.splice(j, 1);
   }
   const taken = new Set(out.map(g => g.kind));

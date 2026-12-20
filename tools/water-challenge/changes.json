@@ -1,5 +1,11 @@
 [
   {
+    "rev": "1.65.2",
+    "notes": [
+      "The race table shows each pet's own rank. Crew and dragon aura show as a small +N beside its rating."
+    ]
+  },
+  {
     "rev": "1.65.1",
     "notes": [
       "Ocean Crown pays more: 38 / 21 / 8.",

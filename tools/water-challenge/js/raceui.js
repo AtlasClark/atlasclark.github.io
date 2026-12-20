@@ -193,14 +193,16 @@ function renderRace(p) {
     return '<button type="button" class="rf-bet' + (on ? ' on' : '') + '" data-on="' + i + '" data-type="' + type + '"' + (pay && !cur ? '' : ' disabled') +
            ' title="' + (pay ? money(bet.stake, bet.cur) + ' pays ' + pay : 'No payout on this one') + '"><span>' + label + '</span><b>' + (pay || '&ndash;') + '</b></button>';
   };
+  /* Rank and rating from the pet's own stats (rev 1.65.2); crew and dragon aura show as "+N" beside the rating. */
+  const ownSt = f => f.own || f.st, boost = f => Math.round((f.st.reduce((a, v) => a + v, 0) - ownSt(f).reduce((a, v) => a + v, 0)) / 5 * 10) / 10;
   const trk = f => (f.tricks || []).map(t => '<span class="rf-tr" title="' + esc((C.TRICKS.find(x => x.key === t) || {}).text || '') + '">' + esc((C.TRICKS.find(x => x.key === t) || {}).name || t) + '</span>').join("");
   $("raceField").classList.toggle("pf", !house);
   setHtml("raceField", '<div class="rf-head"><span></span><span></span><span>Racer</span><span title="The average of its five stats">Rating</span><span>' +
     (house ? money(bet.stake, bet.cur) + ' pays' : 'Win &middot; top 3') + '</span></div>' + setup.field.map((f, i) =>
     '<div class="rf-row' + (f.me ? ' me' : '') + (house && bet.on === i ? ' sel' : '') + '" title="' + C.RACE_STATS.map((n, j) => n + ' ' + f.st[j]).join(' &middot; ') + '">' +
     '<span class="rf-no" style="background:' + LANE_COL[i] + '">' + (done ? ORD[done[i] - 1] : i + 1) + '</span>' +
-    '<i class="pi pi-' + f.kind + '"></i><span class="rf-name">' + (f.owner ? '<span class="rf-own">' + esc(f.owner) + '&rsquo;s</span> ' : '') + esc(petLabel(f.kind)) + ' <span class="rf-lv">' + rankOf(f.st) + '</span>' + trk(f) + (f.me ? ' <span class="pill">yours</span>' : '') + '</span>' +
-    '<span class="rf-ovr">' + rating(f.st) + '</span>' +
+    '<i class="pi pi-' + f.kind + '"></i><span class="rf-name">' + (f.owner ? '<span class="rf-own">' + esc(f.owner) + '&rsquo;s</span> ' : '') + esc(petLabel(f.kind)) + ' <span class="rf-lv">' + rankOf(ownSt(f)) + '</span>' + trk(f) + (f.me ? ' <span class="pill">yours</span>' : '') + '</span>' +
+    '<span class="rf-ovr">' + rating(ownSt(f)) + (boost(f) > 0 ? '<small class="rf-boost" title="Crew and dragon aura add ' + boost(f) + ' to every stat in this race">+' + boost(f) + '</small>' : '') + '</span>' +
     (house ? '<span class="rf-bets">' + cell(i, "win", "Win") + (token ? '' : cell(i, "top3", "Top 3")) + '</span>'
            : '<span class="rf-odds"><b>' + pct(setup.odds.win[i]) + '</b> &middot; ' + pct(setup.odds.top3[i]) + '</span>') + '</div>').join(""));
 

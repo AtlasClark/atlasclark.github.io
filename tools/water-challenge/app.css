@@ -1773,6 +1773,7 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .rf-lv, .lvx { display: inline-block; margin-left: 3px; padding: 0 5px; border-radius: 6px; background: var(--accent-soft); color: var(--accent-ink); font-size: 10px; font-weight: 800; vertical-align: 1px; }
 .race-pet:disabled { cursor: default; }
 .rf-ovr { font-size: 13px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rf-ovr .rf-boost { margin-left: 2px; font-size: 10.5px; font-weight: 800; color: var(--good); }   /* rev 1.65.2: crew / aura on top of its own rating */
 .rf-bets { display: flex; justify-content: flex-end; gap: 6px; }
 .rf-bet { display: inline-flex; flex-direction: column; align-items: center; min-width: 76px; padding: 2px 8px 3px; border: 1px solid var(--chip-line); border-radius: 10px;
           background: var(--solid); color: var(--muted); font: inherit; cursor: pointer; line-height: 1.15; }
