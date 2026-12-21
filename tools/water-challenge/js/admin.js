@@ -1,7 +1,7 @@
 /* Admin direct edits (rev 1.65.0, Admin view js/adminui.js): pours, pets, day goals, away days,
    glass colour and message. Each edit is made on the player's record, a "log" adj record is added
    (shop.js adminNote) and both are saved in one write; a failed save puts the record back.
-   Balances, stats, mood and luck are adj / bank records instead (shop.js). */
+   Balances, stats and mood are adj / bank records instead (shop.js). */
 
 import * as C from "./config.js";
 import { S, findParticipant } from "./model.js";

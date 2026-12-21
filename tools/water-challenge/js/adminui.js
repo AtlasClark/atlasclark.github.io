@@ -1,6 +1,6 @@
 /* Admin view (rev 1.65.0; user 2026-12-17: one admin panel for every player value, opened from a
    header button beside the complaints box, admins only). Sections: Balances (bank records with
-   shards), Pets, Stats (stat points, mood, training reset, luck), Water (pours on any day, so
+   shards), Pets, Stats (stat points, mood, training reset), Water (pours on any day, so
    streaks re-count; day goals; away days), Profile (colour, message) and Log (every admin change,
    with Undo). Rules: js/adjust.js and shop.js (records), js/admin.js (direct edits). */
 
@@ -12,7 +12,6 @@ import { petLabel, rarityLabel, penOf, isReward } from "./pets.js";
 import { balance, shellBalance, shards, bankAdjust, bankBlock, adminAdjust, adjBlock, adminUndo, undoBlock, shellRuns, shellAward } from "./shop.js";
 import { statsOf, baseStats, rating, rankOf, canRace, byRank } from "./race.js";
 import { moodOf, moodName } from "./train.js";
-import { luckOf } from "./luck.js";
 import { holdsDragon } from "./dragon.js";
 import { undoneIds, undoable } from "./adjust.js";
 import * as A from "./admin.js";
@@ -123,10 +122,7 @@ function pets(p) {
 
 function stats(p) {
   const racers = byRank(p, Object.keys(p.pets || {}).map(Number).filter(k => alive(p, k) && canRace(k)));
-  const L = luckOf(p);
-  const luck = card("Luck", '<p><b>' + Math.round(L.pts) + '</b> of ' + C.LUCK.full + ' <span class="dim">&middot; +' + Math.round(L.share * C.LUCK.boost.race * 100) + '% on house race and 1v1 wins</span></p>' +
-    '<div class="adm-form" data-go="luck"><label>Set to ' + box("luck", "0-" + C.LUCK.full) + '</label><button type="button" class="btn small" data-act="luck">Set luck</button></div>');
-  if (!racers.length) return '<div class="adm-grid">' + card("Pets", '<p class="dim">No racing pets.</p>', "adm-span2") + luck + '</div>';
+  if (!racers.length) return '<div class="adm-grid">' + card("Pets", '<p class="dim">No racing pets.</p>', "adm-span2") + '</div>';
   if (!racers.includes(statPet)) statPet = racers.includes(store.petKindFor(p)) ? store.petKindFor(p) : racers[0];
   const k = statPet, me = statsOf(p, k), base = baseStats(k), m = moodOf(p, k);
   const strip = '<div class="race-pets adm-strip" style="--per:' + Math.ceil(racers.length / 3) + '">' + racers.map(x => '<button type="button" class="race-pet' + (x === k ? ' on' : '') + '" data-act="spet" data-k="' + x + '" title="' +
@@ -142,7 +138,7 @@ function stats(p) {
     '<p class="hint">A reset puts the stats back to the species&rsquo; values. Races, wins and tricks stay.</p>';
   return strip + '<div class="adm-grid">' +
     card(esc(petLabel(k)) + ' <span class="dim">&middot; rank ' + rankOf(me.st) + ' &middot; rating ' + rating(me.st) + ' &middot; ' + me.sessions + ' sessions</span>', table, "adm-span2") +
-    card("Mood: " + moodName(m), mood) + luck + '</div>';
+    card("Mood: " + moodName(m), mood) + '</div>';
 }
 
 function water(p) {
@@ -221,7 +217,7 @@ function recordText(s) {
   if (s.role === "stat") return (Array.isArray(s.d) ? s.d.map((v, i) => v ? STATS[i] + " " + signed(v) : "").filter(Boolean).join(", ") : "") + " for " + pet;
   if (s.role === "reset") return "reset " + pet + "&rsquo;s training";
   if (s.role === "mood") return "set " + pet + "&rsquo;s mood to " + esc(moodName(Number(s.m) || 0));
-  if (s.role === "luck") return "set luck to " + Number(s.pts);
+  if (s.role === "luck") return "set luck to " + Number(s.pts) + " (luck is gone)";    /* old records (rev 1.65.x) */
   return esc(s.what || "changed something");
 }
 
@@ -268,11 +264,6 @@ async function act(b) {
     return saveRecord(q => adminAdjust(q, "stat", f, note), (q = p) => adjBlock(q, "stat", f), "The " + petLabel(statPet) + "'s stats changed.");
   }
   if (a === "mood") { const f = { pet: statPet, m: Number(val("mood")) }; return saveRecord(q => adminAdjust(q, "mood", f), (q = p) => adjBlock(q, "mood", f), "Mood set."); }
-  if (a === "luck") {
-    const f = { pts: num(val("luck")) };
-    if (String(val("luck")).trim() === "") { setMsg("Type a number.", false); return; }
-    return saveRecord(q => adminAdjust(q, "luck", f), (q = p) => adjBlock(q, "luck", f), name + "'s luck set to " + f.pts + ".");
-  }
   if (a === "reset") {
     const f = { pet: statPet };
     if (!(await ask("Reset the " + petLabel(statPet) + "'s training?", "Its stats go back to the species' values. Races, wins and tricks stay. Undo brings the training back.", "Reset"))) return;

@@ -1,5 +1,12 @@
 [
   {
+    "rev": "1.65.3",
+    "notes": [
+      "Luck is gone. Casino wins pay what the odds say, nothing extra.",
+      "Shells you already won with luck stay yours."
+    ]
+  },
+  {
     "rev": "1.65.2",
     "notes": [
       "The race table shows each pet's own rank. Crew and dragon aura show as a small +N beside its rating."

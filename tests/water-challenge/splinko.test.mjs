@@ -31,7 +31,7 @@ test("cups pay the multiplier, rounded to the nearest shell (rev 1.61.0 cups)", 
   assert.equal(shop.splinkoPay(4, 10), 250, "the most one drop can win");
 });
 
-test("the house keeps an edge before luck (rev 1.61.0: 85-95%)", () => {
+test("the house keeps an edge (rev 1.61.0: 85-95%)", () => {
   const ch = slotChances();
   for (const bet of C.SPLINKO_BETS) {
     const ev = ch.reduce((a, pr, slot) => a + pr * shop.splinkoPay(C.PLINKO_SLOTS[slot], bet), 0);

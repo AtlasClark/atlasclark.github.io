@@ -1,7 +1,7 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.65.2";
+export const REV         = "rev 1.65.3";
 export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
@@ -55,7 +55,7 @@ export const CHEST_POP = { days: 2 };
 export const SPLINKO_KIND   = "splinko";
 export const SPLINKO_BETS   = [2, 5, 10];
 export const SPLINKO_MULT   = [0.4, 1.2, 3, 6, 25];     /* rev 1.61.0 (user: house edge back, bigger cups past Common): about 87% / 92% / 92% back at
-                                                          2 / 5 / 10 before luck. Was 0.6, 1.4, 2.5, 4, 10 / centre 0.4 (~99%) */
+                                                          2 / 5 / 10. Was 0.6, 1.4, 2.5, 4, 10 / centre 0.4 (~99%) */
 export const SPLINKO_CENTRE = 0.2;
 export const splinkoMult = bin => bin === CHEST ? SPLINKO_CENTRE : (SPLINKO_MULT[bin] ?? 0);
 export const PLINKO_ROW_SECS = 0.26;
@@ -71,7 +71,7 @@ export const BANK = { kind: "bank", max: 9999, note: 80 };
 /* Admin adjustments (rev 1.65.0, user: one panel for every player value now that the data is in the cloud).
    "adj" spends in the player's own file (cost 0, by = the admin), rules in js/adjust.js:
    role stat {pet, d: [5 stat points]}, reset {pet} (training and race points before it stop counting),
-   mood {pet, m -2..2}, luck {pts}, undo {of: id of an adj or bank record}, log {what} (a direct edit:
+   mood {pet, m -2..2}, undo {of: id of an adj or bank record}, log {what} (a direct edit:
    pours, pets, goals, away days, colour, message). maxStat: the most one stat change may move. */
 export const ADMIN = { kind: "adj", note: 80, maxStat: 99 };
 export const TOSS = { kind: "toss", max: 25, perDay: 20, sides: ["shell", "pearl"], secs: 1.7 };
@@ -107,8 +107,8 @@ export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
                       base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], perPlayer: 6, drop: 5, statMax: 99, moodSpeed: 0.006,
                       xp: [30, 20, 14, 10, 8, 6], levelXp: 50, maxLevel: 50,
                       edge: 0.88, tokenEdge: 0.92, maxMult: 12, tokenMax: 8, oddsRuns: 400, fair: 0,
-                      /* rev 1.61.0 (user): back to the house edge, about 84% (shells) and 77% (tokens) back; luck (LUCK) lifts shell
-                         payouts. fair: a bet the payout cap pushes under this share of a fair payout is not offered (0 = off) */
+                      /* rev 1.61.0 (user): back to the house edge, about 84% (shells) and 77% (tokens) back.
+                         fair: a bet the payout cap pushes under this share of a fair payout is not offered (0 = off) */
                       countSecs: 3, endSecs: 2.5, rate: 1.35, laughSecs: 2.8,
                       form: 0.04, speedK: 0.009, react: [0.15, 0.25], ghosts: 3 };   /* rev 1.58.0: less luck, stats count more (was 0.1 / 0.006 / 0.1, 0.5) */     /* rate: the track plays this much faster than the race's clock */
 /* Training (rev 1.57.0): pets grow by training, not by racing. Races pay purses only.
@@ -220,10 +220,8 @@ export const TRADE = { kind: "trade", maxShells: 250, maxTokens: 25, perDay: 10 
    who and when is saved (a "gripe" spend, cost 0), for the Whiners block in the recaps. perDay: past it the
    shredder still runs but nothing more is counted. */
 export const GRIPE = { kind: "gripe", perDay: 25 };
-/* Luck (rev 1.61.0, js/luck.js): per player, counted from `since`. Each shell lost on house races (shells), shell
-   Plinko and 1v1 bets adds perShell point, each goal day perGoal; full at `full`. A win paying resetAt x the stake
-   or more spends it. At full luck a payout is worth boost more: races and 1v1 bets 84% -> ~105%, Plinko ~92% -> ~105%. */
-export const LUCK = { since: "2026-12-07", full: 100, perShell: 1, perGoal: 5, resetAt: 3, boost: { race: 0.25, splinko: 0.14, duel: 0.25 } };
+/* Luck (rev 1.61.0) was removed in rev 1.65.3 (user 2026-12-21: players held it near full and won hundreds of shells).
+   Past payouts keep the `won` they stored; old "luck" fields on spends and adj records are ignored. */
 export const LIVE_SUBDIR  = "_live";       /* drops shared with every open shop */
 export const LIVE_POLL_MS = 1000;
 export const LIVE_KEEP_MS = 120000;        /* drop files older than this are cleared */
@@ -272,7 +270,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/adjust.js", "js/admin.js", "js/adminui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/luck.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/duelchat.js", "js/trade.js", "js/tradeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/adjust.js", "js/admin.js", "js/adminui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/duelchat.js", "js/trade.js", "js/tradeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */

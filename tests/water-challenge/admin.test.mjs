@@ -1,4 +1,4 @@
-/* Admin view rules (rev 1.65.0): bank shards, stat / mood / luck / reset records, undo, and the
+/* Admin view rules (rev 1.65.0): bank shards, stat / mood / reset records, undo, and the
    direct edits (pours on past days re-count the streak, day goals, away days, pets). Fake people only. */
 
 import { test } from "node:test";
@@ -9,7 +9,7 @@ import { web, loadWeb } from "./lib/bridge.mjs";
 
 const JS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../tools/water-challenge/js/");
 const imp = f => import(pathToFileURL(path.join(JS, f)));
-const shop = await imp("shop.js"), race = await imp("race.js"), train = await imp("train.js"), luck = await imp("luck.js");
+const shop = await imp("shop.js"), race = await imp("race.js"), train = await imp("train.js");
 const util = await imp("util.js"), admin = await imp("admin.js"), adjust = await imp("adjust.js"), model = await imp("model.js");
 const { C } = web;
 
@@ -42,7 +42,7 @@ test("bank records carry shards, and an undo takes a gift back (never below zero
   assert.match(shop.undoBlock(p, one.id), /only/, "undoing a gift already taken back would go below zero");
 });
 
-test("stat points, mood, luck and a training reset; undo brings training back", async () => {
+test("stat points, mood and a training reset; undo brings training back", async () => {
   const p = await ada(), base = race.statsOf(p, 3).st.slice();
   const t = util.shiftKey(util.todayKey(), -2) + "T09:00:00";
   p.spends.push({ id: "tr1", at: t, kind: C.TRAIN.kind, cost: 0, pet: 3, stat: 1, e: 0, ok: true, gain: [0, 4, 0, 0, 0] });
@@ -55,9 +55,7 @@ test("stat points, mood, luck and a training reset; undo brings training back", 
   assert.equal(up[2], trained[2] + 5); assert.equal(up[4], trained[4] - 2);
   assert.ok(await shop.adminAdjust(p, "mood", { pet: 3, m: 2 }));
   assert.equal(train.moodOf(p, 3), 2);
-  assert.ok(await shop.adminAdjust(p, "luck", { pts: 40 }));
-  assert.equal(luck.luckOf(p).pts, 40);
-  assert.match(shop.adjBlock(p, "luck", { pts: 500 }), /0 to/);
+  assert.match(shop.adjBlock(p, "luck", { pts: 40 }), /Unknown/, "luck was removed (rev 1.65.3)");
   assert.ok(await shop.adminAdjust(p, "reset", { pet: 3 }));
   assert.deepEqual(race.statsOf(p, 3).st, base, "training and older admin points stop counting");
   const reset = p.spends.at(-1);

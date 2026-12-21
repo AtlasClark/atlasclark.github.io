@@ -13,7 +13,6 @@ import { statsOf, racesOn, makeField, makeClassField, raceOdds, runRace, racePay
 import { energyOf, rollSession, trainBlock, trickBlock, moodOf, treatsOn, sessionsOn, crewOk, crewBoost } from "./train.js";
 import { COSMETICS, SLOTS } from "./cosmetics.js";
 import { hats as petHats } from "./petdefs.js";
-import { luckPay, luckPct } from "./luck.js";
 import { live } from "./prices.js";
 import { draw as bjDraw, natural, closeHand } from "./blackjack.js";
 import { holdsDragon, hoardTotal } from "./dragon.js";
@@ -250,8 +249,8 @@ export async function splinkoPlay(p, bet, rnd = Math.random) {
   if (splinkoBlock(p, bet)) return null;
   const before = copy(p);
   const path = Array.from({ length: C.PLINKO_ROWS }, () => rnd() < 0.5 ? 0 : 1);
-  const slot = path.reduce((a, b) => a + b, 0), bin = C.PLINKO_SLOTS[slot], luck = luckPct(p), won = luckPay(p, splinkoPay(bin, bet), "splinko");
-  const s = spend(p, C.SPLINKO_KIND, 0, Object.assign({ bet, won, bin, slot }, luck ? { luck } : {}));
+  const slot = path.reduce((a, b) => a + b, 0), bin = C.PLINKO_SLOTS[slot], won = splinkoPay(bin, bet);
+  const s = spend(p, C.SPLINKO_KIND, 0, { bet, won, bin, slot });
   if (!(await saveOrUndo(p, before, null))) return null;
   return { id: s.id, at: Date.now(), name: p.name, color: p.color, kind: C.PET_NO_PET, bin, slot, path, shell: { bet, won } };
 }
@@ -346,11 +345,10 @@ export async function bankAdjust(p, tokens, shells, note = "", sh = []) {
 }
 
 /* ---- admin adjustments (rev 1.65.0; rules js/adjust.js, view js/adminui.js) --------------- */
-const ROLES = ["stat", "reset", "mood", "luck"];
+const ROLES = ["stat", "reset", "mood"];      /* luck removed (rev 1.65.3); old luck records are ignored */
 /* "" when an adj record of `role` with fields f may be saved for p, otherwise why not. */
 export function adjBlock(p, role, f) {
   if (!ROLES.includes(role)) return "Unknown change.";
-  if (role === "luck") return Number.isInteger(f.pts) && f.pts >= 0 && f.pts <= C.LUCK.full ? "" : "Luck runs 0 to " + C.LUCK.full + ".";
   const k = Number(f.pet);
   if (!has(p.pets, k) || !canRace(k)) return "Pick one of " + p.name + "'s racing pets.";
   if (role === "mood") return Number.isInteger(f.m) && f.m >= -2 && f.m <= 2 ? "" : "Pick a mood.";
@@ -365,7 +363,7 @@ export function adjBlock(p, role, f) {
 export async function adminAdjust(p, role, f, note = "") {
   if (adjBlock(p, role, f)) return null;
   const before = copy(p), text = cleanNote(note), extra = { role };
-  if (role === "luck") extra.pts = f.pts; else extra.pet = Number(f.pet);
+  extra.pet = Number(f.pet);
   if (role === "mood") extra.m = f.m;
   if (role === "stat") extra.d = f.d.slice();
   if (text) extra.note = text;
@@ -525,10 +523,9 @@ export function classBlock(p, k, cls, dist) {
 export async function racePlay(p, k, bet, seed = Math.floor(Math.random() * 4294967296)) {
   if (k !== C.RACE_HOUSE || !bet || raceBlock(p, k, bet)) return null;
   const before = copy(p), s = raceSetup(p, k), res = runRace(s.field, seed);
-  const shell = bet.cur !== "token", luck = shell ? luckPct(p) : 0;
-  const pay = shell ? luckPay(p, racePayFor(s, bet), "race") : racePayFor(s, bet), won = betHit(bet.type, res.place[bet.on]) ? pay : 0;   /* luck: shells only (rev 1.61.0) */
+  const pay = racePayFor(s, bet), won = betHit(bet.type, res.place[bet.on]) ? pay : 0;
   const sp = spend(p, C.RACE_KIND, bet.cur === "token" ? bet.stake : 0,
-    Object.assign({ pet: k, cur: bet.cur, bet: bet.stake, on: s.field[bet.on].kind, type: bet.type, won, place: res.place[bet.on], house: true }, luck ? { luck } : {}));
+    { pet: k, cur: bet.cur, bet: bet.stake, on: s.field[bet.on].kind, type: bet.type, won, place: res.place[bet.on], house: true });
   if (!(await saveOrUndo(p, before, null))) return null;
   return { id: sp.id, at: Date.now(), name: p.name, color: p.color, kind: k, seed, field: s.field, mine: s.mine, bet: Object.assign({}, bet),
            pay, won, place: 0, places: res.place, secs: res.secs, len: s.dist.len };
@@ -695,9 +692,9 @@ export function duelBetBlock(p, take, taker, on, stake, now = Date.now()) {
 }
 export async function duelBet(p, take, taker, on, stake) {
   if (duelBetBlock(p, take, taker, on, stake)) return null;
-  const pay = luckPay(p, duelPay(take, taker, on, stake), "duel"), winner = take.win ? 1 : 0, luck = luckPct(p);
-  const before = copy(p), sp = spend(p, C.DUEL.betKind, 0, Object.assign({ take: take.id, by: taker.name, on, of: on ? taker.name : String(take.from), pet: on ? Number(take.pet) : Number(take.vs),
-                                                            bet: stake, pay, won: on === winner ? pay : 0, ends: duelEnds(take) }, luck ? { luck } : {}));
+  const pay = duelPay(take, taker, on, stake), winner = take.win ? 1 : 0;
+  const before = copy(p), sp = spend(p, C.DUEL.betKind, 0, { take: take.id, by: taker.name, on, of: on ? taker.name : String(take.from), pet: on ? Number(take.pet) : Number(take.vs),
+                                                            bet: stake, pay, won: on === winner ? pay : 0, ends: duelEnds(take) });
   return (await saveOrUndo(p, before, null)) ? sp : null;
 }
 
