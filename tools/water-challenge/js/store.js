@@ -297,6 +297,8 @@ function mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll,
   for (const s of [...(p.spends || []), ...((disk && disk.spends) || [])]) {
     if (s && s.id && !spendSeen[s.id]) { spendSeen[s.id] = true; out.spends.push(s); }
   }
+  /* old game records become totals (compact.js); only a page that may write this file's spends makes new ones */
+  if (compactor) out.spends = compactor(out.spends, !cloud || cloud.isAdmin() || String(S.mine || "").toLowerCase() === String(p.name).toLowerCase());
   out.spends.sort((a, b) => String(a.at) < String(b.at) ? -1 : String(a.at) > String(b.at) ? 1 : 0);
   out.tokensSpent = tokenSpend(out.spends);
   out.rollLog = Object.assign({}, (disk && disk.rollLog) || {}, p.rollLog || {});
@@ -340,6 +342,10 @@ function mergeWithDisk(p, disk, removedIds, removedPets, revivedPets, clearRoll,
 /* A last check on the merged record before it is written (shop.js sets it): returns
    why the save must not go ahead, or "". It sees the disk's spends too, so two pages
    spending for one person at once can't both spend the same shard or token. */
+/* (spends, fold) -> spends: keeps the files small (compact.js, rev 1.66.0; shop.js sets it). */
+let compactor = null;
+export function setCompactor(fn) { compactor = fn; }
+
 let spendCheck = null;
 export function setSpendCheck(fn) { spendCheck = fn; }
 
@@ -521,6 +527,7 @@ export async function loadAll() {
       }
       if (o.rollWasNew === undefined) o.rollWasNew = false;
       if (!Array.isArray(o.spends)) o.spends = [];
+      if (compactor) o.spends = compactor(o.spends, false);
       if (!o.rollLog || typeof o.rollLog !== "object") o.rollLog = {};
       if (!o.graveLog || typeof o.graveLog !== "object") o.graveLog = {};
       if (!o.rerollDay) o.rerollDay = "";

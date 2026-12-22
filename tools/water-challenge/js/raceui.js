@@ -8,6 +8,7 @@
 import { holdsDragon } from "./dragon.js";
 import * as C from "./config.js";
 import { findParticipant, S } from "./model.js";
+import { initStake, showStake, keptStake } from "./stakes.js";
 import * as store from "./store.js";
 import { $, esc, has, prettyTime, spendsBy, todayKey, canvasEpoch } from "./util.js";
 import { raceSetup, raceBlock, racePlay, racePayFor, classBlock, classPlay, classOf, distOf, topClass, purseShare, purseFor, classLeft, duelsLeft, asksBy, asksFor, duelAskBlock, duelTakeBlock, duelAsk, duelDrop, duelPass, duelTake, duelField, duelsNow, duelRecord, hatOf, duelOdds, duelPay, duelBetBlock, duelBet, duelBetOf, duelBets, betsClose, duelLead } from "./shop.js";
@@ -34,12 +35,12 @@ let shown = null;      /* the last finished race, left on the track until "Next 
 let busy = false, cv = null, ctx = null, W = 0, H = 0, LH = 0;
 let MAIN = null, STAGE = null;   /* the two tracks: { cv, wrap, lanes } (Casino panel, live 1v1 overlay) */
 /* This browser's choices: the pet, what to stake, and (for the field named by key) who on. */
-const pick = { pet: -1, cur: "shell", stake: R.shellBets[1], on: -1, type: "win", key: "", who: "", cls: "", dist: "mile" };
+const pick = { pet: -1, cur: "shell", stake: C.STAKES[0], on: -1, type: "win", key: "", who: "", cls: "", dist: "mile" };
 try {
   const o = JSON.parse(localStorage.getItem(KEY)) || {};
   if (Number(o.pet) >= HOUSE) pick.pet = Number(o.pet);
   if (o.cur === "token") pick.cur = "token";
-  if (R.shellBets.includes(o.stake)) pick.stake = o.stake;
+  pick.stake = keptStake(o.stake, C.STAKE);
   if (C.DISTANCES.some(d => d.key === o.dist)) pick.dist = o.dist;
 } catch { }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ pet: pick.pet, cur: pick.cur, stake: pick.stake, dist: pick.dist })); } catch { } };
@@ -78,12 +79,12 @@ export function initCasino(h) {
     pick.on = Number(b.dataset.on); pick.type = b.dataset.type === "top3" ? "top3" : "win"; renderCasino();
   });
   $("raceBet").addEventListener("click", e => {
-    const c = e.target.closest("[data-cur]"), s = e.target.closest("[data-stake]");
-    if (run || shown || !(c || s)) return;
-    if (c) pick.cur = c.dataset.cur === "token" ? "token" : "shell"; else pick.stake = Number(s.dataset.stake);
+    const c = e.target.closest("[data-cur]");
+    if (run || shown || !c) return;
+    pick.cur = c.dataset.cur === "token" ? "token" : "shell";
     keep(); renderCasino();
   });
-  $("raceStakes").innerHTML = R.shellBets.map(b => '<button type="button" class="seg" data-stake="' + b + '">' + b + '</button>').join("");
+  initStake("raceStakes", C.STAKE, b => { if (run || shown) return; pick.stake = b; keep(); renderCasino(); });
   $("raceGo").addEventListener("click", go);
   window.addEventListener("resize", () => { if (ui.tab === "casino") paint(); if (duel) drawDuel(); });
   /* light / dark and the bought themes change the track's colours: draw it again when the
@@ -198,7 +199,7 @@ function renderRace(p) {
            : '<span class="rf-odds"><b>' + pct(setup.odds.win[i]) + '</b> &middot; ' + pct(setup.odds.top3[i]) + '</span>') + '</div>').join(""));
 
   for (const b of $("raceBet").querySelectorAll("[data-cur]")) { const on = b.dataset.cur === pick.cur; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.disabled = !!cur; }
-  for (const b of $("raceStakes").children) { const on = Number(b.dataset.stake) === pick.stake; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.disabled = !!cur; }
+  showStake("raceStakes", pick.stake, !!cur);
   $("raceStakes").hidden = token;
 
   const why = cur ? "" : house ? raceBlock(p, k, bet) : classBlock(p, k, cls.key, dist.key), on = setup.field[bet.on] || setup.field[Math.max(0, setup.mine)];
@@ -709,7 +710,7 @@ function renderBets(typing) {
   const html = '<p class="db-head"><b>Place your bets</b><span class="dim db-crowd">' + crowd + ' &middot; closes in ' + Math.ceil((betsClose(take) - now) / 1000) + ' s</span></p>' +
     '<div class="db-sides">' + side(0) + side(1) + '</div>' +
     '<div class="db-stake"><label for="betAmt">Shells</label><input id="betAmt" type="number" min="1" max="' + C.DUEL.betMax + '" step="1" inputmode="numeric" value="' + (stake || '') + '">' +
-    '<span class="seg-group">' + [5, 10, 25, C.DUEL.betMax].map(v => '<button type="button" class="seg' + (v === stake ? ' on' : '') + '" data-bamt="' + v + '">' + v + '</button>').join("") + '</span>' +
+    '<span class="seg-group">' + C.STAKES.map(v => '<button type="button" class="seg' + (v === stake ? ' on' : '') + '" data-bamt="' + v + '">' + v + '</button>').join("") + '</span>' +
     '<button type="button" class="btn primary small" data-act="bet"' + (betPick.on < 0 || why || betBusy ? ' disabled' : '') + '>' +
       (betPick.on < 0 ? 'Pick a pet' : 'Bet ' + (stake || 0) + ' &middot; pays ' + (duelPay(take, taker, betPick.on, stake) || 0)) + '</button></div>' +
     (why ? '<p class="dim db-why">' + esc(why) + '</p>' : '');

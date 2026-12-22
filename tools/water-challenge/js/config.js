@@ -1,8 +1,8 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.65.5";
-export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
+export const REV         = "rev 1.66.0";
+export const APP_VERSION = "web 1.66.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
 export const FORMAT_REV    = 22;
@@ -47,13 +47,19 @@ export const CHEST_CHANCE = 0.05;
    browser) for `days` after it. */
 export const CHEST_RAMP = { from: 20, per: 0.001, max: 0.25 };
 export const CHEST_POP = { days: 2 };
+/* Shell stakes (rev 1.66.0, user: players hold hundreds and thousands of shells): the quick stakes every game
+   offers, and what each game takes in its "other" box (js/stakes.js). Plinko, slots and house races keep an
+   edge at every stake. Blackjack pays back a little over 100% with good play, so its top stake is lower. */
+export const STAKES = [5, 10, 25, 100];
+export const STAKE = { min: 2, max: 250, step: 1 };
+export const BJ_STAKE = { min: 2, max: 100, step: 1 };
+export const SLOT_STAKE = { min: 5, max: 250, step: 5 };      /* a fifth on each line, in whole shells */
 /* Shell Plinko (rev 1.45.0): the same board, dropped with shells. The cup multiplies the
    stake: SPLINKO_MULT by rarity (Common .. ???), SPLINKO_CENTRE for the middle cup; the
    payout is rounded to the nearest shell (rev 1.56.0; it was rounded up). A "splinko" spend keeps { bet, won } and costs 0
    (so a page from before this rev counts nothing for it). How much comes back and
-   the most one drop can win (25 x 10 = 250 shells, 1 drop in 512) follow SPLINKO_MULT. */
+   the most one drop can win (25 x the stake, 1 drop in 512) follow SPLINKO_MULT. */
 export const SPLINKO_KIND   = "splinko";
-export const SPLINKO_BETS   = [2, 5, 10];
 export const SPLINKO_MULT   = [0.4, 1.2, 3, 6, 25];     /* rev 1.61.0 (user: house edge back, bigger cups past Common): about 87% / 92% / 92% back at
                                                           2 / 5 / 10. Was 0.6, 1.4, 2.5, 4, 10 / centre 0.4 (~99%) */
 export const SPLINKO_CENTRE = 0.2;
@@ -75,13 +81,25 @@ export const BANK = { kind: "bank", max: 9999, note: 80 };
    pours, pets, goals, away days, colour, message). maxStat: the most one stat change may move. */
 export const ADMIN = { kind: "adj", note: 80, maxStat: 99 };
 export const TOSS = { kind: "toss", max: 25, perDay: 20, sides: ["shell", "pearl"], secs: 1.7 };
-/* Blackjack (rev 1.52.0; rules js/blackjack.js, table js/bjui.js): shells 2 / 5 / 10, an endless deck, the dealer
+/* Blackjack (rev 1.52.0; rules js/blackjack.js, table js/bjui.js): shells (BJ_STAKE), an endless deck, the dealer
    stands on all 17s, blackjack pays 2 to 1 (rev 1.58.0; was 3 to 2 rounded down), five cards without a bust win
    (rev 1.58.0), double on the first two cards, no split or insurance. About 102% back with good play.
    "bj" spends cost 0: { role: "deal", bet } at the deal (the stake goes at once), then { role: "end", hand (the deal's
    id), bet (a double's extra stake, else 0), won, res, pc, dc } when it ends. A hand left unfinished loses its stake.
    perDay hands a day; step = seconds between the dealer's cards. */
-export const BJ = { kind: "bj", bets: [2, 5, 10], perDay: 20, step: 0.6 };
+export const BJ = { kind: "bj", perDay: 20, step: 0.6 };
+/* Pet slots (rev 1.66.0; rules js/slots.js, machine js/slotsui.js): three reels, three rows, five lines (each row and both
+   diagonals). A stake covers all five, a fifth of it on each. reel: each picture's pet (null = the wild, drawn as a
+   pearl), its stops out of 22 on every reel, and what three on a line pay (x that line's share). lines: the row (0 top)
+   on each reel. Comes to 92.6% back. A "slot" spend keeps { bet, won, r: [each reel's stop] } and costs 0.
+   perDay spins a day; secs = when each reel stops. */
+export const SLOT = { kind: "slot", perDay: 50, secs: [0.9, 1.35, 1.9],
+                      lines: [[1, 1, 1], [0, 0, 0], [2, 2, 2], [0, 1, 2], [2, 1, 0]],
+                      reel: [{ pet: 0, stops: 6, pay: 4 }, { pet: 7, stops: 5, pay: 6 }, { pet: 15, stops: 4, pay: 10 },
+                             { pet: 16, stops: 3, pay: 15 }, { pet: 21, stops: 2, pay: 25 }, { pet: null, stops: 2, pay: 75 }] };
+/* Old game records (rev 1.66.0, js/compact.js): plays more than `keep` days back become one total per game and
+   day; months that ended more than `month` days ago, one per game and month. */
+export const LOG = { keep: 2, month: 35 };
 /* Pet races (rev 1.46.0, js/race.js): your pet against five others; a stake on any racer,
    to win or to finish in the first three. A "race" spend keeps { pet, cur, bet, on, type,
    won, place, xp, d } (cost = the stake for tokens, 0 for shells, as shell Plinko).
@@ -103,7 +121,7 @@ export const STAT_TEXT = [
   "Keeps its speed late in the race. Counts most in a Long race, not at all in a Sprint.",
   "More and stronger bursts of speed.",
   "Fewer and shorter stumbles."];
-export const RACE = { lanes: 6, shellBets: [2, 5, 10], tokenBet: 1, track: 100,
+export const RACE = { lanes: 6, tokenBet: 1, track: 100,
                       base: [40, 44, 48, 53, 58, 58, 62], spread: 26, house: [230, 290], perPlayer: 6, drop: 5, statMax: 99, moodSpeed: 0.006,
                       xp: [30, 20, 14, 10, 8, 6], levelXp: 50, maxLevel: 50,
                       edge: 0.88, tokenEdge: 0.92, maxMult: 12, tokenMax: 8, oddsRuns: 400, fair: 0,
@@ -208,7 +226,7 @@ export const DUEL = { kind: "duel", lead: 7, endSecs: 6, perDay: 3,
                       /* rev 1.60.0: a betting window. A race accepted now starts betLead s after it is taken (it keeps
                          `lead` in its record; older ones start after `lead`); bets close betClose s before the start.
                          Anyone may back either pet at the booker's odds, 1..betMax shells (kind betKind). */
-                      betLead: 67, betClose: 7, betMax: 50, betKind: "duelbet",
+                      betLead: 67, betClose: 7, betMax: 100, betKind: "duelbet",
                       /* rev 1.64.0: race chat (js/duelchat.js), live only; the cloud Worker also caps a line at 80 */
                       chatMax: 80, chatGap: 1500 };
 /* Shells for a token (rev 1.60.0): a "swap" spend { shells, tokens: 1 } in the player's own file. */
@@ -270,7 +288,7 @@ export const MOVED_FILE       = "_moved.json";
    past the browser cache before reloading, so old and new modules never mix. */
 export const SITE_FILES = ["./", "app.css",
   "js/app.js", "js/art.js", "js/bottle.js", "js/cloud.js", "js/cloudui.js", "js/config.js", "js/glass.js", "js/guard.js", "js/hatui.js", "js/prices.js", "js/live.js", "js/model.js", "js/msg.js", "js/hydration.js", "js/hydfx.js", "js/themefx.js", "js/monster.js", "js/monsterfx.js", "js/cosmetics.js", "js/styleart.js", "js/styleui.js", "js/pen1art.js", "js/pen2art.js", "js/pen3art.js", "js/propart.js", "js/petdefs.js",
-  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/adjust.js", "js/admin.js", "js/adminui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/duelchat.js", "js/trade.js", "js/tradeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
+  "js/pets.js", "js/plinko.js", "js/race.js", "js/raceui.js", "js/train.js", "js/trainui.js", "js/tour.js", "js/adjust.js", "js/admin.js", "js/adminui.js", "js/radial.js", "js/reveal.js", "js/shop.js", "js/shopui.js", "js/store.js", "js/blackjack.js", "js/bjui.js", "js/slots.js", "js/slotsui.js", "js/stakes.js", "js/compact.js", "js/dragon.js", "js/dither.js", "js/pile.js", "js/market.js", "js/marketui.js", "js/housepot.js", "js/chestpop.js", "js/gripeui.js", "js/pingui.js", "js/duelchat.js", "js/trade.js", "js/tradeui.js", "js/ui.js", "js/util.js", "pets/pets.json", "changes.json"];
 export const VERSION_CHECK_MS = 300000;
 
 /* ---- goals (fallbacks; live values come from _settings.json) ---- */

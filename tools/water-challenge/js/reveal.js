@@ -20,9 +20,11 @@ export const raceDone = new Set();               /* race and toss ids shown to t
 export const TOSS_HOLD_MS = 6000;
 /* A blackjack hand's end (rev 1.52.0) waits for the dealer's cards to be shown here. */
 export const BJ_HOLD_MS = 12000;
+/* A slots spin (rev 1.66.0) waits for its reels. */
+export const SLOT_HOLD_MS = 5000;
 export function racesHeld(p, now = Date.now()) {
   const cut = localStamp(new Date(now - RACE_HOLD_MS - 60000)), out = [];     /* stamps before this are past any hold: no date to parse */
-  for (const [kind, hold] of [[C.RACE_KIND, RACE_HOLD_MS], [C.TOSS.kind, TOSS_HOLD_MS], [C.BJ.kind, BJ_HOLD_MS]]) {
+  for (const [kind, hold] of [[C.RACE_KIND, RACE_HOLD_MS], [C.TOSS.kind, TOSS_HOLD_MS], [C.BJ.kind, BJ_HOLD_MS], [C.SLOT.kind, SLOT_HOLD_MS]]) {
     const list = spendsBy(p, kind);
     for (let i = list.length - 1; i >= 0; i--) {                               /* newest first; stop at the first old one */
       const s = list[i];

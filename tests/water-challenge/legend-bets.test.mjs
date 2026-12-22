@@ -57,7 +57,7 @@ test("1v1 bets: the booker's odds, one bet a race, closed after the window, won 
   ben.spends.push(take); model.dataChanged();
   const odds = shop.duelOdds(take, ben);
   assert.ok(odds[0] > 0.55 && Math.abs(odds[0] + odds[1] - 1) < 1e-9, "the stronger pet is the favourite: " + odds);
-  assert.equal(shop.duelBetBlock(cy, take, ben, 1, 51), "Bet 1 to " + C.DUEL.betMax + " shells.");
+  assert.equal(shop.duelBetBlock(cy, take, ben, 1, C.DUEL.betMax + 1), "Bet 1 to " + C.DUEL.betMax + " shells.");
   assert.equal(shop.duelBetBlock(cy, take, ben, 1, 0), "Bet 1 to " + C.DUEL.betMax + " shells.");
   const pay = shop.duelPay(take, ben, 1, 10);
   assert.ok(pay > 20, "the outsider pays more than double: " + pay);

@@ -59,7 +59,7 @@ test("payouts: blackjack 2 to 1, five cards win, a win doubles the stake, a push
 test("a deal takes the stake at once; stand saves the result; a double takes the stake again", async () => {
   const p = await player();
   assert.equal(shop.shellBalance(p), 40);
-  assert.equal(shop.bjBlock(p, 3), "Pick 2, 5, 10 shells.");
+  assert.equal(shop.bjBlock(p, 101), "Stake 2 to 100 shells.");
   const h = await shop.bjDeal(p, 5, deck(K, card(9), card(10), card(7)));      /* you 19, dealer 17 */
   assert.ok(h && !h.end);
   assert.equal(shop.shellBalance(p), 35, "the stake is gone at the deal");

@@ -1,5 +1,13 @@
 [
   {
+    "rev": "1.66.0",
+    "notes": [
+      "Pet slots have opened in the casino: match three across any row or diagonal. Wilds count as any pet.",
+      "Bet 100 shells, or type your own amount, in every shell game.",
+      "Old casino plays are now kept as daily totals, so the page has less to load. Your balances and records stay the same."
+    ]
+  },
+  {
     "rev": "1.65.5",
     "notes": [
       "Christmas goal glasses swirl with red and white candy-cane stripes."

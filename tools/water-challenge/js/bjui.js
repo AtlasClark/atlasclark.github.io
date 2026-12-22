@@ -10,13 +10,14 @@ import { bjBlock, bjDeal, bjFinish, bjHandsOn, shellBalance } from "./shop.js";
 import { total, draw, charlie, RANKS, SUITS, rankOf, suitOf } from "./blackjack.js";
 import { shownShells, raceDone, hiddenIds } from "./reveal.js";
 import { shopFor } from "./shopui.js";
+import { initStake, showStake, keptStake } from "./stakes.js";
 import { render, setHtml } from "./ui.js";
 import { $, esc, prettyTime, todayKey, spendsBy } from "./util.js";
 
 let hooks = null;                  /* { settle, guard, finishGuard } from app.js */
 const KEY = "awc-bj";
-let bet = C.BJ.bets[1];
-try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; if (C.BJ.bets.includes(o.bet)) bet = o.bet; } catch { }
+let bet = C.STAKES[0];
+try { const o = JSON.parse(localStorage.getItem(KEY)) || {}; bet = keptStake(o.bet, C.BJ_STAKE); } catch { }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify({ bet })); } catch { } };
 
 /* The hand on the table: { id, bet, p, d, dbl, end } (shop.js) plus what is shown:
@@ -27,12 +28,7 @@ const RES = { bj: "Blackjack!", five: "Five cards, you win", win: "You win", pus
 
 export function initBJ(h) {
   hooks = h;
-  $("bjStakes").innerHTML = C.BJ.bets.map(b => '<button type="button" class="seg" data-bet="' + b + '">' + b + '</button>').join("");
-  $("bjStakes").addEventListener("click", e => {
-    const b = e.target.closest("[data-bet]");
-    if (!b || live()) return;
-    bet = Number(b.dataset.bet); keep(); renderBJ();
-  });
+  initStake("bjStakes", C.BJ_STAKE, b => { if (!live()) { bet = b; keep(); renderBJ(); } });
   $("bjActs").addEventListener("click", e => {
     const b = e.target.closest("[data-bj]");
     if (!b || b.disabled) return;
@@ -49,7 +45,7 @@ const fresh = p => findParticipant(p.name) || p;
 export function renderBJ() {
   const p = shopFor();
   if (!p) return;
-  for (const b of $("bjStakes").children) { const on = Number(b.dataset.bet) === bet; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); b.disabled = !!live(); }
+  showStake("bjStakes", bet, !!live());
   const play = hand && hand.phase === "play", block = bjBlock(p, bet);
   const btn = k => $("bjActs").querySelector('[data-bj="' + k + '"]');
   btn("deal").hidden = !!live(); btn("deal").disabled = !!block;

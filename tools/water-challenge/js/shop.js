@@ -6,7 +6,10 @@
 
 import * as C from "./config.js";
 import { S, tokensEarned, capBonus, dayWinners, findParticipant } from "./model.js";
-import { saveParticipant, petKindFor, setSpendCheck } from "./store.js";
+import { saveParticipant, petKindFor, setSpendCheck, setCompactor } from "./store.js";
+import { compact, isSum, plays } from "./compact.js";
+import { spin, spinWin, slotPays } from "./slots.js";
+import { stakeBlock } from "./stakes.js";
 import { has, todayKey, localStamp, shiftKey, parseKey, aAn, spendsBy } from "./util.js";
 import { applyRoll, dayRng, grantReward, isGrave, petLabel, petBinIndex, penOf, binsFor, rollPen, pen2Open, pen3Open, pen3Earned, PEN3_CLOSED, hueOf } from "./pets.js";
 import { statsOf, racesOn, makeField, makeClassField, raceOdds, runRace, racePay, betHit, rng, canRace, rating, setPeople, setDataVer } from "./race.js";
@@ -27,6 +30,7 @@ const isShard = s => C.SHARD_KINDS.includes(s.kind);
 const isSplinko = s => s.kind === C.SPLINKO_KIND;
 const isToss = s => s.kind === C.TOSS.kind;
 const isBJ = s => s.kind === C.BJ.kind;
+const isSlot = s => s.kind === C.SLOT.kind;                           /* rev 1.66.0 */
 const isDuelBet = s => s.kind === C.DUEL.betKind;                    /* rev 1.60.0 */
 const isSwap = s => s.kind === C.SWAP.kind;
 const isTrade = s => s.kind === C.TRADE.kind;                         /* rev 1.64.0 */
@@ -34,10 +38,10 @@ const isTrade = s => s.kind === C.TRADE.kind;                         /* rev 1.6
    page older than 1.57.0 counts nothing for them. */
 const TRAIN_KINDS = [C.TRAIN.kind, C.TRAIN.treatKind, C.TRAIN.crewKind, C.TRICK_KIND];
 const isTrainy = s => TRAIN_KINDS.includes(s.kind);
-const notTokens = s => isShell(s) || isShard(s) || isSplinko(s) || isToss(s) || isBJ(s) || isTrainy(s) || isDuelBet(s) || isSwap(s) || isTrade(s);
+const notTokens = s => isShell(s) || isShard(s) || isSplinko(s) || isToss(s) || isBJ(s) || isSlot(s) || isTrainy(s) || isDuelBet(s) || isSwap(s) || isTrade(s);
 const isRace = s => s.kind === C.RACE_KIND;
 /* Games staked in shells, whose spend keeps { bet, won } and costs 0. */
-const shellGame = s => isSplinko(s) || isToss(s) || isBJ(s) || isDuelBet(s) || (isRace(s) && s.cur === "shell");
+const shellGame = s => isSplinko(s) || isToss(s) || isBJ(s) || isSlot(s) || isDuelBet(s) || (isRace(s) && s.cur === "shell");
 const raceWon = (p, cur) => spendsBy(p, C.RACE_KIND).reduce((a, s) => a + (s.cur === cur ? Number(s.won) || 0 : 0), 0);
 export const spentTotal = p => (p.spends || []).reduce((a, s) => a + (notTokens(s) ? 0 : Number(s.cost) || 0), 0);
 export const chestWinnings = p => (p.spends || []).reduce((a, s) => a + (s.chest ? Number(s.chest.won) || 0 : 0), 0);
@@ -103,9 +107,10 @@ async function saveOrUndo(p, before, ...args) {
 setPeople(() => S.participants);
 setDataVer(() => S.dataVer);                           /* race.js keeps stats until the data changes (rev 1.62.1) */                       /* race.js reads 1v1 wins kept in other files */
 
+setCompactor((list, fold) => compact(list, { fold, today: todayKey(), tierOf }));
 setSpendCheck((m, disk) => {
   const old = new Set(((disk && disk.spends) || []).map(s => s.id));
-  const added = (m.spends || []).filter(s => s && !old.has(s.id));
+  const added = (m.spends || []).filter(s => s && !old.has(s.id) && !isSum(s));   /* a total is made of plays already paid */
   if (!added.length) return "";
   const n = shards(m);
   for (const s of added) {
@@ -135,6 +140,7 @@ setSpendCheck((m, disk) => {
     for (const s of added) if (isTrade(s) && (s.role === "gift" || s.role === "offer") && sentOn(m, String(s.at).slice(0, 10)) > C.TRADE.perDay) return "no trades left today";
   }
   for (const s of added) if (isToss(s) && tossesOn(m, String(s.at).slice(0, 10)) > C.TOSS.perDay) return "no tosses left today";
+  for (const s of added) if (isSlot(s) && spinsOn(m, String(s.at).slice(0, 10)) > C.SLOT.perDay) return "no spins left today";
   for (const s of added) if (isDuelBet(s) && spendsBy(m, C.DUEL.betKind).filter(x => x.take === s.take).length > 1) return "one bet a race";
   for (const s of added) if (isBJ(s) && s.role === "deal" && bjHandsOn(m, String(s.at).slice(0, 10)) > C.BJ.perDay) return "no hands left today";
   return "";
@@ -240,7 +246,7 @@ export async function plinkoPlay(p) {
 /* What a cup pays on a stake: the multiplier, rounded up to whole shells. */
 export const splinkoPay = (bin, bet) => Math.round(bet * C.splinkoMult(bin) + 1e-9);   /* to the nearest shell (rev 1.56.0; was rounded up) */
 export function splinkoBlock(p, bet) {
-  if (!C.SPLINKO_BETS.includes(bet)) return "Pick " + C.SPLINKO_BETS.join(", ") + " shells.";
+  if (stakeBlock(bet, C.STAKE)) return stakeBlock(bet, C.STAKE);
   if (shellBalance(p) < bet) return "Needs " + bet + " shells.";
   return "";
 }
@@ -276,7 +282,7 @@ export async function tossPlay(p, bet, call, rnd = Math.random) {
 /* Hands dealt to p on a day. */
 export const bjHandsOn = (p, day = todayKey()) => spendsBy(p, C.BJ.kind).reduce((a, s) => a + (s.role === "deal" && String(s.at).slice(0, 10) === day ? 1 : 0), 0);
 export function bjBlock(p, bet) {
-  if (!C.BJ.bets.includes(bet)) return "Pick " + C.BJ.bets.join(", ") + " shells.";
+  if (stakeBlock(bet, C.BJ_STAKE)) return stakeBlock(bet, C.BJ_STAKE);
   if (bjHandsOn(p) >= C.BJ.perDay) return "That's " + C.BJ.perDay + " hands today. Back tomorrow.";
   if (shellBalance(p) < bet) return "Needs " + bet + " shells.";
   return "";
@@ -310,6 +316,25 @@ export async function bjFinish(p, hand, how, rnd = Math.random) {
 }
 export const bjWon = p => spendsBy(p, C.BJ.kind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 export const tossWon = p => spendsBy(p, C.TOSS.kind).reduce((a, s) => a + (Number(s.won) || 0), 0);
+
+/* ---- pet slots (rev 1.66.0, rules in slots.js) ------------------------------------- */
+/* p's spins on a day. */
+export const spinsOn = (p, day = todayKey()) => spendsBy(p, C.SLOT.kind).reduce((a, s) => a + (String(s.at).slice(0, 10) === day ? plays(s) : 0), 0);
+export function slotBlock(p, bet) {
+  if (stakeBlock(bet, C.SLOT_STAKE)) return stakeBlock(bet, C.SLOT_STAKE);
+  if (spinsOn(p) >= C.SLOT.perDay) return "That's " + C.SLOT.perDay + " spins today. Back tomorrow.";
+  if (shellBalance(p) < bet) return "Needs " + bet + " shells.";
+  return "";
+}
+/* Takes the stake and pays the lines now; the reels only show it. */
+export async function slotPlay(p, bet, rnd = Math.random) {
+  if (slotBlock(p, bet)) return null;
+  const before = copy(p), stops = spin(rnd), win = spinWin(stops), won = slotPays(bet, win);
+  const s = spend(p, C.SLOT.kind, 0, { bet, won, r: stops });
+  if (!(await saveOrUndo(p, before, null))) return null;
+  return { id: s.id, bet, won, stops, win };
+}
+export const slotWon = p => spendsBy(p, C.SLOT.kind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 
 /* ---- player banks (rev 1.58.0, admins only; js/bankui.js) ---------------------------- */
 /* What admins have given (or taken, below zero) to p: { tokens, shells, shards: [per rarity] }. An undone record counts nothing. */
@@ -500,7 +525,8 @@ export function raceBlock(p, k, bet) {
   if (k !== C.RACE_HOUSE) return classBlock(p, k, "", "");
   if (!bet) return "";
   const token = bet.cur === "token";
-  if (token ? bet.stake !== C.RACE.tokenBet : !C.RACE.shellBets.includes(bet.stake)) return "Pick a stake.";
+  if (token && bet.stake !== C.RACE.tokenBet) return "Pick a stake.";
+  if (!token && stakeBlock(bet.stake, C.STAKE)) return stakeBlock(bet.stake, C.STAKE);
   const s = raceSetup(p, k);
   if (!(bet.on >= 0 && bet.on < s.field.length) || !["win", "top3"].includes(bet.type)) return "Pick a racer.";
   if (!racePayFor(s, bet)) return "No payout on that one.";
@@ -699,12 +725,12 @@ export async function duelBet(p, take, taker, on, stake) {
 }
 
 /* ---- the complaints box (rev 1.62.0): who complained, never what ---------------------- */
-export const gripesOn = (p, key) => spendsBy(p, C.GRIPE.kind).filter(s => String(s.at).slice(0, 10) === key).length;
+export const gripesOn = (p, key) => spendsBy(p, C.GRIPE.kind).reduce((a, s) => a + (String(s.at).slice(0, 10) === key ? plays(s) : 0), 0);
 /* Complaints per person over days from..to (inclusive): [{ p, n }], most first. */
 export function whiners(from, to = from) {
   const out = [];
   for (const p of S.participants) {
-    const n = spendsBy(p, C.GRIPE.kind).filter(s => { const d = String(s.at).slice(0, 10); return d >= from && d <= to; }).length;
+    const n = spendsBy(p, C.GRIPE.kind).reduce((a, s) => { const d = String(s.at).slice(0, 10); return a + (d >= from && d <= to ? plays(s) : 0); }, 0);
     if (n) out.push({ p, n });
   }
   return out.sort((a, b) => b.n - a.n || (a.p.name < b.p.name ? -1 : 1));
@@ -826,6 +852,10 @@ export function shards(p, skip = {}) {
   }
   for (const s of p.spends || []) {
     const t = Number(s.tier);
+    if (isSum(s)) {                                                                       /* repeats and combines of a past day (rev 1.66.0) */
+      if (Array.isArray(s.tiers)) s.tiers.forEach((v, i) => { if (s.kind === "plinko") n[i] += v; else if (i + 1 < n.length) { n[i] -= C.SHARD_FUSE * v; n[i + 1] += v; } });
+      continue;
+    }
     if (s.kind === "plinko" && !s.chest && !s.fresh && Number(s.pet) >= 0 && !(skip.ids && skip.ids.has(s.id))) {
       const u = tierOf(Number(s.pet));
       if (u >= 0) n[u]++;
@@ -901,18 +931,21 @@ export function shopDay(p, key) {
   const d = { drops: 0, spent: 0, fresh: [], revived: [], repeats: 0, empty: 0, chestIn: 0, chestWon: 0, buys: [], picks: [], fuses: [], rerolls: [], style: [], sDrops: 0, sBet: 0, sWon: 0, races: [] };
   for (const s of spendsOn(p, key)) {
     if (!notTokens(s)) d.spent += Number(s.cost) || 0;
-    if (s.kind === "plinko") {
+    if (s.kind === "plinko" && isSum(s)) {
+      d.drops += plays(s); d.empty += Number(s.empty) || 0; d.chestIn += Number((s.chest || {}).add) || 0;
+      d.repeats += (s.tiers || []).reduce((a, v) => a + v, 0);
+    } else if (s.kind === "plinko") {
       d.drops++;
       if (s.chest) { d.chestIn += Number(s.chest.add) || 0; d.chestWon += Number(s.chest.won) || 0; }
       else if (!(Number(s.pet) >= 0)) d.empty++;
       else if (s.revived) d.revived.push(Number(s.pet));
       else if (s.fresh) d.fresh.push(Number(s.pet));
       else d.repeats++;
-    } else if (isSplinko(s)) { d.sDrops++; d.sBet += Number(s.bet) || 0; d.sWon += Number(s.won) || 0; }
+    } else if (isSplinko(s)) { d.sDrops += plays(s); d.sBet += Number(s.bet) || 0; d.sWon += Number(s.won) || 0; }
     else if (isRace(s)) d.races.push(s);
     else if (s.kind === "buy") d.buys.push(s);
     else if (s.kind === "shard") d.picks.push(s);
-    else if (s.kind === "fuse") d.fuses.push(s);
+    else if (s.kind === "fuse") for (let i = plays(s); i > 0; i--) d.fuses.push(s);
     else if (s.kind === "reroll") d.rerolls.push(s);
     else if (s.kind === "cosmetic" || s.kind === "paint") d.style.push(s);
   }
@@ -995,51 +1028,59 @@ export function petRanking(day) {
    back, and the biggest single payouts: bestShell / bestToken { won, day }. */
 export function casinoOn(p, key = "") {
   const on = s => !key || String(s.at).slice(0, 10) === key;
-  const c = { races: 0, raceWins: 0, house: 0, drops: 0, tosses: 0, tossWins: 0, hands: 0, handWins: 0, duelWins: 0, duelLosses: 0, shellIn: 0, shellBack: 0, tokenIn: 0, tokenBack: 0, bestShell: null, bestToken: null };
+  const c = { races: 0, raceWins: 0, house: 0, drops: 0, tosses: 0, tossWins: 0, hands: 0, handWins: 0, spins: 0, spinWins: 0, duelWins: 0, duelLosses: 0, shellIn: 0, shellBack: 0, tokenIn: 0, tokenBack: 0, bestShell: null, bestToken: null };
+  const topOf = (s, cur) => isSum(s) ? top(Number(s.best) || 0, cur, s.bestAt) : top(Number(s.won) || 0, cur, s.at);   /* a past day's total keeps its best (rev 1.66.0) */
   const top = (won, cur, at) => { const k = cur === "token" ? "bestToken" : "bestShell"; if (won > 0 && (!c[k] || won > c[k].won)) c[k] = { won, day: String(at).slice(0, 10) }; };
   for (const s of spendsBy(p, C.RACE_KIND)) {
     if (!on(s)) continue;
     const bet = Number(s.bet) || 0, won = Number(s.won) || 0;
-    if (s.house) c.house++; else { c.races++; if (Number(s.place) === 1) c.raceWins++; }
+    if (s.house) c.house += plays(s); else { c.races++; if (Number(s.place) === 1) c.raceWins++; }
     if (s.cur === "token") { c.tokenIn += bet; c.tokenBack += won; } else { c.shellIn += bet; c.shellBack += won; }
-    top(won, s.cur === "token" ? "token" : "shell", s.at);
+    topOf(s, s.cur === "token" ? "token" : "shell");
   }
   for (const s of spendsBy(p, C.DUEL.betKind)) {                       /* 1v1 bets (rev 1.60.0) */
     if (!on(s)) continue;
     c.shellIn += Number(s.bet) || 0; c.shellBack += Number(s.won) || 0;
-    top(Number(s.won) || 0, "shell", s.at);
+    topOf(s, "shell");
   }
   for (const s of spendsBy(p, C.SPLINKO_KIND)) {
     if (!on(s)) continue;
-    c.drops++; c.shellIn += Number(s.bet) || 0; c.shellBack += Number(s.won) || 0;
-    top(Number(s.won) || 0, "shell", s.at);
+    c.drops += plays(s); c.shellIn += Number(s.bet) || 0; c.shellBack += Number(s.won) || 0;
+    topOf(s, "shell");
   }
   for (const s of spendsBy(p, C.TOSS.kind)) {
     if (!on(s)) continue;
     const won = Number(s.won) || 0;
-    c.tosses++; if (won) c.tossWins++;
+    c.tosses += plays(s); c.tossWins += isSum(s) ? Number(s.wins) || 0 : won ? 1 : 0;
     c.shellIn += Number(s.bet) || 0; c.shellBack += won;
-    top(won, "shell", s.at);
+    topOf(s, "shell");
   }
   for (const s of spendsBy(p, C.BJ.kind)) {
     if (!on(s)) continue;
     const won = Number(s.won) || 0;
-    if (s.role === "deal") c.hands++;
+    if (isSum(s)) { c.hands += plays(s); c.handWins += Number(s.wins) || 0; }
+    else if (s.role === "deal") c.hands++;
     else if (s.res === "bj" || s.res === "win" || s.res === "five") c.handWins++;
     c.shellIn += Number(s.bet) || 0; c.shellBack += won;
-    top(won, "shell", s.at);
+    topOf(s, "shell");
+  }
+  for (const s of spendsBy(p, C.SLOT.kind)) {                           /* pet slots (rev 1.66.0) */
+    if (!on(s)) continue;
+    c.spins += plays(s); c.spinWins += isSum(s) ? Number(s.wins) || 0 : Number(s.won) > Number(s.bet) ? 1 : 0;
+    c.shellIn += Number(s.bet) || 0; c.shellBack += Number(s.won) || 0;
+    topOf(s, "shell");
   }
   for (const q of S.participants) for (const s of spendsBy(q, C.DUEL.kind)) {
     if (s.role !== "take" || !on(s)) continue;
     if (q.name === p.name) { if (s.win) c.duelWins++; else c.duelLosses++; }
     else if (s.from === p.name) { if (s.win) c.duelLosses++; else c.duelWins++; }
   }
-  c.any = c.races + c.house + c.drops + c.tosses + c.hands + c.duelWins + c.duelLosses > 0;
+  c.any = c.races + c.house + c.drops + c.tosses + c.hands + c.spins + c.duelWins + c.duelLosses > 0;
   return c;
 }
 /* Adds casino tallies b into a. */
 export function addCasino(a, b) {
-  for (const k of ["races", "raceWins", "house", "drops", "tosses", "tossWins", "hands", "handWins", "duelWins", "duelLosses", "shellIn", "shellBack", "tokenIn", "tokenBack"]) a[k] += b[k];
+  for (const k of ["races", "raceWins", "house", "drops", "tosses", "tossWins", "hands", "handWins", "spins", "spinWins", "duelWins", "duelLosses", "shellIn", "shellBack", "tokenIn", "tokenBack"]) a[k] += b[k];
   for (const k of ["bestShell", "bestToken"]) if (b[k] && (!a[k] || b[k].won > a[k].won)) a[k] = b[k];
   a.any = a.any || b.any;
   return a;
@@ -1132,7 +1173,7 @@ function runs(p) {
   return out;
 }
 export const shellAward = run => Math.min(C.SHELL_MAX, Math.max(1, run));
-export const shellsEarned = kept("shells", p => Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + raceWon(p, "shell") + duelBetWon(p) + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells + tradeFlow(p).shells);
+export const shellsEarned = kept("shells", p => Object.values(runs(p)).reduce((a, r) => a + shellAward(r), 0) + hydrationEarned(p).shells + monsterEarned(p).shells + winShells(p) + splinkoWon(p) + tossWon(p) + bjWon(p) + slotWon(p) + raceWon(p, "shell") + duelBetWon(p) + hoardTotal(p).shells + stockBack(p) + kickbacksOf(p) + bankOf(p).shells + tradeFlow(p).shells);
 /* Shells won on 1v1 bets (rev 1.60.0; stakes are in shellsSpent). */
 export const duelBetWon = p => spendsBy(p, C.DUEL.betKind).reduce((a, s) => a + (Number(s.won) || 0), 0);
 /* Shells won back on shell Plinko (the stakes are in shellsSpent). */

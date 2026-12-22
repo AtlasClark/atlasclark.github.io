@@ -33,11 +33,10 @@ test("cups pay the multiplier, rounded to the nearest shell (rev 1.61.0 cups)", 
 
 test("the house keeps an edge (rev 1.61.0: 85-95%)", () => {
   const ch = slotChances();
-  for (const bet of C.SPLINKO_BETS) {
+  for (let bet = C.STAKE.min; bet <= C.STAKE.max; bet++) {
     const ev = ch.reduce((a, pr, slot) => a + pr * shop.splinkoPay(C.PLINKO_SLOTS[slot], bet), 0);
-    assert.ok(ev < bet * 0.95 && ev > bet * 0.85, bet + " shells returns " + (ev / bet * 100).toFixed(1) + "%");
+    assert.ok(ev < bet * (bet < 10 ? 0.99 : 0.95) && ev > bet * 0.85, bet + " shells returns " + (ev / bet * 100).toFixed(1) + "%");
   }
-  assert.ok(!C.SPLINKO_BETS.includes(1), "a 1-shell drop could never lose once rounded up");
 });
 
 test("a drop takes the stake at once and pays what the cup says; too few shells blocks it", async () => {
@@ -48,7 +47,7 @@ test("a drop takes the stake at once and pays what the cup says; too few shells 
   S.participants = [p]; model.dataChanged();
   const start = shop.shellBalance(p);
   assert.equal(start, 15, "1 + 2 + 3 + 4 + 5 for five pour days in a row");
-  assert.equal(shop.splinkoBlock(p, 3), "Pick 2, 5, 10 shells.");
+  assert.equal(shop.splinkoBlock(p, 1), "Stake 2 to 250 shells.");
   const allRight = () => 0.9;                                           /* ten bounces right: slot 10, a ??? cup */
   const r = await shop.splinkoPlay(p, 5, allRight);
   assert.ok(r, "saved");

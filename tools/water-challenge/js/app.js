@@ -28,6 +28,7 @@ import { initPings, checkPings, initMentionList } from "./pingui.js";
 import { checkTrades } from "./tradeui.js";
 import { initTrain, renderTrain, trainTabChanged } from "./trainui.js";
 import { initBJ, renderBJ } from "./bjui.js";
+import { initSlots, renderSlots } from "./slotsui.js";
 import { shellsEarned, earnedTotal } from "./shop.js";
 import { isHydrationDay } from "./hydration.js";
 import { goalWave } from "./hydfx.js";
@@ -806,7 +807,7 @@ function wire() {
   $("adminBtn").onclick = () => tab(ui.tab === "admin" ? "today" : "admin");
   uiHooks.renderAdmin = renderAdmin;
   uiHooks.renderShop = renderShop;
-  uiHooks.renderCasino = () => { renderPlinko(); renderCasino(); renderBJ(); };
+  uiHooks.renderCasino = () => { renderPlinko(); renderCasino(); renderSlots(); renderBJ(); };
   uiHooks.renderMarket = renderMarket;
   uiHooks.tape = renderTape;
   uiHooks.chest = checkChestWins;
@@ -823,6 +824,7 @@ function wire() {
   closeAtList = initMentionList($("msgText"), $("msgAt"), msgCount);
   initMarket({ settle, guard: shopGuard, whoAmI: () => askIdentity(false), openTab: () => { tab("market"); scrollTo({ top: 0 }); } });
   initTrain({ settle, guard: shopGuard, askConfirm, whoAmI: () => askIdentity(false) });
+  initSlots({ settle, guard: shopGuard });
   initBJ({ settle, guard: shopGuard, finishGuard: guard });
   $("cog").onclick = () => $("settingsPanel").hidden ? openSettings() : closeSettings();
   $("priceReset").onclick = () => { for (const i of document.querySelectorAll("#priceList [data-price]")) i.value = ""; setMsg("Usual prices back in the boxes. Save to keep them.", true); };

@@ -396,6 +396,7 @@
         <p id="housePot" class="purse-note house-pot"></p>
       </div>
       <div id="casinoGrid" class="casino-grid">
+        <div class="casino-side">
         <div class="panel casino-race">
           <div class="panel-heading"><p class="eyebrow">Six pets. One finish line.</p><h2>Pet races</h2></div>
           <div id="racePets" class="race-pets"></div>
@@ -415,6 +416,23 @@
             <ul id="raceFeed" class="plinko-feed"></ul>
           </div>
         </div>
+        <div class="panel casino-slots">
+          <div class="panel-heading"><p class="eyebrow">Rows, diagonals, crossed fingers.</p><h2>Pet slots</h2></div>
+          <div class="sl-play">
+          <div id="slotMachine" class="sl-machine">
+            <div id="slotReels" class="sl-reels" aria-hidden="true"></div>
+            <div id="slotMsg" class="sl-msg" role="status"></div>
+          </div>
+          <div class="sl-side">
+          <ul id="slotPays" class="sl-pays" aria-label="What three in a row pays"></ul>
+          <div class="plinko-mode"><span class="seg-group" id="slotStakes" role="group" aria-label="Shells staked"></span></div>
+          <div class="plinko-go"><button type="button" id="slotGo" class="btn primary">Spin</button>
+            <span id="slotNote" class="hint"></span></div>
+          <ul id="slotFeed" class="plinko-feed"></ul>
+          </div>
+          </div>
+        </div>
+        </div>
         <div class="casino-side">
         <div class="panel shop-plinko">
           <div class="panel-heading"><p class="eyebrow" id="plinkoEyebrow">1 token per drop</p><h2>Plinko</h2></div>
@@ -433,7 +451,7 @@
           <ul id="plinkoFeed" class="plinko-feed"></ul>
         </div>
         <div class="panel casino-bj">
-          <div class="panel-heading"><p class="eyebrow">Dealer stands on 17. Blackjack pays 3 to 2.</p><h2>Blackjack</h2></div>
+          <div class="panel-heading"><p class="eyebrow">Dealer stands on 17. Blackjack pays 2 to 1.</p><h2>Blackjack</h2></div>
           <div class="bj-table">
             <div class="bj-row"><span class="bj-who">Dealer <b id="bjDTot"></b></span><div id="bjDealer" class="bj-cards"></div></div>
             <div id="bjMsg" class="bj-msg" role="status"></div>

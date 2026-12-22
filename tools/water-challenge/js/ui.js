@@ -16,7 +16,7 @@ import { petKindFor, isGrave, gravesOf,
 import { crownSvg, jesterSvg, hatSvg, drawPortrait, drawCritter, drawHeadstone, drawCoin, hatKeyFor, drawMedal, holidayOn, glassHatSvg, EVENTS, eventRange, eventDefault, setEventRanges } from "./art.js";
 import * as G from "./glass.js";
 import { diag, dir, cloud, sourceName } from "./store.js";
-import { defs as petDefs, hats as petHats, petSource, setLineArt, lineArt } from "./petdefs.js";
+import { defs as petDefs, bodyBox, hats as petHats, petSource, setLineArt, lineArt } from "./petdefs.js";
 import { shownKind, hiddenPets, shownBalance, shownShells, hiddenIds, rollHoldLeft, rollCardDone } from "./reveal.js";
 import { undoneIds } from "./adjust.js";
 import { spendsOn, shopDay, lookOf, hatOf, winShare, casinoOn, addCasino, petRanking, whiners } from "./shop.js";
@@ -355,7 +355,7 @@ function renderActivity() {
     if (p.graveDay === key && Number(p.deadKind) >= 0) pets.push({ kind: "grave", p, pet: Number(p.deadKind), ts: t.grave });
     /* buys and rerolls one row each; Plinko folded to one row per person (a ball
        still falling stays out until it lands) */
-    const hid = hiddenIds(p), drops = [], sdrops = [], races = [], tosses = [], hands = [], trades = [], trains = [];
+    const hid = hiddenIds(p), drops = [], sdrops = [], races = [], tosses = [], hands = [], spins = [], trades = [], trains = [];
     for (const s of spendsOn(p, key)) {
       if (hid.has(s.id)) continue;
       if (held && s.kind === "reroll" && Number(s.pet) === Number(p.rollKind)) continue;   /* its card is still turning */
@@ -364,6 +364,7 @@ function renderActivity() {
       else if (s.kind === C.RACE_KIND) races.push(s);
       else if (s.kind === C.TOSS.kind) tosses.push(s);
       else if (s.kind === C.BJ.kind) hands.push(s);
+      else if (s.kind === C.SLOT.kind) spins.push(s);
       else if (s.kind === C.MARKET.kind) trades.push(s);
       else if (s.kind === C.TRAIN.kind) trains.push(s);
       else if (s.kind === C.TRAIN.crewKind) continue;                /* a crew change says nothing to the others */
@@ -388,6 +389,10 @@ function renderActivity() {
     if (hands.length) {                                              /* blackjack: one row per person */
       hands.sort((a, b) => atOf(a.at) - atOf(b.at));
       pets.push({ kind: "bj", p, hands, ts: hands[hands.length - 1].at, from: hands[0].at });
+    }
+    if (spins.length) {                                              /* slots (rev 1.66.0): one row per person */
+      spins.sort((a, b) => atOf(a.at) - atOf(b.at));
+      pets.push({ kind: "slots", p, spins, ts: spins[spins.length - 1].at });
     }
     if (trades.length) {                                             /* the exchange: one row per person */
       trades.sort((a, b) => atOf(a.at) - atOf(b.at));
@@ -433,6 +438,7 @@ function renderActivity() {
                                      esc(prettyTime(a.from)) + ' to ' + esc(prettyTime(a.ts)) + '">' + splinkoLine(a.p, a.drops, when) + '</li>';
     if (a.kind === "races") return '<li class="ev-shop">' + raceLine(a.p, a.races, when) + '</li>';
     if (a.kind === "bj") return '<li class="ev-shop">' + bjLine(a.p, a.hands, when) + '</li>';
+    if (a.kind === "slots") return '<li class="ev-shop">' + slotLine(a.p, a.spins, when) + '</li>';
     if (a.kind === "train") return '<li class="ev-shop">' + trainLine(a.p, a.trains, when) + '</li>';
     if (a.kind === "tosses") return '<li class="ev-shop">' + tossLine(a.p, a.tosses, when) + '</li>';
     if (a.kind === "stocks") return '<li class="ev-shop">' + stockLine(a.p, a.trades, when) + '</li>';
@@ -480,11 +486,11 @@ export function setHapFilter(key) {
   try { localStorage.setItem(HAP_KEY, key); } catch { }
   renderActivity();
 }
-const CASINO_KINDS = () => ["plinko", C.SPLINKO_KIND, C.RACE_KIND, C.TOSS.kind, C.BJ.kind, C.DUEL.kind, C.DUEL.betKind];
+const CASINO_KINDS = () => ["plinko", C.SPLINKO_KIND, C.RACE_KIND, C.TOSS.kind, C.BJ.kind, C.SLOT.kind, C.DUEL.kind, C.DUEL.betKind];
 const TRAINING_KINDS = () => [C.TRAIN.kind, C.TRAIN.treatKind, C.TRICK_KIND];
 function hapGroup(a) {
   if (a.kind === "medal" || a.kind === "roll" || a.kind === "grave" || a.kind === "boss") return "pets";
-  if (a.kind === "plinko" || a.kind === "splinko" || a.kind === "races" || a.kind === "bj" || a.kind === "tosses") return "casino";
+  if (a.kind === "plinko" || a.kind === "splinko" || a.kind === "races" || a.kind === "bj" || a.kind === "slots" || a.kind === "tosses") return "casino";
   if (a.kind === "train") return "training";
   if (a.kind === "spend") {
     if (CASINO_KINDS().includes(a.s.kind)) return "casino";
@@ -676,6 +682,11 @@ export function ensureIcons() {
 /* The sheet is drawn a few cells at a time in idle time and encoded off the main thread (rev 1.63.0: the
    first tab with icons spent ~66 ms on it at once, the worst click on the page). ensureIcons() finishes it. */
 let iconJob = null;
+function drawFilled(ctx, k) {
+  const def = petDefs[k] || petDefs[0], b = bodyBox({ swim: def.portrait || def.swim }), w = b.x1 - b.x0, h = b.bottom - b.top;
+  const s = Math.min(1, 2.8 / w, 2.6 / h), r = Math.min(56 / (w * s), 50 / (h * s));      /* s: what drawPortrait shrinks it by */
+  drawPortrait(ctx, 30, 30 + 0.6 * r, r, k, hashHue(C.PET_BASE_NAMES[k] + k));
+}
 function iconStart() {
   const cells = [
     ...[1, 2, 3].flatMap(penKinds).map(k => ["pi-" + k, ctx => drawPortrait(ctx, 30, 42, 20, k, hashHue(C.PET_BASE_NAMES[k] + k))]),
@@ -685,7 +696,9 @@ function iconStart() {
     /* the kinds outside the pens, by number: racers are listed by kind (rev 1.49.1) */
     ["pi-" + C.HOMUNCULUS_KIND, ctx => drawCritter(ctx, 30, 50, 17, 0, false, false, C.HOMUNCULUS_KIND, 210)],
     ["pi-" + C.MYSTERY_KIND, ctx => drawPortrait(ctx, 30, 42, 20, C.MYSTERY_KIND, hashHue(C.PET_BASE_NAMES[C.MYSTERY_KIND] + C.MYSTERY_KIND))],
-    ["pi-" + C.AUTOMATON_KIND, ctx => drawPortrait(ctx, 30, 42, 20, C.AUTOMATON_KIND, C.PEN_REWARDS[2].hue)]];
+    ["pi-" + C.AUTOMATON_KIND, ctx => drawPortrait(ctx, 30, 42, 20, C.AUTOMATON_KIND, C.PEN_REWARDS[2].hue)],
+    /* the slot reels: the same pets, each grown to fill its cell (rev 1.66.0) */
+    ...C.SLOT.reel.filter(r => r.pet !== null).map(r => ["pi-s" + r.pet, ctx => drawFilled(ctx, r.pet)])];
   const job = { cells, i: 0, css: [], sheet: null, ctx: null, cols: Math.ceil(Math.sqrt(cells.length)) };
   job.rows = Math.ceil(cells.length / job.cols);
   try {
@@ -1074,6 +1087,12 @@ function bjLine(p, hands, when) {
   const wins = ends.filter(s => s.res === "bj" || s.res === "win" || s.res === "five").length;
   return head + 'played ' + plural(deals.length || ends.length, "hand") + ' of blackjack, won ' + wins + ' <span class="dim">&middot; ' + coins(bet, "shell") + ' in, ' + won + ' back</span>';
 }
+/* A person's slots as one line (rev 1.66.0). */
+function slotLine(p, spins, when) {
+  const sum = k => spins.reduce((a, s) => a + (Number(s[k]) || 0), 0), best = spins.reduce((a, s) => Math.max(a, Number(s.won) || 0), 0);
+  return '<span class="tag">slots</span>' + when + '<strong>' + esc(p.name) + '</strong> spun the reels ' + (spins.length === 1 ? 'once' : plural(spins.length, "time")) +
+         ' <span class="dim">&middot; ' + coins(sum("bet"), "shell") + ' in, ' + sum("won") + ' back' + (best && spins.length > 1 ? ', best ' + best : '') + '</span>';
+}
 /* A person's training today as one line (rev 1.57.0): sessions, points gained, great ones. */
 function trainLine(p, trains, when) {
   const effs = {}, effOf = s => { const k = Number(s.pet); if (!effs[k]) effs[k] = statsOf(p, k).eff; return effs[k][s.id] || s.gain; };   /* rev 1.62.0: what it really did */
@@ -1147,6 +1166,7 @@ function spendLine(p, s, when) {
   if (s.kind === C.RACE_KIND) return raceLine(p, [s], when);
   if (s.kind === C.TOSS.kind) return tossLine(p, [s], when);
   if (s.kind === C.BJ.kind) return bjLine(p, [s], when);
+  if (s.kind === C.SLOT.kind) return slotLine(p, [s], when);
   if (s.kind === C.MARKET.kind) return stockLine(p, [s], when);
   if (s.kind === C.DUEL.kind) return '<span class="tag">1v1</span>' + when + '<strong>' + esc(p.name) + '</strong>&rsquo;s ' + esc(petLabel(k)) + (s.win ? ' beat ' : ' lost to ') +
                                      '<strong>' + esc(String(s.from || "?")) + '</strong>&rsquo;s ' + esc(petLabel(Number(s.vs)));
@@ -1486,7 +1506,7 @@ const coinsText = (n, cur) => plural(n, cur === "token" ? "token" : "shell");
 const net = (back, inn, cur) => { const d = back - inn; return '<span class="rc-net ' + (d > 0 ? 'up' : d < 0 ? 'down' : '') + '">' + (d > 0 ? '+' : d < 0 ? '&minus;' : '&plusmn;') +
   Math.abs(d) + (cur === "token" ? '<span class="coin sm"></span>' : '<span class="shellico sm"></span>') + '</span>'; };
 function recapCasino(list) {
-  const t = list.reduce((a, x) => addCasino(a, x.c), { races: 0, raceWins: 0, house: 0, drops: 0, tosses: 0, tossWins: 0, hands: 0, handWins: 0, duelWins: 0, duelLosses: 0, shellIn: 0, shellBack: 0, tokenIn: 0, tokenBack: 0, bestShell: null, bestToken: null });
+  const t = list.reduce((a, x) => addCasino(a, x.c), { races: 0, raceWins: 0, house: 0, drops: 0, tosses: 0, tossWins: 0, hands: 0, handWins: 0, spins: 0, spinWins: 0, duelWins: 0, duelLosses: 0, shellIn: 0, shellBack: 0, tokenIn: 0, tokenBack: 0, bestShell: null, bestToken: null });
   const duels = list.reduce((a, x) => a + x.c.duelWins, 0), sum = [];
   if (t.races) sum.push(plural(t.races, "race"));
   if (t.house) sum.push(plural(t.house, "house race"));
@@ -1494,6 +1514,7 @@ function recapCasino(list) {
   if (t.drops) sum.push(plural(t.drops, "shell drop"));
   if (t.tosses) sum.push(t.tosses + (t.tosses === 1 ? " shell toss" : " shell tosses"));
   if (t.hands) sum.push(plural(t.hands, "blackjack hand"));
+  if (t.spins) sum.push(plural(t.spins, "slot spin"));
   if (t.shellIn) sum.push(t.shellIn + ' shells in, ' + t.shellBack + ' back');
   if (t.tokenIn) sum.push(t.tokenIn + ' token' + (t.tokenIn === 1 ? '' : 's') + ' in, ' + t.tokenBack + ' back');
   const h = ['<div class="recap-shop recap-casino"><h4>Casino</h4><p class="rc-shop-sum">' + sum.join(' &middot; ') + '</p><ul class="rc-shop-list">'];
@@ -1506,6 +1527,7 @@ function recapCasino(list) {
     if (c.drops) bits.push(plural(c.drops, "shell drop"));
     if (c.tosses) bits.push(c.tosses + (c.tosses === 1 ? ' toss' : ' tosses') + ', ' + c.tossWins + ' right');
     if (c.hands) bits.push(plural(c.hands, "blackjack hand") + ', ' + c.handWins + ' won');
+    if (c.spins) bits.push(plural(c.spins, "slot spin") + ', ' + c.spinWins + ' won');
     if (c.bestShell) bits.push('best win ' + coinsText(c.bestShell.won, "shell"));
     if (c.bestToken) bits.push('best win ' + coinsText(c.bestToken.won, "token"));
     h.push('<li><i class="dot" style="background:' + p.color + '"></i><strong>' + esc(p.name) + '</strong>' +

@@ -2,7 +2,7 @@
    loses to the house goes in, all of it, from the first casino game on (user choices 2026-12-07):
    - purse races, house races and the old races: the stake (shells, or a token race's cost)
      less what came back, when that is less (a purse under the fee loses the difference);
-   - shell Plinko, the shell toss and 1v1 bets (rev 1.60.0): the stake less the payout, when less;
+   - shell Plinko, the slots, the shell toss and 1v1 bets (rev 1.60.0): the stake less the payout, when less;
    - Blackjack: a hand's stake (the deal, plus a double) less what it paid; a hand left
      unfinished loses its whole stake.
    Wins come out of the house's own bank, never the pot, so the pot only grows (until the
@@ -13,6 +13,7 @@
 import * as C from "./config.js";
 import { S } from "./model.js";
 import { spendsBy, todayKey } from "./util.js";
+import { isSum } from "./compact.js";
 
 const lost = (stake, back) => Math.max(0, (Number(stake) || 0) - (Number(back) || 0));
 
@@ -29,14 +30,16 @@ export function lostBy(p, skip) {
   const left = s => skip && skip.has(s.id);
   for (const s of spendsBy(p, C.RACE_KIND)) {
     if (left(s)) continue;
+    if (isSum(s)) { add(s, s.cur === "token" ? "token" : "shell", Number(s.lost) || 0); continue; }
     if (s.cur === "token") add(s, "token", lost(s.cost, s.won));
     else add(s, "shell", lost(s.bet, s.won));
   }
-  for (const kind of [C.SPLINKO_KIND, C.TOSS.kind, C.DUEL.betKind])
-    for (const s of spendsBy(p, kind)) if (!left(s)) add(s, "shell", lost(s.bet, s.won));
+  for (const kind of [C.SPLINKO_KIND, C.SLOT.kind, C.TOSS.kind, C.DUEL.betKind])
+    for (const s of spendsBy(p, kind)) if (!left(s)) add(s, "shell", isSum(s) ? Number(s.lost) || 0 : lost(s.bet, s.won));
   const deals = new Map();
   for (const s of spendsBy(p, C.BJ.kind)) if (s.role === "deal") deals.set(s.id, s);
   for (const s of spendsBy(p, C.BJ.kind)) {
+    if (isSum(s)) { add(s, "shell", Number(s.lost) || 0); continue; }
     if (s.role !== "end") continue;
     const d = deals.get(s.hand);
     deals.delete(s.hand);

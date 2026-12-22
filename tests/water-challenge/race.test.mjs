@@ -63,7 +63,7 @@ test("house race payouts keep the house edge (rev 1.61.0, as before 1.58.0), and
   for (let i = 0; i < 40; i++) {
     const k = (i * 7) % C.PET_MAX, f = race.makeField({ kind: k, hue: 0, st: [...race.baseStats(k)] }, "pay|" + i), od = race.raceOdds(f, "o|" + i);
     for (let lane = 0; lane < R.lanes; lane++) {
-      for (const bet of R.shellBets) for (const type of ["win", "top3"]) {
+      for (const bet of [2, 3, ...C.STAKES, C.STAKE.max]) for (const type of ["win", "top3"]) {
         const ch = (type === "win" ? od.win : od.top3)[lane], pay = race.racePay("shell", type, ch, bet);
         if (!pay) continue;
         assert.ok(pay > bet && pay <= bet * R.maxMult, "more than the stake, under the cap");
@@ -78,7 +78,7 @@ test("house race payouts keep the house edge (rev 1.61.0, as before 1.58.0), and
   assert.ok(outS / inS > 0.78 && outS / inS < 0.88, "shells return " + (outS / inS).toFixed(3));
   assert.ok(outT / inT > 0.68 && outT / inT < 0.92, "tokens return " + (outT / inT).toFixed(3));
   assert.equal(race.racePay("shell", "win", 0.9, 10), 0, "a near-sure thing pays nothing more, so it is not offered");
-  assert.equal(R.shellBets.at(-1) * R.maxMult, 120, "the most one shell bet can win");
+  assert.equal(C.STAKE.max * R.maxMult, 3000, "the most one shell bet can win");
 });
 
 test("purse classes: the rivals come from the class, not from the pet; distances weigh the stats differently (rev 1.57.0)", () => {

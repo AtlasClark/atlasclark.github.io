@@ -4,6 +4,7 @@
 
 import * as C from "./config.js";
 import { S, findParticipant, tokensEarned, capBonus } from "./model.js";
+import { initStake, showStake, keptStake } from "./stakes.js";
 import * as store from "./store.js";
 import { balance, spentTotal, rerollBlock, reroll, plinkoBlock, plinkoPlay, plinkoOdds, chestOdds, chestChance, chestWinnings, splinkoBlock, splinkoPlay,
          fuseBlock, fuse, pickBlock, pickPet, shardCost, shardsText, tierOf, shellRun, shellAward, pouredOn, swapBlock, swapShells } from "./shop.js";
@@ -23,11 +24,11 @@ let board = null, holdTimer = 0;
 /* What this browser drops on Plinko: tokens (pets) or shells (multipliers), and the shell
    stake. Kept per browser (localStorage awc-plinko {mode, bet}). */
 const PLINKO_KEY = "awc-plinko";
-const drop = { mode: "token", bet: C.SPLINKO_BETS[1] };
+const drop = { mode: "token", bet: C.STAKES[0] };
 try {
   const o = JSON.parse(localStorage.getItem(PLINKO_KEY)) || {};
   if (o.mode === "shell") drop.mode = "shell";
-  if (C.SPLINKO_BETS.includes(o.bet)) drop.bet = o.bet;
+  drop.bet = keptStake(o.bet, C.STAKE);
 } catch { }
 const keepDrop = () => { try { localStorage.setItem(PLINKO_KEY, JSON.stringify(drop)); } catch { } };
 const feed = [];
@@ -44,12 +45,11 @@ export function initShop(h) {
   initHats(Object.assign({}, h, { rerender: () => renderShop() }), shopFor);
   initTrade(h, shopFor);
   $("plinkoDrop").addEventListener("click", dropToken);
-  $("plinkoBets").innerHTML = C.SPLINKO_BETS.map(b => '<button type="button" class="seg" data-bet="' + b + '">' + b + '</button>').join("");
+  initStake("plinkoBets", C.STAKE, b => { drop.bet = b; keepDrop(); renderPlinko(); });
   $("plinkoMode").addEventListener("click", e => {
-    const m = e.target.closest("[data-mode]"), b = e.target.closest("[data-bet]");
-    if (m) drop.mode = m.dataset.mode === "shell" ? "shell" : "token";
-    else if (b) drop.bet = Number(b.dataset.bet);
-    else return;
+    const m = e.target.closest("[data-mode]");
+    if (!m) return;
+    drop.mode = m.dataset.mode === "shell" ? "shell" : "token";
     keepDrop(); renderPlinko();
   });
   $("rerollBox").addEventListener("click", e => { if (e.target.closest("#rerollBtn")) doReroll(); });
@@ -171,7 +171,7 @@ export function renderPlinko() {
   const shell = drop.mode === "shell", pb = shell ? splinkoBlock(p, drop.bet) : plinkoBlock(p);
   board.setMode(drop.mode);
   for (const b of $("plinkoMode").querySelectorAll("[data-mode]")) { const on = b.dataset.mode === drop.mode; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
-  for (const b of $("plinkoBets").children) { const on = Number(b.dataset.bet) === drop.bet; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
+  showStake("plinkoBets", drop.bet);
   $("plinkoBets").hidden = !shell;
   $("plinkoEyebrow").textContent = shell ? drop.bet + " shells per drop" : "1 token per drop";
   $("plinkoDrop").disabled = !!pb;
