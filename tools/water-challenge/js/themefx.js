@@ -232,7 +232,8 @@ function halloweenGoal(w, h) {
   };
 }
 
-/* ---- Christmas: falling snow, a string of lights, snowy hills with pines ------------ */
+/* ---- Christmas: falling snow, a string of lights, snowy hills with pines and two snowmen;
+   at night a sky that lightens toward the horizon so the back pines stand out (rev 1.65.4) ---- */
 const BULBS = ["#e8434d", "#2fb36b", "#f5c242", "#3f8ff0"];
 
 function christmasScene() {
@@ -243,6 +244,54 @@ function christmasScene() {
     pines: Array.from({ length: 9 }, () => ({ x: rnd(), h: 34 + rnd() * 40, back: rnd() < 0.5 })),
     prev: 0
   };
+}
+
+/* The front hill's top edge: its two curves sampled, so things can stand on it. */
+function hillLine(w, base) {
+  const segs = [[[0, base + 16], [w * 0.2, base - 14], [w * 0.42, base + 26], [w * 0.62, base + 8]],
+                [[w * 0.62, base + 8], [w * 0.8, base - 8], [w * 0.92, base + 18], [w, base + 6]]], pts = [];
+  for (const [a, b, c, d] of segs) for (let i = 0; i <= 40; i++) {
+    const u = i / 40, v = 1 - u, k = [v * v * v, 3 * v * v * u, 3 * v * u * u, u * u * u];
+    pts.push([k[0] * a[0] + k[1] * b[0] + k[2] * c[0] + k[3] * d[0], k[0] * a[1] + k[1] * b[1] + k[2] * c[1] + k[3] * d[1]]);
+  }
+  return x => { for (let i = 1; i < pts.length; i++) if (pts[i][0] >= x) { const [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; return y0 + (y1 - y0) * ((x - x0) / ((x1 - x0) || 1)); } return pts.at(-1)[1]; };
+}
+
+/* A snowman standing at (x, y), s tall. hat: "top" (top hat) or "knit" (bobble hat); t moves the scarf end. */
+function snowman(ctx, x, y, s, hat, t, night) {
+  const r1 = s * 0.2, r2 = s * 0.15, r3 = s * 0.11, y1 = y - r1 * 0.92, y2 = y1 - r1 - r2 * 0.72, y3 = y2 - r2 - r3 * 0.75;
+  const snow = night ? "#eef4fb" : "#ffffff", shade = night ? "rgba(120,150,185,.45)" : "rgba(122,160,190,.38)";
+  ctx.save();
+  ctx.fillStyle = night ? "rgba(10,30,45,.25)" : "rgba(90,130,160,.18)";
+  ctx.beginPath(); ctx.ellipse(x + r1 * 0.3, y, r1 * 1.25, r1 * 0.22, 0, 0, 6.2832); ctx.fill();          /* shadow */
+  ctx.strokeStyle = "#5b3b22"; ctx.lineWidth = Math.max(1.2, s * 0.022); ctx.lineCap = "round";            /* stick arms */
+  ctx.beginPath(); ctx.moveTo(x - r2 * 0.8, y2); ctx.lineTo(x - r2 * 2.3, y2 - r2 * 0.9); ctx.moveTo(x - r2 * 1.8, y2 - r2 * 0.6); ctx.lineTo(x - r2 * 2.1, y2 - r2 * 1.3);
+  ctx.moveTo(x + r2 * 0.8, y2); ctx.lineTo(x + r2 * 2.2, y2 - r2 * 0.3); ctx.moveTo(x + r2 * 1.8, y2 - r2 * 0.2); ctx.lineTo(x + r2 * 2.2, y2 - r2 * 0.75); ctx.stroke();
+  for (const [cy, rr] of [[y1, r1], [y2, r2], [y3, r3]]) {
+    ctx.fillStyle = snow; ctx.beginPath(); ctx.arc(x, cy, rr, 0, 6.2832); ctx.fill();
+    ctx.fillStyle = shade; ctx.beginPath(); ctx.arc(x, cy, rr, -1.2, 1.9); ctx.arc(x - rr * 0.28, cy - rr * 0.1, rr * 0.9, 1.9, -1.2, true); ctx.fill();
+    if (!night) { ctx.strokeStyle = "rgba(110,150,180,.45)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, cy, rr, 0, 6.2832); ctx.stroke(); }
+  }
+  ctx.fillStyle = "#1d2328";                                                                              /* coal */
+  for (const k of [-0.35, 0.35]) { ctx.beginPath(); ctx.arc(x + r3 * k, y3 - r3 * 0.2, r3 * 0.12, 0, 6.2832); ctx.fill(); }
+  for (const k of [0.15, -0.25, -0.65]) { ctx.beginPath(); ctx.arc(x, y2 + r2 * k + r2 * 0.3, r2 * 0.09, 0, 6.2832); ctx.fill(); }
+  for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.arc(x + i * r3 * 0.22, y3 + r3 * 0.42 + (2 - Math.abs(i)) * r3 * 0.06, r3 * 0.06, 0, 6.2832); ctx.fill(); }   /* smile */
+  ctx.fillStyle = "#f07a1f"; ctx.beginPath(); ctx.moveTo(x - r3 * 0.05, y3 - r3 * 0.02); ctx.lineTo(x - r3 * 0.95, y3 + r3 * 0.12); ctx.lineTo(x - r3 * 0.05, y3 + r3 * 0.2); ctx.closePath(); ctx.fill();   /* carrot */
+  const scarf = hat === "top" ? "#d8323f" : "#2f8f5b", sy = y2 - r2 * 0.82, flap = Math.sin(t * 2.1 + x) * r2 * 0.18;  /* scarf */
+  ctx.fillStyle = scarf; ctx.beginPath(); ctx.ellipse(x, sy, r2 * 0.95, r2 * 0.24, 0, 0, 6.2832); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x + r2 * 0.3, sy); ctx.lineTo(x + r2 * 0.75 + flap, sy + r2 * 1.05); ctx.lineTo(x + r2 * 0.35 + flap * 0.6, sy + r2 * 1.1); ctx.lineTo(x + r2 * 0.05, sy + r2 * 0.1); ctx.closePath(); ctx.fill();
+  if (hat === "top") {                                                                                     /* top hat */
+    ctx.fillStyle = "#1f2226"; const hy = y3 - r3 * 0.72;
+    ctx.fillRect(x - r3 * 1.05, hy - r3 * 0.12, r3 * 2.1, r3 * 0.22);
+    ctx.fillRect(x - r3 * 0.68, hy - r3 * 1.25, r3 * 1.36, r3 * 1.15);
+    ctx.fillStyle = "#d8323f"; ctx.fillRect(x - r3 * 0.68, hy - r3 * 0.42, r3 * 1.36, r3 * 0.24);
+  } else {                                                                                                 /* knit bobble hat */
+    const hy = y3 - r3 * 0.5;
+    ctx.fillStyle = "#d8323f"; ctx.beginPath(); ctx.arc(x, hy, r3 * 0.92, Math.PI, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(x - r3 * 0.98, hy - r3 * 0.12, r3 * 1.96, r3 * 0.3);
+    ctx.beginPath(); ctx.arc(x, hy - r3 * 0.98, r3 * 0.28, 0, 6.2832); ctx.fill();
+  }
+  ctx.restore();
 }
 
 /* A pine: three stacked tiers on a short trunk, foot at (x, y). */
@@ -265,6 +314,11 @@ function drawChristmas(ctx, w, h, t, sc, night) {
 
   /* snowy hills, a back row of pines behind the front hill */
   const base = h - Math.min(80, h * 0.1), px = p => 30 + p.x * (w - 60);
+  if (night) {                                                       /* sky: dark overhead, moonlit haze at the horizon */
+    const top = Math.max(0, base - h * 0.55), g = ctx.createLinearGradient(0, top, 0, base + 16);
+    g.addColorStop(0, "rgba(14,40,64,0)"); g.addColorStop(0.55, "rgba(20,54,80,.45)"); g.addColorStop(1, "rgba(44,92,118,.85)");
+    ctx.fillStyle = g; ctx.fillRect(0, top, w, base + 16 - top);
+  }
   ctx.fillStyle = night ? "#04120e" : "rgba(28,84,62,.32)";
   for (const p of sc.pines) if (p.back) pine(ctx, px(p), base + 14, p.h * 1.1);
   ctx.fillStyle = night ? "#dfe9f2" : "#ffffff";
@@ -276,6 +330,13 @@ function drawChristmas(ctx, w, h, t, sc, night) {
   ctx.globalAlpha = 1;
   ctx.fillStyle = night ? "#062019" : "rgba(28,84,62,.55)";
   for (const p of sc.pines) if (!p.back) pine(ctx, px(p), base + 22 - Math.sin(px(p) / w * 6.3) * 8, p.h);
+  /* snowmen a little down the hill (nearer the viewer), about half a pine's height, set clear of the trees */
+  const hill = hillLine(w, base), sz = Math.max(24, Math.min(40, h * 0.042));
+  for (const [u, hat] of [[0.17, "top"], [0.74, "knit"]]) {
+    let x = u * w;
+    for (let k = 0; k < 24 && sc.pines.some(p => Math.abs(px(p) - x) < sz * 1.1 + p.h * 0.3); k++) x = u * w + (k % 2 ? -1 : 1) * Math.ceil((k + 1) / 2) * 12;
+    snowman(ctx, x, hill(x) + 12, sz, hat, t, night);
+  }
 
   /* a string of lights in swags along the top */
   const span = Math.max(180, Math.min(300, w / 4)), n = Math.ceil(w / span), sag = 15, top = 2;
