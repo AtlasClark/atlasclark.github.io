@@ -489,6 +489,7 @@ function drawGlass(st) {
 
   ctx.save();
   ctx.clip();
+  if (st.goalFx === "globe") drawCane(ctx, W, H, top);
   ctx.fillStyle = "rgba(255,255,255,0.42)";
   for (const b of st.bubbles) {
     const wob = Math.sin(b.y * 0.055 + b.seed) * C.BUBBLE_WOBBLE;
@@ -590,6 +591,21 @@ function drawGoalFx(ctx, st, W, H, top) {
       ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x + 10, top); ctx.lineTo(x - 18, H); ctx.lineTo(x - 30, H); ctx.closePath(); ctx.fill();
     }
   }
+}
+
+/* Christmas goal water (rev 1.65.5): candy-cane stripes, white bands and thin pin stripes on
+   the red, slanting and drifting up so the water seems to twist. Inside the water's clip. */
+function drawCane(ctx, W, H, top) {
+  const depth = H - top;
+  if (depth < 4) return;
+  const P = Math.max(16, W / 4.5), lean = 0.75, off = (clock() * 9) % P, B = BLEED;
+  const band = (x, w) => { ctx.moveTo(x, H + B); ctx.lineTo(x + w, H + B); ctx.lineTo(x + w + (H + B - top + 4) * lean, top - 4); ctx.lineTo(x + (H + B - top + 4) * lean, top - 4); ctx.closePath(); };
+  ctx.beginPath();
+  for (let x = -depth * lean - P - B - off; x < W + P; x += P) band(x, P * 0.4);
+  ctx.fillStyle = "rgba(255,255,255,0.88)"; ctx.fill();
+  ctx.beginPath();
+  for (let x = -depth * lean - P - B - off; x < W + P; x += P) band(x + P * 0.64, Math.max(1.5, P * 0.07));
+  ctx.fillStyle = "rgba(255,255,255,0.6)"; ctx.fill();
 }
 
 /* The potion boils: bubbles swell up as domes on the surface and pop with a ring and a

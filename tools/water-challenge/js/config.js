@@ -1,7 +1,7 @@
 /* Water Challenge (web) - constants: rules, tunables and the on-disk contract
    (FORMAT_REV, UTF-16 LE + BOM JSON, unknown fields kept). */
 
-export const REV         = "rev 1.65.4";
+export const REV         = "rev 1.65.5";
 export const APP_VERSION = "web 1.62.0";   /* stamped as writerVersion */
 /* Every file is written at FORMAT_REV. A file stamped higher came from a newer
    build, and the page asks for a reload. */
@@ -297,7 +297,7 @@ export const HOLIDAY_HATS = [
    (glass.js drawGoalFx), by the holiday's theme ("hydration" for Hydration Day). */
 export const GOAL_FX = {
   halloween: { color: "#68d35a", fx: "potion" },    /* a bubbling potion */
-  christmas: { color: "#d8323f", fx: "globe" },     /* a snow globe */
+  christmas: { color: "#d8323f", fx: "globe" },     /* candy-cane stripes (glass.js drawCane) + snow-globe flakes */
   newyear:   { color: "#f2cf6e", fx: "fizz" },      /* champagne */
   hydration: { color: "#2ec5f2", fx: "shimmer" }    /* sunlit water */
 };
