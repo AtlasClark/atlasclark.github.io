@@ -1718,7 +1718,11 @@ li.pour.armed .undo-x { opacity: 1; background: #c4434f; color: #fff; }
 .sl-pays .sl-rule strong { color: var(--ink-2); }
 .sl-mini { display: inline-flex; align-items: center; vertical-align: middle; margin-right: 6px; }
 #slotGo { min-width: 150px; }
-#slotNote { min-height: 1.5em; }
+/* nothing below the reels changes height with a spin, or the page would shift (rev 1.66.1) */
+#slotNote { flex: 1 0 100%; min-height: 1.5em; }
+#slotFeed { min-height: 170px; }
+#slotFeed li { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+#slotFeed .sl-mini { margin-right: 0; }
 .casino-slots { container-type: inline-size; }
 .sl-play { display: grid; gap: 12px 22px; align-items: start; }
 .sl-side { min-width: 0; }

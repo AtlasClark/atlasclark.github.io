@@ -68,7 +68,7 @@ export function renderSlots() {
   btn.setAttribute("aria-disabled", String(spinning));                /* not disabled: it keeps the keyboard's place */
   btn.style.setProperty("--pc", p.color);
   setHtml("slotGo", spinning ? "Spinning" : "Spin &middot; " + bet + " shells");
-  $("slotNote").textContent = spinning ? "" : block || left + " of " + C.SLOT.perDay + " spins left today. You have " + shownShells(p) + " shells.";
+  $("slotNote").textContent = (!spinning && block) || left + " of " + C.SLOT.perDay + " spins left today. You have " + shownShells(p) + " shells.";
   const win = last && !spinning ? last.win : { lines: [], mult: 0 }, share = (stakeBlock(bet, C.SLOT_STAKE) ? C.STAKES[0] : bet) / C.SLOT.lines.length;
   setHtml("slotPays", R.map((r, i) => '<li' + (win.lines.some(l => l.sym === i) ? ' class="on"' : '') + ' title="Three ' + esc(many(i)) + ' on a line">' + icon(i) + icon(i) + icon(i) +
     '<b>' + share * r.pay + '</b></li>').reverse().join("") +

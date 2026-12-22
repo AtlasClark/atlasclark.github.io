@@ -1,5 +1,12 @@
 [
   {
+    "rev": "1.66.1",
+    "notes": [
+      "Races now show who is in the lead.",
+      "The page no longer jumps when you spin the slots."
+    ]
+  },
+  {
     "rev": "1.66.0",
     "notes": [
       "Pet slots have opened in the casino: match three across any row or diagonal. Wilds count as any pet.",

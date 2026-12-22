@@ -412,7 +412,7 @@ function cutout(f, pr) {
     const d = pc.getImageData(0, 0, pet.width, pet.height).data, w = pet.width, h = pet.height;
     let x0 = w, x1 = -1, y0 = h, y1 = -1;
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    return x1 < 0 ? { w: pr * 2, h: pr * 2, foot: pr } : { w: (x1 - x0) / DPR, h: (y1 - y0) / DPR, foot: y1 / DPR - size / 2 };
+    return x1 < 0 ? { w: pr * 2, h: pr * 2, foot: pr, head: -pr } : { w: (x1 - x0) / DPR, h: (y1 - y0) / DPR, foot: y1 / DPR - size / 2, head: y0 / DPR - size / 2 };
   };
   draw(pr, !!hat);                                                                  /* sized by the pet alone, hat left off */
   let b = box();
@@ -425,7 +425,7 @@ function cutout(f, pr) {
   for (let a = 0; a < 16; a++) oc.drawImage(white, Math.cos(a * 0.3927) * edge * DPR, Math.sin(a * 0.3927) * edge * DPR);
   oc.drawImage(white, 0, 0);
   oc.drawImage(pet, 0, 0);
-  s = { img: out, size, foot: b.foot + edge };
+  s = { img: out, size, foot: b.foot + edge, tall: b.foot - b.head + 2 * edge };
   if (cuts.size > 48) cuts.clear();
   cuts.set(key, s);
   return s;
@@ -473,6 +473,46 @@ function speedLines(px, cy, base, pr, v, hot, clock, lane) {
     ctx.fillStyle = "rgba(255,255,255," + (0.7 * k * Math.min(1, v * 1.4)) + ")";
     ctx.beginPath(); ctx.arc(px - pr * 0.5 - life * pr * (hot ? 2.4 : 1.5), base - 3 - life * pr * 0.35, 1.5 + life * pr * 0.2, 0, 6.2832); ctx.fill();
   }
+}
+
+/* Who is in front (rev 1.66.1): -1 before anyone moves, the winner once it is home. A pet has to be
+   clearly past the leader to take over, so two level pets don't make the sign flicker. */
+function leaderOf(r, x, rt) {
+  if (!r.res || !(rt > 0)) return -1;
+  const win = r.res.place.indexOf(1);
+  if (rt >= r.res.time[win]) return win;
+  const top = x.indexOf(Math.max(...x)), was = r.lead ? r.lead.i : -1;
+  if (!(x[top] > 0)) return -1;
+  return was >= 0 && x[top] - x[was] < 0.15 ? was : top;
+}
+/* The sign over the crowd: who leads, then who won. */
+function drawLeadSign(f, i, won) {
+  const fs = Math.round(Math.max(10, Math.min(14, LH * 0.38))), h = fs + 8, d = fs * 0.62, name = f.who ? f.who + "'s " + petLabel(f.kind) : racer(f, true);
+  const label = won ? "Winner" : "In the lead";
+  ctx.save();
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.font = "700 " + (fs - 2) + "px system-ui, sans-serif"; const lw = ctx.measureText(label).width;
+  ctx.font = "800 " + fs + "px system-ui, sans-serif"; const nw = Math.min(ctx.measureText(name).width, W - lw - 2 * d - 50);
+  const w = 10 + lw + 8 + 2 * d + 6 + nw + 10, x = (W - w) / 2, y = 2, cy = y + h / 2 + 0.5;
+  ctx.fillStyle = "#0b2238"; ctx.strokeStyle = "#f4c542"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fff"; ctx.fillText(name, x + 24 + lw + 2 * d, cy, nw);
+  ctx.font = "700 " + (fs - 2) + "px system-ui, sans-serif"; ctx.fillStyle = "#ffd976"; ctx.fillText(label, x + 10, cy);
+  ctx.fillStyle = LANE_COL[i]; ctx.beginPath(); ctx.arc(x + 18 + lw + d, cy - 0.5, d, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.fillText(String(i + 1), x + 18 + lw + d, cy);
+  ctx.restore();
+}
+/* The gold "1st" tag pointing at the leader; it pops when the lead changes. */
+function drawLeadTag(px, y, age) {
+  const fs = Math.round(Math.max(9, Math.min(13, LH * 0.34))), w = fs * 2.3, h = fs + 5, k = age < 0.3 ? 1 + 0.5 * (1 - age / 0.3) : 1;
+  ctx.save();
+  ctx.translate(px, y); ctx.scale(k, k);
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h - 5, w, h, 5); ctx.moveTo(-5, -5.5); ctx.lineTo(5, -5.5); ctx.lineTo(0, 0); ctx.closePath();
+  ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "#0b2238"; ctx.stroke();
+  ctx.fillStyle = "#f4c542"; ctx.fill();
+  ctx.font = "900 " + fs + "px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillStyle = "#0b2238"; ctx.fillText("1st", 0, -h / 2 - 4.5);
+  ctx.restore();
 }
 
 /* r: { setup, out: { color, bet } [, res] }; x: where each lane is (0..track); f: flags;
@@ -527,6 +567,13 @@ function drawTrack(r, x, f, sp, rt, clock, word, target) {
       ctx.strokeText(ORD[res.place[i] - 1], x1 + 2 * sq + 5, top + (i + 0.5) * LH); ctx.fillText(ORD[res.place[i] - 1], x1 + 2 * sq + 5, top + (i + 0.5) * LH);
       ctx.textAlign = "center";
     }
+  }
+  const lead = leaderOf(r, x, rt);
+  if (lead >= 0) {                                                                  /* last, so no cut-out covers it */
+    if (!r.lead || r.lead.i !== lead) r.lead = { i: lead, at: clock };
+    const cut = cutout(field[lead], pr), y = Math.max(LH * 0.38 + 34, top + (lead + 1) * LH - 6 - cut.tall - 1);
+    drawLeadSign(field[lead], lead, rt >= r.res.time[lead]);
+    drawLeadTag(x0 + (x1 - pr * 1.15 - x0) * x[lead] / L, y, clock > 0 ? Math.max(0, clock - r.lead.at) : 1);
   }
   if (word) {
     ctx.font = "900 " + Math.round(LH * 2.6) + "px system-ui, sans-serif";
